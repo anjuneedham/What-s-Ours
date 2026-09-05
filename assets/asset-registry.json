@@ -1,0 +1,437 @@
+{
+  "version": 1,
+  "readme": "Contract between the game and the art pipeline. Every slot below is filled by generated placeholder art at runtime; drop a real file at the listed path and the game uses it instead, with no code change. Run `npm run assets:audit` after adding files, then `npm run assets:qc`.",
+  "conventions": {
+    "spriteSheets": "A single horizontal strip. Frame count is derived as image width / frameW, so the strip must contain whole frames only.",
+    "anchor": "Characters and props are anchored at bottom-centre of their frame.",
+    "transparency": "PNG with alpha. No baked drop shadow: the game draws contact shadows itself.",
+    "grid": "Ground tiles are exactly tileSize x tileSize and must tile seamlessly on all four edges."
+  },
+  "characters": {
+    "frameW": 32,
+    "frameH": 40,
+    "directions": [
+      "down",
+      "side",
+      "up"
+    ],
+    "note": "The 'side' direction faces right; the game mirrors it for left. Each character owns one directory; files are named <anim>-<direction>.png.",
+    "animations": {
+      "idle": 4,
+      "walk": 8,
+      "attack": 6,
+      "hurt": 4,
+      "death": 6,
+      "victory": 6
+    },
+    "cast": [
+      {
+        "id": "player",
+        "dir": "characters/player",
+        "purpose": "Playable Taino warrior"
+      },
+      {
+        "id": "soldier",
+        "dir": "characters/enemies/soldier",
+        "purpose": "Expedition melee soldier"
+      },
+      {
+        "id": "crossbowman",
+        "dir": "characters/enemies/crossbowman",
+        "purpose": "Expedition ranged attacker"
+      },
+      {
+        "id": "elder",
+        "dir": "characters/npcs/elder",
+        "purpose": "Village elder and quest giver"
+      },
+      {
+        "id": "gatherer",
+        "dir": "characters/npcs/gatherer",
+        "purpose": "Village gatherer"
+      },
+      {
+        "id": "fisher",
+        "dir": "characters/npcs/fisher",
+        "purpose": "Village fisher"
+      },
+      {
+        "id": "child",
+        "dir": "characters/npcs/child",
+        "purpose": "Village child"
+      }
+    ]
+  },
+  "ground": {
+    "tileSize": 32,
+    "variants": 3,
+    "note": "Variant files are suffixed -1, -2, -3. A missing variant falls back to the generated tile.",
+    "kinds": [
+      {
+        "id": "grass",
+        "dir": "environment/jungle",
+        "purpose": "Jungle floor"
+      },
+      {
+        "id": "grassDark",
+        "dir": "environment/jungle",
+        "purpose": "Deep jungle floor"
+      },
+      {
+        "id": "sand",
+        "dir": "environment/beach",
+        "purpose": "Beach and shoreline"
+      },
+      {
+        "id": "path",
+        "dir": "environment/village",
+        "purpose": "Worn village path"
+      },
+      {
+        "id": "water",
+        "dir": "environment/beach",
+        "purpose": "Shallow sea"
+      },
+      {
+        "id": "stone",
+        "dir": "environment/cave",
+        "purpose": "Cave and ruin floor"
+      },
+      {
+        "id": "deck",
+        "dir": "environment/village",
+        "purpose": "Wooden platform"
+      }
+    ]
+  },
+  "props": [
+    {
+      "id": "palm",
+      "dir": "environment/jungle",
+      "w": 56,
+      "h": 88,
+      "purpose": "Palm tree"
+    },
+    {
+      "id": "tree",
+      "dir": "environment/jungle",
+      "w": 56,
+      "h": 72,
+      "purpose": "Broadleaf tree"
+    },
+    {
+      "id": "bush",
+      "dir": "environment/jungle",
+      "w": 30,
+      "h": 24,
+      "purpose": "Undergrowth"
+    },
+    {
+      "id": "rock",
+      "dir": "environment/jungle",
+      "w": 28,
+      "h": 22,
+      "purpose": "Boulder"
+    },
+    {
+      "id": "log",
+      "dir": "environment/jungle",
+      "w": 38,
+      "h": 18,
+      "purpose": "Fallen log"
+    },
+    {
+      "id": "flower",
+      "dir": "environment/jungle",
+      "w": 14,
+      "h": 16,
+      "purpose": "Decorative flower"
+    },
+    {
+      "id": "hut",
+      "dir": "environment/village",
+      "w": 64,
+      "h": 60,
+      "purpose": "Round thatched house"
+    },
+    {
+      "id": "caney",
+      "dir": "environment/village",
+      "w": 88,
+      "h": 66,
+      "purpose": "Communal longhouse"
+    },
+    {
+      "id": "firePit",
+      "dir": "environment/village",
+      "w": 34,
+      "h": 34,
+      "purpose": "Cooking fire"
+    },
+    {
+      "id": "canoe",
+      "dir": "environment/village",
+      "w": 62,
+      "h": 24,
+      "purpose": "Dugout canoe"
+    },
+    {
+      "id": "rack",
+      "dir": "environment/village",
+      "w": 38,
+      "h": 34,
+      "purpose": "Fish drying rack"
+    },
+    {
+      "id": "pot",
+      "dir": "environment/village",
+      "w": 20,
+      "h": 22,
+      "purpose": "Storage pottery"
+    },
+    {
+      "id": "petroglyph",
+      "dir": "environment/sacred",
+      "w": 30,
+      "h": 38,
+      "purpose": "Carved standing stone"
+    },
+    {
+      "id": "crate",
+      "dir": "environment/invader-camp",
+      "w": 24,
+      "h": 22,
+      "purpose": "Supply crate"
+    },
+    {
+      "id": "barrel",
+      "dir": "environment/invader-camp",
+      "w": 22,
+      "h": 26,
+      "purpose": "Supply barrel"
+    },
+    {
+      "id": "tent",
+      "dir": "environment/invader-camp",
+      "w": 58,
+      "h": 46,
+      "purpose": "Expedition tent"
+    },
+    {
+      "id": "banner",
+      "dir": "environment/invader-camp",
+      "w": 20,
+      "h": 50,
+      "purpose": "Expedition banner"
+    }
+  ],
+  "items": {
+    "dir": "items",
+    "size": 24,
+    "ids": [
+      {
+        "id": "fruit",
+        "purpose": "Guava - restores health"
+      },
+      {
+        "id": "herb",
+        "purpose": "Medicinal herb - crafting"
+      },
+      {
+        "id": "shell",
+        "purpose": "Trade shell - currency"
+      },
+      {
+        "id": "wood",
+        "purpose": "Wood resource"
+      },
+      {
+        "id": "stone",
+        "purpose": "Stone resource"
+      },
+      {
+        "id": "fiber",
+        "purpose": "Plant fiber resource"
+      },
+      {
+        "id": "fish",
+        "purpose": "Fish - restores health"
+      },
+      {
+        "id": "crystal",
+        "purpose": "Rare spirit crystal"
+      }
+    ]
+  },
+  "vfx": [
+    {
+      "id": "hit",
+      "dir": "vfx",
+      "frameW": 32,
+      "frameH": 32,
+      "frames": 5,
+      "purpose": "Melee impact"
+    },
+    {
+      "id": "dust",
+      "dir": "vfx",
+      "frameW": 32,
+      "frameH": 32,
+      "frames": 5,
+      "purpose": "Dodge and landing dust"
+    },
+    {
+      "id": "wind",
+      "dir": "vfx",
+      "frameW": 128,
+      "frameH": 128,
+      "frames": 6,
+      "purpose": "Wind ability ring"
+    },
+    {
+      "id": "levelUp",
+      "dir": "vfx",
+      "frameW": 64,
+      "frameH": 96,
+      "frames": 7,
+      "purpose": "Level up burst"
+    },
+    {
+      "id": "sparkle",
+      "dir": "vfx",
+      "frameW": 16,
+      "frameH": 16,
+      "frames": 4,
+      "purpose": "Collectible twinkle"
+    },
+    {
+      "id": "slash",
+      "dir": "vfx",
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 4,
+      "purpose": "Weapon arc"
+    },
+    {
+      "id": "bolt",
+      "dir": "vfx",
+      "frameW": 16,
+      "frameH": 8,
+      "frames": 1,
+      "purpose": "Crossbow bolt"
+    },
+    {
+      "id": "heal",
+      "dir": "vfx",
+      "frameW": 64,
+      "frameH": 64,
+      "frames": 5,
+      "purpose": "Healing bloom"
+    }
+  ],
+  "audio": {
+    "sfx": {
+      "dir": "audio/sfx",
+      "formats": [
+        "ogg",
+        "mp3",
+        "wav"
+      ],
+      "ids": [
+        {
+          "id": "step",
+          "purpose": "Player footstep"
+        },
+        {
+          "id": "attack",
+          "purpose": "Player weapon swing"
+        },
+        {
+          "id": "hit",
+          "purpose": "Weapon connects"
+        },
+        {
+          "id": "hurt",
+          "purpose": "Player takes damage"
+        },
+        {
+          "id": "defeat",
+          "purpose": "Player defeated"
+        },
+        {
+          "id": "dodge",
+          "purpose": "Dodge roll"
+        },
+        {
+          "id": "ability",
+          "purpose": "Spirit ability activation"
+        },
+        {
+          "id": "pickup",
+          "purpose": "Item collected"
+        },
+        {
+          "id": "levelup",
+          "purpose": "Level gained"
+        },
+        {
+          "id": "uiClick",
+          "purpose": "Button press"
+        },
+        {
+          "id": "questAccept",
+          "purpose": "Quest accepted"
+        },
+        {
+          "id": "questComplete",
+          "purpose": "Quest completed"
+        },
+        {
+          "id": "enemyAttack",
+          "purpose": "Enemy attack"
+        },
+        {
+          "id": "enemyHurt",
+          "purpose": "Enemy takes damage"
+        },
+        {
+          "id": "enemyDefeat",
+          "purpose": "Enemy defeated"
+        }
+      ]
+    },
+    "music": {
+      "dir": "audio/music",
+      "formats": [
+        "ogg",
+        "mp3"
+      ],
+      "ids": [
+        {
+          "id": "menu",
+          "purpose": "Title screen"
+        },
+        {
+          "id": "village",
+          "purpose": "Village exploration"
+        },
+        {
+          "id": "jungle",
+          "purpose": "Jungle exploration"
+        },
+        {
+          "id": "combat",
+          "purpose": "Combat"
+        },
+        {
+          "id": "victory",
+          "purpose": "Victory"
+        },
+        {
+          "id": "gameover",
+          "purpose": "Defeat"
+        }
+      ]
+    }
+  }
+}
