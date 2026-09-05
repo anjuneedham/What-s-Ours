@@ -1,12 +1,13 @@
 /**
- * Runtime representation of an area: baked ground, placed props and collision.
+ * Runtime representation of an arena: baked ground, placed props, collision,
+ * and the reachability query levels use to place spawns safely.
  */
 
 import { TILE } from '../art/palette';
 import type { GameAssets } from '../art/assets';
 import type { GroundKind, PropKind } from '../art/procgen/tiles';
 import { Rng } from '../core/rng';
-import type { AreaDef } from './areas';
+import type { AreaDef } from './arena';
 
 export interface PropInstance {
   kind: PropKind;
@@ -17,7 +18,10 @@ export interface PropInstance {
   collide: { rx: number; ry: number } | null;
 }
 
-const GROUND_ORDER: GroundKind[] = ['grass', 'grassDark', 'sand', 'path', 'water', 'stone', 'deck'];
+const GROUND_ORDER: GroundKind[] = ['grass', 'grassDark', 'sand', 'path', 'water', 'stone', 'deck', 'wall'];
+
+/** Ground kinds an actor cannot walk through. */
+const SOLID_GROUND: ReadonlySet<GroundKind> = new Set<GroundKind>(['water', 'wall']);
 
 export class World {
   readonly def: AreaDef;
@@ -26,6 +30,16 @@ export class World {
   private readonly kinds: Uint8Array;
   private readonly variants: Uint8Array;
   private readonly assets: GameAssets;
+
+  /**
+   * Blocking props bucketed by tile.
+   *
+   * Collision runs several times per entity per frame, and a linear scan over
+   * every prop was the hottest loop in the game. Bucketing keeps each test to
+   * the handful of props that could actually overlap.
+   */
+  private readonly propGrid = new Map<number, PropInstance[]>();
+  private propReach = 1;
 
   constructor(def: AreaDef, assets: GameAssets) {
     this.def = def;
@@ -43,6 +57,7 @@ export class World {
     }
 
     this.placeProps(rng);
+    this.buildPropGrid();
   }
 
   get widthPx(): number {
@@ -54,7 +69,7 @@ export class World {
   }
 
   groundAt(tx: number, ty: number): GroundKind {
-    if (tx < 0 || ty < 0 || tx >= this.def.w || ty >= this.def.h) return 'grassDark';
+    if (tx < 0 || ty < 0 || tx >= this.def.w || ty >= this.def.h) return 'wall';
     return GROUND_ORDER[this.kinds[ty * this.def.w + tx]];
   }
 
@@ -75,14 +90,10 @@ export class World {
 
     for (const placement of def.props) add(placement.kind, placement.tx, placement.ty);
 
-    // Anything the player must be able to reach or stand on.
+    // The player's landing spot, and anything the arena placed by hand.
     const keepClear: Array<{ tx: number; ty: number; r: number }> = [
-      ...Object.values(def.entry).map((p) => ({ tx: p.tx, ty: p.ty, r: 2.4 })),
-      ...def.npcs.map((n) => ({ tx: n.tx, ty: n.ty, r: 1.8 + n.wander })),
-      ...def.enemies.map((e) => ({ tx: e.tx, ty: e.ty, r: 1.6 })),
-      ...def.pickups.map((p) => ({ tx: p.tx, ty: p.ty, r: 1.4 })),
+      { tx: def.start.tx, ty: def.start.ty, r: 3 },
       ...def.props.map((p) => ({ tx: p.tx, ty: p.ty, r: 1.6 })),
-      ...def.exits.map((e) => ({ tx: (e.x0 + e.x1) / 2, ty: (e.y0 + e.y1) / 2, r: 3 })),
     ];
 
     for (const spec of def.scatter) {
@@ -97,7 +108,7 @@ export class World {
 
         const kind = rng.pick(spec.kinds);
         add(kind, tx, ty);
-        // Blocking scenery reserves its own space so paths never get walled off.
+        // Blocking scenery reserves its own space so routes never get walled off.
         if (this.assets.props[kind].collide) keepClear.push({ tx, ty, r: 1.1 });
         placed++;
       }
@@ -107,9 +118,27 @@ export class World {
     this.props.sort((a, b) => a.y - b.y);
   }
 
+  private buildPropGrid(): void {
+    let maxRx = 1;
+    for (const prop of this.props) {
+      if (!prop.collide) continue;
+      maxRx = Math.max(maxRx, prop.collide.rx, prop.collide.ry);
+      const key = this.cellKey(Math.floor(prop.x / TILE), Math.floor(prop.y / TILE));
+      const bucket = this.propGrid.get(key);
+      if (bucket) bucket.push(prop);
+      else this.propGrid.set(key, [prop]);
+    }
+    // How many cells out a query must look to catch the widest prop.
+    this.propReach = Math.ceil((maxRx + 16) / TILE);
+  }
+
+  private cellKey(cx: number, cy: number): number {
+    return cy * 4096 + cx;
+  }
+
   // --- collision -----------------------------------------------------------
 
-  /** True if a circle at (x, y) overlaps water, the map border, or a prop. */
+  /** True if a circle at (x, y) overlaps solid ground, the border, or a prop. */
   isBlocked(x: number, y: number, r: number): boolean {
     const def = this.def;
     const minTx = Math.floor((x - r) / TILE);
@@ -120,19 +149,29 @@ export class World {
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         if (tx < 1 || ty < 1 || tx >= def.w - 1 || ty >= def.h - 1) return true;
-        if (this.groundAt(tx, ty) === 'water') return true;
+        if (SOLID_GROUND.has(this.groundAt(tx, ty))) return true;
       }
     }
 
-    for (const prop of this.props) {
-      if (!prop.collide) continue;
-      const rx = prop.collide.rx + r;
-      const ry = prop.collide.ry + r;
-      const dx = x - prop.x;
-      if (dx > rx || dx < -rx) continue;
-      const dy = y - prop.y;
-      if (dy > ry || dy < -ry) continue;
-      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) < 1) return true;
+    const cx = Math.floor(x / TILE);
+    const cy = Math.floor(y / TILE);
+    const reach = this.propReach;
+    for (let gy = cy - reach; gy <= cy + reach; gy++) {
+      for (let gx = cx - reach; gx <= cx + reach; gx++) {
+        const bucket = this.propGrid.get(this.cellKey(gx, gy));
+        if (!bucket) continue;
+        for (const prop of bucket) {
+          const collide = prop.collide;
+          if (!collide) continue;
+          const rx = collide.rx + r;
+          const ry = collide.ry + r;
+          const dx = x - prop.x;
+          if (dx > rx || dx < -rx) continue;
+          const dy = y - prop.y;
+          if (dy > ry || dy < -ry) continue;
+          if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) < 1) return true;
+        }
+      }
     }
     return false;
   }
@@ -155,7 +194,7 @@ export class World {
 
     // Corner slip. Axis-separated resolution alone leaves anyone walking
     // straight at an obstacle stuck dead against it, with no lateral input to
-    // slide on. Nudging sideways lets them round a hut or a fire pit the way a
+    // slide on. Nudging sideways lets them round a hut or a rock the way a
     // player expects.
     const slip = (primary: number): number => Math.max(0.6, Math.abs(primary) * 1.2);
     if (dx !== 0 && dy === 0 && !movedX) {
@@ -181,7 +220,7 @@ export class World {
   /** Nearest walkable spot to (x, y); used to rescue entities from bad spawns. */
   findOpenSpot(x: number, y: number, r: number): { x: number; y: number } {
     if (!this.isBlocked(x, y, r)) return { x, y };
-    for (let ring = 1; ring <= 10; ring++) {
+    for (let ring = 1; ring <= 12; ring++) {
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const px = x + Math.cos(a) * ring * TILE * 0.6;
@@ -190,6 +229,68 @@ export class World {
       }
     }
     return { x, y };
+  }
+
+  // --- reachability --------------------------------------------------------
+
+  /**
+   * Tiles an actor of the given radius can walk to from a starting point.
+   *
+   * Spawns are chosen from this set. Generated arenas can leave a pocket walled
+   * off behind rock, and an enemy spawned in one would make a "defeat them all"
+   * objective impossible to finish — a flood fill is the only honest way to
+   * rule that out.
+   */
+  reachableTiles(fromX: number, fromY: number, radius: number): number[] {
+    const def = this.def;
+    const walkable = (tx: number, ty: number): boolean =>
+      !this.isBlocked(tx * TILE + TILE / 2, ty * TILE + TILE / 2, radius);
+
+    const startTx = Math.floor(fromX / TILE);
+    const startTy = Math.floor(fromY / TILE);
+    const seen = new Uint8Array(def.w * def.h);
+    const out: number[] = [];
+    const queue: number[] = [];
+
+    const push = (tx: number, ty: number) => {
+      if (tx < 0 || ty < 0 || tx >= def.w || ty >= def.h) return;
+      const i = ty * def.w + tx;
+      if (seen[i]) return;
+      seen[i] = 1;
+      if (!walkable(tx, ty)) return;
+      out.push(i);
+      queue.push(i);
+    };
+
+    push(startTx, startTy);
+    // If the exact start tile is blocked, seed from its immediate neighbours.
+    if (out.length === 0) {
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        push(startTx + dx, startTy + dy);
+      }
+    }
+
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head];
+      const tx = i % def.w;
+      const ty = Math.floor(i / def.w);
+      push(tx + 1, ty);
+      push(tx - 1, ty);
+      push(tx, ty + 1);
+      push(tx, ty - 1);
+    }
+    return out;
+  }
+
+  tileCentre(index: number): { x: number; y: number } {
+    const tx = index % this.def.w;
+    const ty = Math.floor(index / this.def.w);
+    return { x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 };
   }
 
   // --- rendering -----------------------------------------------------------

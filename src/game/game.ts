@@ -1,49 +1,67 @@
 /**
- * The running game: scene flow, area loading, the frame loop and rendering.
+ * The running game: scene flow, level loading, objectives and rendering.
  */
 
 import { PALETTE, TILE } from '../art/palette';
 import type { GameAssets } from '../art/assets';
+import type { CharacterSet } from '../art/procgen/character';
+import { buildCharacter } from '../art/procgen/character';
 import { AudioBus, type MusicId } from '../core/audio';
 import { Input } from '../core/input';
+import { Rng } from '../core/rng';
 import { Viewport, clamp } from '../core/viewport';
 import { Hud } from '../ui/hud';
 import {
+  drawLevelSelect,
+  drawResults,
+  drawShop,
+  layoutLevelSelect,
+  layoutResults,
+  layoutShop,
+  type LevelSelectView,
+  type ResultsModel,
+  type ShopView,
+} from '../ui/menus';
+import {
   DialogueBox,
-  drawEnd,
   drawPause,
   drawSettings,
   drawTitle,
-  endButtons,
   pauseButtons,
   settingsButtons,
   titleButtons,
 } from '../ui/screens';
 import { hitTest, panel, text, type MenuButton } from '../ui/widgets';
-import { AREAS, type AreaId } from './areas';
+import { createAds, type Ads } from '../store/ads';
+import { createBilling, type Billing } from '../store/billing';
+import { CATALOG, PRODUCT_IDS, findProduct } from '../store/catalog';
+import { buildArea } from './arena';
+import { findCosmetic, lookFor } from './cosmetics';
 import { conversationFor } from './dialogue';
 import { Effects } from './effects';
 import { Enemy, Npc, Pickup, Player, Projectile, type Arena } from './entities';
-import { BASE_STATS, Progress, clearSave, readSave, writeSave } from './progress';
+import { ALL_LEVELS, REGIONS, objectiveText, totalEnemies, type EnemyGroup, type LevelDef } from './levels';
+import { BASE_STATS, Progress, readSave, writeSave } from './progress';
+import { Run } from './run';
 import { World } from './world';
 
-type Scene = 'title' | 'playing' | 'paused' | 'settings' | 'victory' | 'defeat';
+type Scene = 'title' | 'map' | 'playing' | 'paused' | 'settings' | 'results' | 'shop';
+type Mode = 'campaign' | 'endless';
 
 interface Hint {
-  id: string;
   text: string;
   remaining: number;
 }
 
-interface Transition {
-  to: AreaId;
-  /** 0 -> 1 fading out, then 1 -> 0 fading in. */
-  progress: number;
-  phase: 'out' | 'in';
-}
+/** Google's public test unit. Swap for a real one before release. */
+const REWARDED_AD_UNIT = 'ca-app-pub-3940256099942544/5224354917';
 
-const AUTOSAVE_INTERVAL = 15;
-const INTERACT_RANGE = 38;
+const VILLAGERS = [
+  { id: 'elder', look: 'elder', name: 'Elder Guabina', wander: 0 },
+  { id: 'gatherer', look: 'gatherer', name: 'Yari', wander: 1.5 },
+  { id: 'fisher', look: 'fisher', name: 'Bahari', wander: 1.2 },
+  { id: 'child', look: 'child', name: 'Ciba', wander: 2 },
+] as const;
 
 export class Game implements Arena {
   readonly viewport: Viewport;
@@ -52,6 +70,7 @@ export class Game implements Arena {
   readonly effects: Effects;
 
   progress = new Progress();
+  run: Run;
   world!: World;
   player!: Player;
   enemies: Enemy[] = [];
@@ -59,22 +78,45 @@ export class Game implements Arena {
   npcs: Npc[] = [];
   pickups: Pickup[] = [];
 
+  private billing: Billing;
+  private ads: Ads;
+
   private scene: Scene = 'title';
+  private mode: Mode = 'campaign';
+  private level: LevelDef | null = null;
   private hud = new Hud();
   private dialogue = new DialogueBox();
+
   private menuButtons: MenuButton[] = [];
+  private levelSelect: LevelSelectView | null = null;
+  private shopView: ShopView | null = null;
+  private results: ResultsModel | null = null;
+  private regionIndex = 0;
+  private scroll = 0;
+  private shopNotice: string | null = null;
+  private shopNoticeTimer = 0;
+  private starReveal = 0;
+  private busy = false;
+
   private cameraX = 0;
   private cameraY = 0;
   private elapsed = 0;
   private lastFrame = 0;
-  private autosaveTimer = AUTOSAVE_INTERVAL;
   private inventoryOpen = false;
   private hint: Hint | null = null;
-  private shownHints = new Set<string>();
-  private transition: Transition | null = null;
+  private hintQueue: string[] = [];
   private endTimer = 0;
   private combatTimer = 0;
+  private endlessWave = 0;
+  /** Guards the boss objective against a commander that never found a spawn. */
+  private bossSpawned = false;
+  private endlessTimer = 0;
   private ctx: CanvasRenderingContext2D;
+
+  /** Built lazily per outfit; each set is ~100 frames of drawing. */
+  private sheetCache = new Map<string, CharacterSet>();
+  /** Reused draw slots, so a full scene does not allocate every frame. */
+  private drawPool: Array<{ y: number; kind: number; index: number }> = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -88,21 +130,34 @@ export class Game implements Arena {
     this.effects = new Effects(assets);
     this.audio.setManifest(assets.manifest);
 
+    const saved = readSave();
+    if (saved) this.progress.applySave(saved);
+    this.applySettings();
+    this.run = new Run(null, this.progress);
+
+    this.billing = createBilling(new Map(CATALOG.map((p) => [p.id, p.fallbackPrice])));
+    this.ads = createAds({ rewardedUnitId: REWARDED_AD_UNIT, testing: true });
+    void this.initStore();
+
     window.addEventListener('resize', () => this.viewport.resize());
     window.addEventListener('orientationchange', () => this.viewport.resize());
     document.addEventListener('visibilitychange', () => {
-      // Pause rather than let the world run on unseen.
       if (document.hidden && this.scene === 'playing') this.setScene('paused');
+      // Silence everything while backgrounded rather than letting the loop run on.
+      void this.audio.setSuspended(document.hidden);
     });
 
-    // Audio can only start from a gesture, so arm it on the first interaction.
-    const unlock = () => {
-      void this.audio.unlock();
-    };
+    // Android's hardware back button, when running inside Capacitor.
+    const capacitorApp = (globalThis as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor?.Plugins
+      ?.App as { addListener?: (event: string, cb: () => void) => void } | undefined;
+    capacitorApp?.addListener?.('backButton', () => this.goBack());
+
+    const unlock = () => void this.audio.unlock();
     canvas.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
 
-    this.loadArea('village');
+    // A quiet arena sits behind the menus so the screen is never empty.
+    this.loadArena(ALL_LEVELS[0], true);
     this.setScene('title');
   }
 
@@ -112,126 +167,172 @@ export class Game implements Arena {
   }
 
   /**
-   * Read-only snapshot for automated testing and bug reports.
+   * One step back, wherever we are.
    *
-   * Exposed on `window.whatsOurs` by the entry point. It reads state and
-   * changes nothing, so it cannot be used to cheat - it exists so a test can
-   * assert "the quest advanced" instead of guessing from a screenshot.
+   * Wired to Escape and to Android's hardware back button. Play's quality
+   * guidelines expect back to move up a level rather than close the app, and
+   * expect it never to strand the player in a screen with no way out.
    */
-  get debugState(): {
-    scene: Scene;
-    area: AreaId;
-    questStage: string;
-    scoutsDriven: number;
-    dialogueOpen: boolean;
-    level: number;
-    hp: number;
-    playerX: number;
-    playerY: number;
-    enemiesAlive: number;
-    nearestEnemy: { x: number; y: number; distance: number } | null;
-  } {
-    let nearest: { x: number; y: number; distance: number } | null = null;
-    for (const enemy of this.enemies) {
-      if (enemy.dead) continue;
-      const distance = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
-      if (!nearest || distance < nearest.distance) nearest = { x: enemy.x, y: enemy.y, distance };
+  goBack(): void {
+    switch (this.scene) {
+      case 'playing':
+        this.setScene('paused');
+        break;
+      case 'paused':
+        this.setScene('playing');
+        break;
+      case 'settings':
+        this.setScene('paused');
+        break;
+      case 'shop':
+      case 'results':
+        this.setScene('map');
+        break;
+      case 'map':
+        this.setScene('title');
+        break;
+      case 'title':
+        break;
     }
-    return {
-      scene: this.scene,
-      area: this.world.def.id,
-      questStage: this.progress.quest.stage,
-      scoutsDriven: this.progress.quest.scoutsDriven,
-      dialogueOpen: this.dialogue.active,
-      level: this.progress.level,
-      hp: this.progress.hp,
-      playerX: this.player.x,
-      playerY: this.player.y,
-      enemiesAlive: this.enemies.filter((enemy) => !enemy.dead).length,
-      nearestEnemy: nearest,
-    };
   }
 
-  // --- scene flow ----------------------------------------------------------
+  private async initStore(): Promise<void> {
+    try {
+      await this.billing.init(PRODUCT_IDS);
+      const owned = await this.billing.restore();
+      this.progress.syncEntitlements(owned, (id) => findProduct(id)?.grants ?? []);
+      this.save();
+    } catch (error) {
+      console.warn('[store] unavailable', error);
+    }
+    void this.ads.init();
+  }
+
+  private applySettings(): void {
+    this.audio.musicVolume = this.progress.settings.music;
+    this.audio.sfxVolume = this.progress.settings.sfx;
+    this.audio.muted = this.progress.settings.muted;
+    this.audio.applyVolumes();
+  }
+
+  private save(): void {
+    writeSave(this.progress.toSave());
+  }
+
+  // --- scenes --------------------------------------------------------------
 
   private setScene(scene: Scene): void {
     this.scene = scene;
     this.inventoryOpen = false;
+    this.scroll = 0;
+    this.input.setMenuMode(scene !== 'playing');
     if (scene !== 'playing') this.input.setButtons([]);
-    if (scene === 'victory' || scene === 'defeat') this.endTimer = 0;
   }
 
-  private newGame(): void {
-    clearSave();
-    this.progress = new Progress();
-    this.effects.clear();
-    this.loadArea('village');
-    this.setScene('playing');
-    this.pushHint('move', 'Drag the left half of the screen to move.', 6);
-  }
-
-  private continueGame(): void {
-    const save = readSave();
-    if (!save) {
-      this.newGame();
-      return;
+  private playerSheets(): CharacterSet {
+    const id = this.progress.equipped;
+    let sheets = this.sheetCache.get(id);
+    if (!sheets) {
+      sheets = buildCharacter(lookFor(id));
+      this.sheetCache.set(id, sheets);
     }
-    this.progress = new Progress();
-    this.progress.applySave(save);
+    return sheets;
+  }
+
+  // --- level loading -------------------------------------------------------
+
+  /**
+   * Builds the arena and places everything in it.
+   *
+   * Spawn points come from the flood fill rather than from the level file, so a
+   * generated layout can never strand an enemy behind rock and make a "defeat
+   * them all" objective impossible.
+   */
+  private loadArena(level: LevelDef | null, backdropOnly = false): void {
+    const seed = level ? level.seed : 90000 + Math.floor(this.endlessWave);
+    const biome = level ? level.biome : 'camp';
+    const size = level ? level.size : 'medium';
+    const name = level ? level.name : 'Endless';
+    const area = buildArea(level?.id ?? 'endless', name, biome, size, seed);
+
+    this.world = new World(area, this.assets);
     this.effects.clear();
-    this.loadArea(save.area);
-    const spot = this.world.findOpenSpot(save.x, save.y, this.player.radius);
-    this.player.x = spot.x;
-    this.player.y = spot.y;
+    this.projectiles = [];
+    this.enemies = [];
+    this.npcs = [];
+    this.pickups = [];
+
+    const startSpot = this.world.findOpenSpot(area.start.tx * TILE, area.start.ty * TILE, 8);
+    this.player = new Player(startSpot.x, startSpot.y, this.run);
+    this.snapCamera();
+    if (backdropOnly) return;
+
+    const rng = new Rng(seed ^ 0x9e37);
+    const reachable = this.world.reachableTiles(startSpot.x, startSpot.y, 9);
+    const taken: Array<{ x: number; y: number }> = [{ x: startSpot.x, y: startSpot.y }];
+
+    const pick = (minFromPlayer: number, minApart: number): { x: number; y: number } | null => {
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const index = reachable[rng.int(0, reachable.length - 1)];
+        const spot = this.world.tileCentre(index);
+        if (Math.hypot(spot.x - startSpot.x, spot.y - startSpot.y) < minFromPlayer) continue;
+        if (taken.some((t) => Math.hypot(t.x - spot.x, t.y - spot.y) < minApart)) continue;
+        taken.push(spot);
+        return spot;
+      }
+      return null;
+    };
+
+    if (level) {
+      for (const group of level.enemies) this.spawnGroup(group, level.tier, pick);
+      for (const supply of level.pickups) {
+        for (let i = 0; i < supply.count; i++) {
+          const spot = pick(TILE * 3, TILE * 2);
+          if (spot) this.pickups.push(new Pickup(`${level.id}:${supply.item}:${i}`, supply.item, spot.x, spot.y));
+        }
+      }
+      this.bossSpawned = this.enemies.some((e) => e.isBoss);
+      if (level.villagers) {
+        for (const villager of VILLAGERS) {
+          const spot = pick(TILE * 2, TILE * 2.5);
+          if (spot) this.npcs.push(new Npc(villager.id, villager.name, villager.look, spot.x, spot.y, villager.wander));
+        }
+      }
+      this.hintQueue = [...level.hints];
+    } else {
+      this.hintQueue = ['Survive as long as you can. Every fifth wave, the island gives something back.'];
+    }
+  }
+
+  private spawnGroup(
+    group: EnemyGroup,
+    tier: number,
+    pick: (minFromPlayer: number, minApart: number) => { x: number; y: number } | null,
+  ): void {
+    for (let i = 0; i < group.count; i++) {
+      const spot = pick(TILE * (group.kind === 'commander' ? 9 : 7), TILE * 1.8);
+      if (!spot) continue;
+      this.enemies.push(new Enemy(group.kind, spot.x, spot.y, group.kind === 'commander' ? 5 : 3, tier));
+    }
+  }
+
+  private startLevel(level: LevelDef | null): void {
+    this.mode = level ? 'campaign' : 'endless';
+    this.level = level;
+    this.endlessWave = level ? 0 : 1;
+    this.endlessTimer = 0;
+    this.run = new Run(level, this.progress);
+    this.loadArena(level);
+    if (!level) this.releaseEndlessWave();
+    this.endTimer = 0;
+    this.hint = null;
+    this.nextHint();
     this.setScene('playing');
   }
 
-  private save(): void {
-    this.progress.area = this.world.def.id;
-    writeSave(this.progress.toSave(this.player.x, this.player.y));
-  }
-
-  // --- area loading --------------------------------------------------------
-
-  private loadArea(id: AreaId, from?: AreaId): void {
-    const def = AREAS[id];
-    this.world = new World(def, this.assets);
-    this.progress.area = id;
-
-    const entry = (from && def.entry[from]) || def.entry.default;
-    const player = new Player(entry.tx * TILE + TILE / 2, entry.ty * TILE + TILE / 2, this.progress);
-    const spot = this.world.findOpenSpot(player.x, player.y, player.radius);
-    player.x = spot.x;
-    player.y = spot.y;
-    this.player = player;
-
-    this.enemies = def.enemies.map((spawn) => {
-      const enemy = new Enemy(spawn.kind, spawn.tx * TILE + TILE / 2, spawn.ty * TILE + TILE / 2, spawn.leash);
-      const open = this.world.findOpenSpot(enemy.x, enemy.y, enemy.radius);
-      enemy.x = open.x;
-      enemy.y = open.y;
-      return enemy;
-    });
-
-    this.npcs = def.npcs.map((spawn) => {
-      const npc = new Npc(spawn.id, spawn.name, spawn.look, spawn.tx * TILE + TILE / 2, spawn.ty * TILE + TILE / 2, spawn.wander);
-      const open = this.world.findOpenSpot(npc.x, npc.y, npc.radius);
-      npc.x = open.x;
-      npc.y = open.y;
-      return npc;
-    });
-
-    this.pickups = def.pickups
-      .map((spawn, i) => new Pickup(`${id}:${i}`, spawn.item, spawn.tx * TILE + TILE / 2, spawn.ty * TILE + TILE / 2))
-      .filter((pickup) => !this.progress.takenPickups.has(pickup.id));
-
-    this.projectiles = [];
-    this.snapCamera();
-  }
-
-  private beginTransition(to: AreaId): void {
-    if (this.transition) return;
-    this.transition = { to, progress: 0, phase: 'out' };
+  private nextHint(): void {
+    const next = this.hintQueue.shift();
+    if (next) this.hint = { text: next, remaining: 6 };
   }
 
   // --- Arena hooks ---------------------------------------------------------
@@ -239,6 +340,7 @@ export class Game implements Arena {
   onEnemyDefeated(enemy: Enemy): void {
     if (enemy.counted) return;
     enemy.counted = true;
+    this.run.enemiesDefeated++;
 
     const levels = this.progress.addXp(enemy.stats.xp);
     this.effects.text(enemy.x, enemy.y - 44, `+${enemy.stats.xp} XP`, PALETTE.xp);
@@ -247,15 +349,6 @@ export class Game implements Arena {
       this.effects.spawn('levelUp', this.player.x, this.player.y + 6, { overhead: false, duration: 0.9 });
       this.effects.text(this.player.x, this.player.y - 52, `Level ${this.progress.level}`, PALETTE.gold);
     }
-
-    if (this.progress.recordScout()) {
-      this.audio.play('questComplete');
-      this.pushHint('return', 'The scouts are broken. Return to Elder Guabina.', 7);
-    }
-
-    // Save on every defeat, not just on objective completion: losing hard-won
-    // progress to a closed tab is the worst thing a save system can do.
-    this.save();
   }
 
   // --- frame ---------------------------------------------------------------
@@ -267,8 +360,6 @@ export class Game implements Arena {
     this.elapsed += dt;
 
     this.update(dt);
-    // Music follows the scene every frame, so it also starts on the first
-    // frame after the audio context is unlocked.
     this.updateMusic(dt);
     this.render();
     this.input.endFrame();
@@ -276,53 +367,68 @@ export class Game implements Arena {
   };
 
   private update(dt: number): void {
+    if (this.shopNoticeTimer > 0) {
+      this.shopNoticeTimer -= dt;
+      if (this.shopNoticeTimer <= 0) this.shopNotice = null;
+    }
+
     switch (this.scene) {
       case 'title':
-        this.updateMenu(titleButtons(this.viewport, readSave() !== null), (id) => {
-          if (id === 'new') this.newGame();
-          if (id === 'continue') this.continueGame();
+        this.updateMenu(titleButtons(this.viewport, this.progress.totalStars > 0), (id) => {
+          if (id === 'new' || id === 'continue') this.setScene('map');
         });
         break;
+
+      case 'map':
+        this.updateLevelSelect();
+        break;
+
+      case 'shop':
+        this.updateShop();
+        break;
+
       case 'paused':
-        if (this.input.wasPressed('pause')) this.setScene('playing');
+        if (this.input.wasPressed('pause')) {
+          this.goBack();
+          return;
+        }
         this.updateMenu(pauseButtons(this.viewport), (id) => {
           if (id === 'resume') this.setScene('playing');
           if (id === 'settings') this.setScene('settings');
+          if (id === 'restart') this.startLevel(this.level);
           if (id === 'title') {
             this.save();
-            this.setScene('title');
+            this.setScene('map');
           }
         });
         break;
+
       case 'settings':
+        if (this.input.wasPressed('pause')) {
+          this.goBack();
+          return;
+        }
         this.updateMenu(settingsButtons(this.viewport), (id) => {
-          if (id === 'music') {
-            this.audio.musicVolume = stepVolume(this.audio.musicVolume);
-          } else if (id === 'sfx') {
-            this.audio.sfxVolume = stepVolume(this.audio.sfxVolume);
-          } else if (id === 'mute') {
-            this.audio.muted = !this.audio.muted;
-          } else if (id === 'back') {
-            this.setScene('paused');
-          }
-          this.audio.applyVolumes();
+          const settings = this.progress.settings;
+          if (id === 'music') settings.music = stepVolume(settings.music);
+          else if (id === 'sfx') settings.sfx = stepVolume(settings.sfx);
+          else if (id === 'mute') settings.muted = !settings.muted;
+          else if (id === 'back') this.setScene('paused');
+          this.applySettings();
+          this.save();
         });
         break;
-      case 'victory':
-      case 'defeat': {
-        this.endTimer += dt;
+
+      case 'results':
+        this.starReveal += dt;
         this.effects.update(dt);
-        const victory = this.scene === 'victory';
-        this.updateMenu(endButtons(this.viewport, victory), (id) => {
-          if (id === 'title') this.setScene('title');
-          if (id === 'continue') {
-            this.player.resume();
-            this.setScene('playing');
-          }
-          if (id === 'retry') this.respawn();
-        });
+        if (this.input.wasPressed('pause')) {
+          this.goBack();
+          return;
+        }
+        this.updateResults();
         break;
-      }
+
       case 'playing':
         this.updatePlaying(dt);
         break;
@@ -331,18 +437,14 @@ export class Game implements Arena {
 
   private updateMenu(buttons: MenuButton[], onPick: (id: string) => void): void {
     this.menuButtons = buttons;
-
-    // Enter activates the primary action, so every screen is reachable from a
-    // keyboard as well as a thumb.
     if (this.input.wasPressed('interact')) {
-      const primary = buttons.find((button) => button.primary && !button.disabled) ?? buttons[0];
+      const primary = buttons.find((b) => b.primary && !b.disabled) ?? buttons[0];
       if (primary) {
         this.audio.play('uiClick');
         onPick(primary.id);
         return;
       }
     }
-
     const tap = this.input.consumeTap();
     if (!tap) return;
     const id = hitTest(buttons, tap);
@@ -351,14 +453,148 @@ export class Game implements Arena {
     onPick(id);
   }
 
-  private updatePlaying(dt: number): void {
-    this.progress.playtimeSeconds += dt;
-    this.effects.update(dt);
+  private updateLevelSelect(): void {
+    this.scroll += this.input.consumeScroll();
+    const view = layoutLevelSelect(this.viewport, this.progress, this.regionIndex, this.scroll);
+    this.scroll = -Math.max(0, Math.min(view.maxScroll, -this.scroll));
+    this.levelSelect = view;
+    this.menuButtons = view.buttons;
 
-    if (this.transition) {
-      this.updateTransition(dt);
+    if (this.input.wasPressed('pause')) {
+      this.goBack();
       return;
     }
+    const tap = this.input.consumeTap();
+    if (!tap) return;
+    const id = hitTest(view.buttons, tap);
+    if (!id) return;
+    this.audio.play('uiClick');
+
+    if (id.startsWith('region:')) {
+      this.regionIndex = Number(id.split(':')[1]);
+      this.scroll = 0;
+      return;
+    }
+    if (id.startsWith('level:')) {
+      const level = ALL_LEVELS.find((l) => l.id === id.slice('level:'.length));
+      if (level && this.progress.isLevelUnlocked(level.id)) this.startLevel(level);
+      return;
+    }
+    if (id === 'shop') this.setScene('shop');
+    if (id === 'endless' && this.progress.endlessUnlocked) this.startLevel(null);
+    if (id === 'title') this.setScene('title');
+  }
+
+  private updateShop(): void {
+    this.scroll += this.input.consumeScroll();
+    const view = layoutShop(this.viewport, this.progress, this.billing.prices(), this.scroll);
+    this.scroll = -Math.max(0, Math.min(view.maxScroll, -this.scroll));
+    this.shopView = view;
+    this.menuButtons = view.buttons;
+
+    if (this.input.wasPressed('pause')) {
+      this.goBack();
+      return;
+    }
+    const tap = this.input.consumeTap();
+    if (!tap || this.busy) return;
+    const id = hitTest(view.buttons, tap);
+    if (!id) return;
+    this.audio.play('uiClick');
+
+    if (id === 'back') {
+      this.setScene('map');
+      return;
+    }
+    if (id === 'restore') {
+      void this.restorePurchases();
+      return;
+    }
+    if (id.startsWith('buy:')) {
+      void this.purchase(id.slice('buy:'.length));
+      return;
+    }
+    if (id.startsWith('cosmetic:')) {
+      this.handleCosmetic(id.slice('cosmetic:'.length));
+    }
+  }
+
+  private handleCosmetic(cosmeticId: string): void {
+    const cosmetic = findCosmetic(cosmeticId);
+    if (this.progress.isCosmeticUnlocked(cosmetic)) {
+      this.progress.equip(cosmetic.id);
+      this.notify(`Wearing ${cosmetic.name}`);
+      this.save();
+      return;
+    }
+    if (cosmetic.unlock.kind === 'shells') {
+      if (this.progress.buyCosmetic(cosmetic)) {
+        this.progress.equip(cosmetic.id);
+        this.notify(`${cosmetic.name} unlocked`);
+        this.save();
+      } else {
+        this.notify(`Not enough shells — you need ${cosmetic.unlock.shells}.`);
+      }
+      return;
+    }
+    if (cosmetic.unlock.kind === 'stars') {
+      this.notify(`Earn ${cosmetic.unlock.stars} stars to unlock this.`);
+      return;
+    }
+    if (cosmetic.unlock.kind === 'entitlement') void this.purchase(cosmetic.unlock.id);
+  }
+
+  private async purchase(productId: string): Promise<void> {
+    const product = findProduct(productId);
+    if (!product) return;
+    this.busy = true;
+    this.notify('Contacting the store…', 30);
+    try {
+      const result = await this.billing.purchase(productId);
+      if (result.status === 'owned') {
+        this.progress.grant(product.grants);
+        this.save();
+        this.notify(`${product.title} unlocked. Thank you.`);
+      } else if (result.status === 'cancelled') {
+        this.notify('Purchase cancelled.');
+      } else if (result.status === 'pending') {
+        this.notify('Purchase pending. It will unlock once it clears.');
+      } else {
+        this.notify(result.message ?? 'The store is unavailable right now.');
+      }
+    } catch (error) {
+      this.notify(error instanceof Error ? error.message : 'Purchase failed.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async restorePurchases(): Promise<void> {
+    this.busy = true;
+    this.notify('Restoring…', 30);
+    try {
+      const owned = await this.billing.restore();
+      this.progress.syncEntitlements(owned, (id) => findProduct(id)?.grants ?? []);
+      this.save();
+      this.notify(owned.length > 0 ? `Restored ${owned.length} purchase(s).` : 'No purchases found on this account.');
+    } catch {
+      this.notify('Could not reach the store.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private notify(message: string, seconds = 4): void {
+    this.shopNotice = message;
+    this.shopNoticeTimer = seconds;
+  }
+
+  // --- playing -------------------------------------------------------------
+
+  private updatePlaying(dt: number): void {
+    this.progress.playtimeSeconds += dt;
+    this.run.elapsed += dt;
+    this.effects.update(dt);
 
     if (this.input.wasPressed('pause')) {
       this.setScene('paused');
@@ -368,9 +604,8 @@ export class Game implements Arena {
     if (this.dialogue.active) {
       this.dialogue.update(dt);
       if (this.input.consumeTap() || this.input.wasPressed('interact')) {
-        if (this.dialogue.advance() === 'end') this.finishConversation();
+        if (this.dialogue.advance() === 'end') this.dialogue.close();
       }
-      // The world holds still during a conversation, but keep NPCs breathing.
       for (const npc of this.npcs) npc.update(0, this.world);
       return;
     }
@@ -385,14 +620,7 @@ export class Game implements Arena {
     }
 
     const nearby = this.nearestNpc();
-    if (nearby && this.input.wasPressed('interact')) {
-      nearby.lookAt(this.player.x, this.player.y);
-      this.dialogue.open(conversationFor(nearby.id, nearby.name, this.progress));
-      this.audio.play('uiClick');
-      return;
-    }
-    // A tap on an empty part of the screen also talks, so the button is optional.
-    if (nearby && this.input.consumeTap()) {
+    if (nearby && (this.input.wasPressed('interact') || this.input.consumeTap())) {
       nearby.lookAt(this.player.x, this.player.y);
       this.dialogue.open(conversationFor(nearby.id, nearby.name, this.progress));
       return;
@@ -404,62 +632,218 @@ export class Game implements Arena {
     for (const pickup of this.pickups) pickup.update(dt, this);
     for (const bolt of this.projectiles) bolt.update(dt, this);
 
-    this.enemies = this.enemies.filter((enemy) => !enemy.expired);
-    this.projectiles = this.projectiles.filter((bolt) => bolt.alive);
-    this.pickups = this.pickups.filter((pickup) => !pickup.taken);
+    this.enemies = this.enemies.filter((e) => !e.expired);
+    this.projectiles = this.projectiles.filter((b) => b.alive);
+    this.pickups = this.pickups.filter((p) => !p.taken);
 
-    this.checkExits();
-    this.updateHints();
+    this.releaseWaves(dt);
     this.updateCamera(dt);
 
     if (this.hint) {
       this.hint.remaining -= dt;
-      if (this.hint.remaining <= 0) this.hint = null;
+      if (this.hint.remaining <= 0) {
+        this.hint = null;
+        this.nextHint();
+      }
     }
 
-    this.autosaveTimer -= dt;
-    if (this.autosaveTimer <= 0) {
-      this.autosaveTimer = AUTOSAVE_INTERVAL;
-      this.save();
-    }
-
-    // endTimer measures how long an ending pose has been held, so it must only
-    // be cleared while the player is neither defeated nor celebrating.
     if (this.player.dead) {
       this.endTimer += dt;
-      if (this.endTimer > 1.8) this.setScene('defeat');
+      if (this.endTimer > 1.6) this.finishLevel(false);
       return;
     }
-    if (this.player.locked) {
+    if (this.run.complete) {
       this.endTimer += dt;
-      if (this.endTimer > 2.6) this.setScene('victory');
+      if (this.endTimer > 2.2) this.finishLevel(true);
       return;
     }
     this.endTimer = 0;
+    this.checkObjective();
   }
 
-  private finishConversation(): void {
-    const conversation = this.dialogue.close();
-    if (!conversation) return;
-
-    if (conversation.effect === 'acceptQuest' && this.progress.quest.stage === 'unmet') {
-      this.progress.quest.stage = 'hunting';
-      this.audio.play('questAccept');
-      this.pushHint('north', 'Take the north path out of the village.', 7);
-      this.save();
+  /** Timed reinforcements for survive levels, and the endless ladder. */
+  private releaseWaves(dt: number): void {
+    if (this.mode === 'endless') {
+      this.endlessTimer -= dt;
+      const cleared = this.enemies.every((e) => e.dead);
+      if (cleared || this.endlessTimer <= 0) {
+        this.endlessWave++;
+        this.releaseEndlessWave();
+      }
+      return;
     }
-    if (conversation.effect === 'completeQuest' && this.progress.quest.stage === 'return') {
-      this.progress.quest.stage = 'complete';
-      this.audio.play('questComplete');
-      this.player.celebrate();
-      this.endTimer = 0;
+    const level = this.level;
+    if (!level) return;
+    while (this.run.wavesReleased < level.waves.length && level.waves[this.run.wavesReleased].at <= this.run.elapsed) {
+      const wave = level.waves[this.run.wavesReleased];
+      this.run.wavesReleased++;
+      for (const group of wave.groups) {
+        this.spawnAwayFromPlayer(group, level.tier, level.seed ^ (this.run.wavesReleased * 7919));
+      }
+      this.effects.text(this.player.x, this.player.y - 60, 'More coming', PALETTE.danger);
+      this.audio.play('enemyAttack');
+    }
+  }
+
+  private releaseEndlessWave(): void {
+    const wave = this.endlessWave;
+    // Ramp: more bodies, then harder bodies, with a commander every fifth wave.
+    const tier = 1 + Math.floor(wave / 4) * 0.5;
+    const soldiers = 2 + Math.floor(wave * 0.7);
+    const archers = Math.floor(wave / 3);
+    this.spawnAwayFromPlayer({ kind: 'soldier', count: soldiers }, tier, wave * 104729 + 1);
+    if (archers > 0) this.spawnAwayFromPlayer({ kind: 'crossbowman', count: archers }, tier, wave * 104729 + 2);
+    if (wave % 5 === 0) this.spawnAwayFromPlayer({ kind: 'commander', count: 1 }, tier, wave * 104729 + 3);
+    this.endlessTimer = 26;
+    this.effects.text(this.player.x, this.player.y - 60, `Wave ${wave}`, PALETTE.gold);
+  }
+
+  private spawnAwayFromPlayer(group: EnemyGroup, tier: number, seed: number): void {
+    const reachable = this.world.reachableTiles(this.player.x, this.player.y, 9);
+    if (reachable.length === 0) return;
+    const rng = new Rng(seed ^ group.count);
+    for (let i = 0; i < group.count; i++) {
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const spot = this.world.tileCentre(reachable[rng.int(0, reachable.length - 1)]);
+        // Far enough not to appear on top of the player, close enough to matter.
+        const d = Math.hypot(spot.x - this.player.x, spot.y - this.player.y);
+        if (d < TILE * 7 || d > TILE * 18) continue;
+        this.enemies.push(new Enemy(group.kind, spot.x, spot.y, 3, tier));
+        break;
+      }
+    }
+  }
+
+  private checkObjective(): void {
+    const level = this.level;
+    if (!level) return;
+    const objective = level.objective;
+    let done = false;
+
+    switch (objective.kind) {
+      case 'clear':
+        done = this.run.wavesReleased >= level.waves.length && this.enemies.every((e) => e.dead);
+        break;
+      case 'boss':
+        done = this.bossSpawned && this.enemies.filter((e) => e.isBoss).every((e) => e.dead);
+        break;
+      case 'survive':
+        done = this.run.elapsed >= objective.seconds;
+        break;
+      case 'collect':
+        done = this.run.count(objective.item) >= objective.count;
+        break;
+    }
+
+    if (!done) return;
+    this.run.complete = true;
+    this.player.celebrate();
+    this.audio.play('questComplete');
+    this.endTimer = 0;
+  }
+
+  private finishLevel(victory: boolean): void {
+    const level = this.level;
+    this.starReveal = 0;
+
+    if (this.mode === 'endless') {
+      const reached = Math.max(0, this.endlessWave - 1);
+      const best = Math.max(this.progress.endlessBestWave, reached);
+      const shells = reached * 8;
+      this.progress.endlessBestWave = best;
+      this.progress.shells += shells;
       this.save();
+      this.results = {
+        levelName: 'Endless',
+        victory: false,
+        stars: 0,
+        newStars: 0,
+        seconds: this.run.elapsed,
+        parSeconds: 0,
+        shellsEarned: shells,
+        levelsGained: 0,
+        canRevive: false,
+        hasNext: false,
+        endlessWave: reached,
+        endlessBest: best,
+      };
+      this.setScene('results');
+      return;
+    }
+
+    if (!level) return;
+    const stars = victory ? this.run.stars() : 0;
+    const gained = victory ? this.progress.applyResult(level, stars, this.run.elapsed) : { newStars: 0, shells: 0 };
+    this.save();
+
+    this.results = {
+      levelName: level.name,
+      victory,
+      stars,
+      newStars: gained.newStars,
+      seconds: this.run.elapsed,
+      parSeconds: level.parSeconds,
+      shellsEarned: gained.shells,
+      levelsGained: 0,
+      canRevive: !victory && this.run.revives < 1 && this.ads.isReady('revive'),
+      hasNext: this.nextLevel() !== null,
+    };
+    this.audio.play(victory ? 'questComplete' : 'defeat');
+    this.setScene('results');
+  }
+
+  private nextLevel(): LevelDef | null {
+    const level = this.level;
+    if (!level) return null;
+    const region = REGIONS.find((r) => r.id === level.region);
+    if (!region) return null;
+    const index = region.levels.findIndex((l) => l.id === level.id);
+    const next = region.levels[index + 1];
+    if (next) return next;
+    const regionIndex = REGIONS.indexOf(region);
+    const following = REGIONS[regionIndex + 1];
+    if (following && this.progress.ownsRegion(following.id)) return following.levels[0];
+    return null;
+  }
+
+  private updateResults(): void {
+    const model = this.results;
+    if (!model) return;
+    const buttons = layoutResults(this.viewport, model);
+    this.updateMenu(buttons, (id) => {
+      if (id === 'retry') this.startLevel(this.level);
+      if (id === 'map') this.setScene('map');
+      if (id === 'next') {
+        const next = this.nextLevel();
+        if (next) this.startLevel(next);
+        else this.setScene('map');
+      }
+      if (id === 'revive') void this.watchAdAndRevive();
+    });
+  }
+
+  private async watchAdAndRevive(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const earned = await this.ads.show('revive');
+      if (!earned) {
+        this.notify('No reward this time — the ad did not finish.');
+        return;
+      }
+      this.run.revive();
+      this.player.standAgain(this.run);
+      this.endTimer = 0;
+      this.effects.spawn('heal', this.player.x, this.player.y - 10);
+      this.setScene('playing');
+    } finally {
+      this.busy = false;
     }
   }
 
   private nearestNpc(): Npc | null {
     let best: Npc | null = null;
-    let bestDist = INTERACT_RANGE;
+    let bestDist = 38;
     for (const npc of this.npcs) {
       const d = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
       if (d < bestDist) {
@@ -470,79 +854,14 @@ export class Game implements Arena {
     return best;
   }
 
-  private checkExits(): void {
-    if (this.player.locked || this.player.dead) return;
-    const tx = this.player.x / TILE;
-    const ty = this.player.y / TILE;
-    for (const exit of this.world.def.exits) {
-      if (tx >= exit.x0 && tx <= exit.x1 && ty >= exit.y0 && ty <= exit.y1) {
-        this.beginTransition(exit.to);
-        return;
-      }
-    }
-  }
-
-  private updateTransition(dt: number): void {
-    const transition = this.transition;
-    if (!transition) return;
-    const speed = 2.6;
-    if (transition.phase === 'out') {
-      transition.progress += speed * dt;
-      if (transition.progress >= 1) {
-        transition.progress = 1;
-        transition.phase = 'in';
-        const from = this.world.def.id;
-        this.loadArea(transition.to, from);
-        this.save();
-      }
-    } else {
-      transition.progress -= speed * dt;
-      if (transition.progress <= 0) {
-        this.transition = null;
-        if (this.world.def.id === 'jungle') {
-          this.pushHint('combat', 'Tap the club to swing. The wind button knocks them back.', 7);
-        }
-      }
-    }
-  }
-
-  private updateHints(): void {
-    if (this.progress.quest.stage === 'unmet' && !this.shownHints.has('elder')) {
-      const elder = this.npcs.find((npc) => npc.id === 'elder');
-      if (elder && Math.hypot(elder.x - this.player.x, elder.y - this.player.y) < 110) {
-        this.pushHint('elder', 'Get close and tap Talk to speak with the elder.', 6);
-      }
-    }
-    if (this.progress.stamina < 18 && !this.shownHints.has('stamina')) {
-      this.pushHint('stamina', 'Swings and dodges cost stamina. It recovers when you stop swinging.', 6);
-    }
-  }
-
-  private pushHint(id: string, message: string, seconds: number): void {
-    if (this.shownHints.has(id)) return;
-    this.shownHints.add(id);
-    this.hint = { id, text: message, remaining: seconds };
-  }
-
-  private respawn(): void {
-    this.progress.hp = this.progress.maxHp;
-    this.progress.stamina = this.progress.maxStamina;
-    this.effects.clear();
-    this.loadArea('village');
-    this.setScene('playing');
-    this.save();
-  }
-
   // --- camera and music ----------------------------------------------------
 
   private cameraTarget(): { x: number; y: number } {
     const viewW = this.viewport.viewWorldWidth;
     const viewH = this.viewport.viewWorldHeight;
-    const maxX = Math.max(0, this.world.widthPx - viewW);
-    const maxY = Math.max(0, this.world.heightPx - viewH);
     return {
-      x: clamp(this.player.x - viewW / 2, 0, maxX),
-      y: clamp(this.player.y - viewH / 2, 0, maxY),
+      x: clamp(this.player.x - viewW / 2, 0, Math.max(0, this.world.widthPx - viewW)),
+      y: clamp(this.player.y - viewH / 2, 0, Math.max(0, this.world.heightPx - viewH)),
     };
   }
 
@@ -562,14 +881,12 @@ export class Game implements Arena {
 
   private updateMusic(dt: number): void {
     let track: MusicId;
-    if (this.scene === 'title') track = 'menu';
-    else if (this.scene === 'victory') track = 'victory';
-    else if (this.scene === 'defeat') track = 'gameover';
+    if (this.scene === 'title' || this.scene === 'map' || this.scene === 'shop') track = 'menu';
+    else if (this.scene === 'results') track = this.results?.victory ? 'victory' : 'gameover';
     else {
       const threatened = this.enemies.some(
-        (enemy) => !enemy.dead && Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y) < 210,
+        (e) => !e.dead && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 220,
       );
-      // Hold combat music briefly after the last threat so it does not flicker.
       this.combatTimer = threatened ? 2.5 : Math.max(0, this.combatTimer - dt);
       track = this.combatTimer > 0 ? 'combat' : this.world.def.music;
     }
@@ -592,22 +909,42 @@ export class Game implements Arena {
       return;
     }
 
+    if (this.scene === 'map' || this.scene === 'shop') {
+      // The live arena, blurred behind a scrim, keeps the menus in the world.
+      this.renderWorld(ctx);
+      ctx.save();
+      ctx.fillStyle = 'rgba(13, 31, 38, 0.86)';
+      ctx.fillRect(0, 0, vp.width, vp.height);
+      ctx.restore();
+      if (this.scene === 'map' && this.levelSelect) {
+        drawLevelSelect(ctx, vp, this.levelSelect, this.progress, this.assets);
+      }
+      if (this.scene === 'shop' && this.shopView) {
+        drawShop(ctx, vp, this.shopView, this.progress, this.assets, this.billing.label, this.shopNotice);
+      }
+      return;
+    }
+
     this.renderWorld(ctx);
 
-    const showEndOverlay = this.scene === 'victory' || this.scene === 'defeat';
-    if (!showEndOverlay) {
+    const overlay = this.scene === 'results';
+    if (!overlay) {
       const live = this.scene === 'playing' && !this.dialogue.active && !this.inventoryOpen;
       const nearby = live ? this.nearestNpc() : null;
       this.hud.layout(vp, this.input, nearby !== null, live ? 'full' : 'minimal');
+      const boss = this.enemies.find((e) => e.isBoss && !e.dead);
       this.hud.draw(
         ctx,
         vp,
         {
+          run: this.run,
           progress: this.progress,
           areaName: this.world.def.name,
+          objective: this.objectiveLine(),
           abilityReady: 1 - this.player.abilityCooldown / BASE_STATS.abilityCooldown,
           interactLabel: nearby ? `Talk to ${nearby.name}` : null,
           inventoryOpen: this.inventoryOpen,
+          boss: boss ? { name: 'Expedition Commander', fraction: boss.healthFraction } : null,
         },
         this.input,
         this.assets,
@@ -619,32 +956,29 @@ export class Game implements Arena {
     if (this.scene === 'paused') drawPause(ctx, vp, this.menuButtons);
     if (this.scene === 'settings') {
       drawSettings(ctx, vp, this.menuButtons, {
-        musicVolume: this.audio.musicVolume,
-        sfxVolume: this.audio.sfxVolume,
-        muted: this.audio.muted,
+        musicVolume: this.progress.settings.music,
+        sfxVolume: this.progress.settings.sfx,
+        muted: this.progress.settings.muted,
       });
     }
-    if (showEndOverlay) {
-      drawEnd(
-        ctx,
-        vp,
-        this.menuButtons,
-        {
-          victory: this.scene === 'victory',
-          level: this.progress.level,
-          scoutsDriven: this.progress.quest.scoutsDriven,
-          playtimeSeconds: this.progress.playtimeSeconds,
-        },
-        this.elapsed,
-      );
+    if (this.scene === 'results' && this.results) {
+      drawResults(ctx, vp, this.menuButtons, this.results, this.starReveal);
     }
+  }
 
-    if (this.transition) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, this.transition.progress));
-      ctx.fillStyle = PALETTE.outline;
-      ctx.fillRect(0, 0, vp.width, vp.height);
-      ctx.restore();
+  private objectiveLine(): string {
+    if (this.mode === 'endless') return `Wave ${this.endlessWave}  ·  best ${this.progress.endlessBestWave}`;
+    const level = this.level;
+    if (!level) return '';
+    switch (level.objective.kind) {
+      case 'clear':
+        return `Drive them out  ${this.run.enemiesDefeated}/${totalEnemies(level)}`;
+      case 'collect':
+        return objectiveText(level, this.run.count(level.objective.item));
+      case 'survive':
+        return objectiveText(level, this.run.elapsed);
+      default:
+        return objectiveText(level, 0);
     }
   }
 
@@ -661,24 +995,55 @@ export class Game implements Arena {
     this.world.drawGround(ctx, camX, camY, vp.viewWorldWidth, vp.viewWorldHeight);
     this.effects.draw(ctx, false);
 
-    // One painter's-algorithm pass over everything that stands on the ground.
-    const cullTop = camY - 96;
-    const cullBottom = camY + vp.viewWorldHeight + 96;
-    const cullLeft = camX - 96;
-    const cullRight = camX + vp.viewWorldWidth + 96;
+    // One painter's pass over everything standing on the ground. Slots are
+    // pooled because this runs every frame with a few hundred entries.
+    const top = camY - 120;
+    const bottom = camY + vp.viewWorldHeight + 120;
+    const left = camX - 120;
+    const right = camX + vp.viewWorldWidth + 120;
+    let count = 0;
+    const push = (y: number, kind: number, index: number) => {
+      const slot = this.drawPool[count];
+      if (slot) {
+        slot.y = y;
+        slot.kind = kind;
+        slot.index = index;
+      } else {
+        this.drawPool.push({ y, kind, index });
+      }
+      count++;
+    };
 
-    interface Drawable {
-      y: number;
-      draw(): void;
+    const props = this.world.props;
+    for (let i = 0; i < props.length; i++) {
+      const prop = props[i];
+      if (prop.y < top || prop.y > bottom + 96 || prop.x < left - 96 || prop.x > right + 96) continue;
+      push(prop.y, 0, i);
     }
-    const drawables: Drawable[] = [];
+    for (let i = 0; i < this.pickups.length; i++) {
+      const p = this.pickups[i];
+      if (p.y >= top && p.y <= bottom) push(p.y, 1, i);
+    }
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i];
+      if (n.y >= top && n.y <= bottom) push(n.y, 2, i);
+    }
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.y < top || e.y > bottom) continue;
+      // Fallen troops lie beneath anyone still standing.
+      push(e.dead ? e.y - 10000 : e.y, 3, i);
+    }
+    push(this.player.y, 4, 0);
 
-    for (const prop of this.world.props) {
-      if (prop.y < cullTop || prop.y > cullBottom + 64 || prop.x < cullLeft - 64 || prop.x > cullRight + 64) continue;
-      drawables.push({
-        y: prop.y,
-        draw: () => {
-          // A contact shadow stops trees and huts from looking pasted on.
+    const order = this.drawPool.slice(0, count);
+    order.sort((a, b) => a.y - b.y);
+
+    const sheets = this.playerSheets();
+    for (const slot of order) {
+      switch (slot.kind) {
+        case 0: {
+          const prop = props[slot.index];
           if (prop.collide) {
             ctx.save();
             ctx.globalAlpha = 0.2;
@@ -689,31 +1054,25 @@ export class Game implements Arena {
             ctx.restore();
           }
           ctx.drawImage(prop.canvas, prop.x - prop.canvas.width / 2, prop.y - prop.canvas.height);
-        },
-      });
+          break;
+        }
+        case 1:
+          this.pickups[slot.index].draw(ctx, this.assets);
+          break;
+        case 2:
+          this.npcs[slot.index].draw(ctx, this.assets);
+          break;
+        case 3:
+          this.enemies[slot.index].draw(ctx, this.assets);
+          break;
+        default:
+          this.player.draw(ctx, this.assets, sheets);
+      }
     }
-    for (const pickup of this.pickups) {
-      if (pickup.y < cullTop || pickup.y > cullBottom) continue;
-      drawables.push({ y: pickup.y, draw: () => pickup.draw(ctx, this.assets) });
-    }
-    for (const npc of this.npcs) {
-      if (npc.y < cullTop || npc.y > cullBottom) continue;
-      drawables.push({ y: npc.y, draw: () => npc.draw(ctx, this.assets) });
-    }
-    for (const enemy of this.enemies) {
-      if (enemy.y < cullTop || enemy.y > cullBottom) continue;
-      // Fallen troops lie beneath anyone still standing.
-      drawables.push({ y: enemy.dead ? enemy.y - 1000 : enemy.y, draw: () => enemy.draw(ctx, this.assets) });
-    }
-    drawables.push({ y: this.player.y, draw: () => this.player.draw(ctx, this.assets) });
-
-    drawables.sort((a, b) => a.y - b.y);
-    for (const item of drawables) item.draw();
 
     for (const bolt of this.projectiles) bolt.draw(ctx, this.assets);
     this.effects.draw(ctx, true);
     this.effects.drawText(ctx, vp.uiScale / vp.zoom);
-
     ctx.restore();
   }
 
@@ -737,6 +1096,84 @@ export class Game implements Arena {
       maxWidth: rect.w - 20 * s,
     });
     ctx.restore();
+  }
+
+  // --- testing surface -----------------------------------------------------
+
+  /**
+   * Read-only snapshot for automated testing and bug reports.
+   *
+   * Exposed on `window.whatsOurs` by the entry point. It reads state and
+   * changes nothing, so it cannot be used to cheat — it exists so a test can
+   * assert "the level completed" instead of guessing from a screenshot.
+   */
+  get debugState(): Record<string, unknown> {
+    let nearest: { x: number; y: number; distance: number } | null = null;
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      const distance = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+      if (!nearest || distance < nearest.distance) nearest = { x: enemy.x, y: enemy.y, distance };
+    }
+    // Nearest first, so a test can pick the closest of a given kind cheaply.
+    const pickups = this.pickups
+      .map((p) => ({ x: p.x, y: p.y, item: p.item as string, distance: Math.hypot(p.x - this.player.x, p.y - this.player.y) }))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 24);
+
+    return {
+      scene: this.scene,
+      mode: this.mode,
+      levelId: this.level?.id ?? null,
+      objective: this.objectiveLine(),
+      complete: this.run.complete,
+      stars: this.results?.stars ?? 0,
+      totalStars: this.progress.totalStars,
+      shells: this.progress.shells,
+      entitlements: [...this.progress.entitlements],
+      equipped: this.progress.equipped,
+      endlessWave: this.endlessWave,
+      hp: this.run.hp,
+      maxHp: this.run.maxHp,
+      level: this.progress.level,
+      dialogueOpen: this.dialogue.active,
+      playerX: this.player.x,
+      playerY: this.player.y,
+      enemiesAlive: this.enemies.filter((e) => !e.dead).length,
+      nearestEnemy: nearest,
+      pickups,
+      nearestPickup: pickups[0] ?? null,
+      playableLevels: ALL_LEVELS.filter((l) => this.progress.isLevelUnlocked(l.id)).map((l) => l.id),
+      bossAlive: this.enemies.some((e) => e.isBoss && !e.dead),
+      bossPhase: this.enemies.find((e) => e.isBoss && !e.dead)?.phase ?? null,
+      boss: (() => {
+        const boss = this.enemies.find((e) => e.isBoss && !e.dead);
+        return boss ? { x: boss.x, y: boss.y, health: boss.healthFraction } : null;
+      })(),
+      billing: this.billing.label,
+    };
+  }
+
+  /**
+   * Test hook: jump straight to a level without walking the menus.
+   *
+   * It deliberately still refuses a region the player has not bought. Skipping
+   * the level order is a testing convenience; skipping the paywall would make
+   * this hook a way to unlock paid content from a console.
+   */
+  debugStartLevel(levelId: string | null): boolean {
+    if (levelId === null) {
+      this.startLevel(null);
+      return true;
+    }
+    const level = ALL_LEVELS.find((l) => l.id === levelId);
+    if (!level || !this.progress.ownsRegion(level.region)) return false;
+    this.startLevel(level);
+    return true;
+  }
+
+  /** Test hook: open a menu screen directly. Grants nothing. */
+  debugOpenMenu(scene: 'title' | 'map' | 'shop'): void {
+    this.setScene(scene);
   }
 }
 

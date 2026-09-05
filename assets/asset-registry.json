@@ -41,6 +41,11 @@
         "purpose": "Expedition ranged attacker"
       },
       {
+        "id": "commander",
+        "dir": "characters/boss",
+        "purpose": "Expedition commander (boss)"
+      },
+      {
         "id": "elder",
         "dir": "characters/npcs/elder",
         "purpose": "Village elder and quest giver"
@@ -101,6 +106,11 @@
         "id": "deck",
         "dir": "environment/village",
         "purpose": "Wooden platform"
+      },
+      {
+        "id": "wall",
+        "dir": "environment/cave",
+        "purpose": "Blocking rock wall"
       }
     ]
   },
@@ -223,6 +233,20 @@
       "w": 20,
       "h": 50,
       "purpose": "Expedition banner"
+    },
+    {
+      "id": "crystal",
+      "dir": "environment/cave",
+      "w": 28,
+      "h": 34,
+      "purpose": "Spirit crystal cluster"
+    },
+    {
+      "id": "brazier",
+      "dir": "environment/invader-camp",
+      "w": 26,
+      "h": 42,
+      "purpose": "Expedition iron brazier"
     }
   ],
   "items": {

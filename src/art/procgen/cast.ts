@@ -75,6 +75,17 @@ export const LOOKS = {
     beard: PALETTE.invaderHair,
   }),
 
+  /** The expedition's officer: plume, cape and the broadest silhouette here. */
+  commander: invader({
+    build: 1.32,
+    height: 1.18,
+    weapon: 'sword',
+    headgear: 'plume',
+    cape: PALETTE.invaderTrim,
+    beard: PALETTE.invaderHair,
+    trim: PALETTE.gold,
+  }),
+
   elder: islander({
     skin: PALETTE.skinDeep,
     hair: '#b9b0a4',

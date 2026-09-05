@@ -10,7 +10,7 @@ import { PALETTE, TILE } from '../palette';
 import { Rng } from '../../core/rng';
 import { ctx2d, ellipse, limb, makeCanvas, poly, shade, taper, withOutline, type Ctx } from '../draw';
 
-export type GroundKind = 'grass' | 'grassDark' | 'sand' | 'path' | 'water' | 'stone' | 'deck';
+export type GroundKind = 'grass' | 'grassDark' | 'sand' | 'path' | 'water' | 'stone' | 'deck' | 'wall';
 
 export type PropKind =
   | 'palm'
@@ -29,7 +29,9 @@ export type PropKind =
   | 'crate'
   | 'barrel'
   | 'tent'
-  | 'banner';
+  | 'banner'
+  | 'crystal'
+  | 'brazier';
 
 export interface PropSprite {
   readonly canvas: HTMLCanvasElement;
@@ -154,15 +156,50 @@ function paintGround(ctx: Ctx, kind: GroundKind, rng: Rng): void {
       break;
     }
     case 'stone': {
+      // Mottled rock, not a laid block. Per-tile edge highlights would draw a
+      // hard grid across the whole floor at this tile size.
       ctx.fillStyle = PALETTE.stone;
       ctx.fillRect(0, 0, TILE, TILE);
+      // Low-contrast mottling only. With three tile variants, anything bolder
+      // than this reads as a repeating stamp rather than as rock.
+      for (let i = 0; i < 6; i++) {
+        ellipse(
+          ctx,
+          rng.range(4, TILE - 4),
+          rng.range(4, TILE - 4),
+          rng.range(2.5, 5),
+          rng.range(2, 4),
+          shade(PALETTE.stone, rng.chance(0.5) ? -0.055 : 0.055),
+          false,
+        );
+      }
+      speckle(shade(PALETTE.stone, -0.16), 6, 1);
+      speckle(shade(PALETTE.stone, 0.18), 5, 1);
+      // A few hairline fractures, kept inset so they never meet a tile edge.
+      ctx.strokeStyle = shade(PALETTE.stone, -0.16);
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 2; i++) {
+        const x = rng.range(6, TILE - 10);
+        const y = rng.range(6, TILE - 10);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + rng.range(3, 8), y + rng.range(2, 7));
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'wall': {
+      // Raised rock. Reads as blocking because it is darker than the floor and
+      // carries a lit top edge, like a block seen slightly from above.
+      ctx.fillStyle = shade(PALETTE.stone, -0.42);
+      ctx.fillRect(0, 0, TILE, TILE);
+      ctx.fillStyle = shade(PALETTE.stone, -0.24);
+      ctx.fillRect(0, 0, TILE, TILE - 5);
       ctx.fillStyle = PALETTE.stoneLight;
-      ctx.fillRect(0, 0, TILE, 1);
-      ctx.fillRect(0, 0, 1, TILE);
-      ctx.fillStyle = shade(PALETTE.stone, -0.2);
-      ctx.fillRect(0, TILE - 1, TILE, 1);
-      ctx.fillRect(TILE - 1, 0, 1, TILE);
-      speckle(PALETTE.stonePale, 4, 1);
+      ctx.fillRect(0, 0, TILE, 3);
+      speckle(shade(PALETTE.stone, -0.1), 5, 2);
+      ctx.fillStyle = shade(PALETTE.stone, -0.5);
+      for (let y = 6; y < TILE - 6; y += 9) ctx.fillRect(rng.range(2, 12), y, rng.range(6, 16), 1.5);
       break;
     }
     case 'deck': {
@@ -180,7 +217,7 @@ function paintGround(ctx: Ctx, kind: GroundKind, rng: Rng): void {
 export type GroundTiles = Record<GroundKind, HTMLCanvasElement[]>;
 
 export function buildGroundTiles(seed = 20260904): GroundTiles {
-  const kinds: GroundKind[] = ['grass', 'grassDark', 'sand', 'path', 'water', 'stone', 'deck'];
+  const kinds: GroundKind[] = ['grass', 'grassDark', 'sand', 'path', 'water', 'stone', 'deck', 'wall'];
   const out = {} as GroundTiles;
   for (const kind of kinds) {
     out[kind] = [];
@@ -668,6 +705,98 @@ export function buildProps(seed = 771): Props {
       },
       { rx: 24, ry: 7 },
       seed + 16,
+    ),
+
+    crystal: makeProp(
+      28,
+      34,
+      (ctx) => {
+        // Spirit crystal cluster: the cave's only warm light source.
+        ellipse(ctx, 14, 30, 10, 4, shade(PALETTE.stone, -0.15));
+        for (const [x, top, w] of [
+          [9, 14, 3.4],
+          [19, 11, 3.8],
+          [14, 4, 4.6],
+        ] as const) {
+          poly(
+            ctx,
+            [
+              [x, top],
+              [x + w, top + 7],
+              [x + w * 0.6, 30],
+              [x - w * 0.6, 30],
+              [x - w, top + 7],
+            ],
+            PALETTE.spirit,
+          );
+          poly(
+            ctx,
+            [
+              [x, top],
+              [x + w, top + 7],
+              [x + w * 0.6, 30],
+              [x, 30],
+            ],
+            PALETTE.spiritDeep,
+          );
+          poly(
+            ctx,
+            [
+              [x, top],
+              [x - w, top + 7],
+              [x - w * 0.35, 30],
+              [x, 30],
+            ],
+            shade(PALETTE.spirit, 0.28),
+          );
+        }
+      },
+      { rx: 9, ry: 4 },
+      seed + 18,
+    ),
+
+    brazier: makeProp(
+      26,
+      42,
+      (ctx) => {
+        // Expedition iron brazier - the cold counterpart to the village fire.
+        taper(ctx, 13, 40, 13, 24, 2.6, 2, PALETTE.steelDeep);
+        ellipse(ctx, 13, 39, 8, 3, PALETTE.steelDeep);
+        poly(
+          ctx,
+          [
+            [4, 22],
+            [22, 22],
+            [19, 30],
+            [7, 30],
+          ],
+          PALETTE.steelMid,
+        );
+        ctx.fillStyle = PALETTE.steel;
+        ctx.fillRect(4, 21, 18, 2);
+        poly(
+          ctx,
+          [
+            [13, 6],
+            [19, 17],
+            [13, 22],
+            [7, 17],
+          ],
+          PALETTE.ochre,
+        );
+        poly(
+          ctx,
+          [
+            [13, 11],
+            [16.5, 18],
+            [13, 21],
+            [9.5, 18],
+          ],
+          PALETTE.gold,
+        );
+      },
+      { rx: 7, ry: 4 },
+      seed + 19,
     ),
 
     banner: makeProp(

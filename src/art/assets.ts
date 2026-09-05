@@ -87,7 +87,8 @@ function canvasFromImage(img: HTMLImageElement): HTMLCanvasElement {
 }
 
 export async function loadAssets(onProgress?: (fraction: number, label: string) => void): Promise<GameAssets> {
-  const manifest = await fetchManifest();
+  // The single-file build ships no asset folder, so there is nothing to index.
+  const manifest = __BUNDLED_ONLY__ ? EMPTY_MANIFEST : await fetchManifest();
   const overrides: string[] = [];
   const step = (fraction: number, label: string) => onProgress?.(fraction, label);
 

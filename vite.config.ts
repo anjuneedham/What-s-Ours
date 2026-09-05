@@ -1,7 +1,7 @@
 import { cp, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
-import type { Plugin } from 'vite';
+import type { Plugin, UserConfig } from 'vite';
 import { defineConfig } from 'vite';
 
 const ASSET_DIR = resolve(import.meta.dirname, 'assets');
@@ -30,8 +30,12 @@ const MIME: Record<string, string> = {
  * dev and copies it into the bundle on build.
  */
 function rootAssets(): Plugin {
+  let outDir = 'dist';
   return {
     name: 'whats-ours:root-assets',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = (req.url ?? '').split('?')[0];
@@ -55,24 +59,37 @@ function rootAssets(): Plugin {
       });
     },
     async closeBundle() {
-      await cp(ASSET_DIR, resolve(import.meta.dirname, 'dist/assets'), { recursive: true });
+      // The single-file build inlines everything and ships no asset folder.
+      if (outDir.endsWith('dist-single')) return;
+      await cp(ASSET_DIR, resolve(import.meta.dirname, outDir, 'assets'), { recursive: true });
     },
   };
 }
 
-export default defineConfig({
-  base: './',
-  plugins: [rootAssets()],
-  build: {
-    target: 'es2022',
-    assetsInlineLimit: 0,
-    rollupOptions: {
-      input: {
-        // The game, plus the asset-audit page (see docs/ASSET_PIPELINE.md).
-        main: resolve(import.meta.dirname, 'index.html'),
-        preview: resolve(import.meta.dirname, 'preview.html'),
+export default defineConfig(({ mode }): UserConfig => {
+  // `--mode single` emits one un-split bundle, which scripts/build-artifact.mjs
+  // inlines into a standalone HTML file for sharing a playable link.
+  const single = mode === 'single';
+  // The game, plus the asset-audit page (see docs/ASSET_PIPELINE.md).
+  const inputs: Record<string, string> = { main: resolve(import.meta.dirname, 'index.html') };
+  if (!single) {
+    inputs.preview = resolve(import.meta.dirname, 'preview.html');
+    inputs.icon = resolve(import.meta.dirname, 'icon.html');
+  }
+
+  return {
+    base: './',
+    plugins: [rootAssets()],
+    define: { __BUNDLED_ONLY__: JSON.stringify(single) },
+    build: {
+      target: 'es2022',
+      assetsInlineLimit: 0,
+      outDir: single ? 'dist-single' : 'dist',
+      rollupOptions: {
+        input: inputs,
+        output: single ? { inlineDynamicImports: true, entryFileNames: 'game.js' } : {},
       },
     },
-  },
-  server: { host: true },
+    server: { host: true },
+  };
 });

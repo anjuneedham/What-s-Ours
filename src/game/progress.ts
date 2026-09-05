@@ -1,163 +1,244 @@
 /**
- * Player progression, inventory, quest state and persistence.
+ * Persistent player state: campaign records, meta-progression, what has been
+ * unlocked or bought, and settings.
+ *
+ * Health and stamina are deliberately *not* here — every level starts you whole.
+ * Carrying damage between levels punishes the player twice for one mistake and
+ * makes star-chasing miserable.
  */
 
-import type { ItemKind } from '../art/procgen/items';
-import type { AreaId } from './areas';
+import { COSMETICS, findCosmetic, type Cosmetic } from './cosmetics';
+import { ALL_LEVELS, REGIONS, type LevelDef, type RegionId } from './levels';
 
-export type QuestStage = 'unmet' | 'hunting' | 'return' | 'complete';
+export interface LevelRecord {
+  stars: number;
+  /** Best completion time in seconds, or 0 if never cleared. */
+  bestSeconds: number;
+}
 
-export interface QuestState {
-  stage: QuestStage;
-  scoutsDriven: number;
-  scoutsRequired: number;
+export interface Settings {
+  music: number;
+  sfx: number;
+  muted: boolean;
 }
 
 export interface SaveData {
   version: number;
+  levels: Record<string, LevelRecord>;
+  shells: number;
+  /** Product entitlements, cached from the store for offline play. */
+  entitlements: string[];
+  /** Cosmetics bought with shells. */
+  purchasedCosmetics: string[];
+  equipped: string;
+  endlessBestWave: number;
   level: number;
   xp: number;
-  hp: number;
-  stamina: number;
-  inventory: Partial<Record<ItemKind, number>>;
-  quest: QuestState;
-  area: AreaId;
-  x: number;
-  y: number;
   playtimeSeconds: number;
-  /** Ids of one-shot pickups already taken, so they stay taken across saves. */
-  takenPickups: string[];
+  seenHints: string[];
+  settings: Settings;
 }
 
-const SAVE_KEY = 'whats-ours:save:v1';
-const SAVE_VERSION = 1;
+const SAVE_KEY = 'whats-ours:save:v2';
+const SAVE_VERSION = 2;
 
 export const BASE_STATS = {
-  maxHp: 60,
+  maxHp: 70,
   maxStamina: 100,
-  attackDamage: 12,
-  /** Stamina regained per second while not sprinting or attacking. */
-  staminaRegen: 26,
-  attackCost: 14,
-  dodgeCost: 24,
-  abilityCost: 42,
-  abilityCooldown: 6,
+  attackDamage: 13,
+  /** Stamina regained per second while not mid-swing. */
+  staminaRegen: 28,
+  attackCost: 13,
+  dodgeCost: 22,
+  abilityCost: 40,
+  abilityCooldown: 5.5,
+  /** Meta-progression stops here so later regions stay a real fight. */
+  maxLevel: 10,
 } as const;
 
 export class Progress {
+  levels: Record<string, LevelRecord> = {};
+  shells = 0;
+  entitlements = new Set<string>();
+  purchasedCosmetics = new Set<string>();
+  equipped = 'outfit.default';
+  endlessBestWave = 0;
   level = 1;
   xp = 0;
-  hp: number = BASE_STATS.maxHp;
-  stamina: number = BASE_STATS.maxStamina;
-  inventory: Partial<Record<ItemKind, number>> = {};
-  quest: QuestState = { stage: 'unmet', scoutsDriven: 0, scoutsRequired: 6 };
-  area: AreaId = 'village';
   playtimeSeconds = 0;
-  takenPickups = new Set<string>();
+  seenHints = new Set<string>();
+  settings: Settings = { music: 0.5, sfx: 0.9, muted: false };
 
-  /** XP needed to reach the next level from the current one. */
+  // --- meta-progression ----------------------------------------------------
+
   get xpToNext(): number {
-    return 24 + (this.level - 1) * 20;
+    return 30 + (this.level - 1) * 26;
   }
 
   get maxHp(): number {
-    return BASE_STATS.maxHp + (this.level - 1) * 9;
+    return BASE_STATS.maxHp + (this.level - 1) * 8;
   }
 
   get maxStamina(): number {
-    return BASE_STATS.maxStamina + (this.level - 1) * 5;
+    return BASE_STATS.maxStamina + (this.level - 1) * 4;
   }
 
   get attackDamage(): number {
-    return BASE_STATS.attackDamage + (this.level - 1) * 3;
+    return BASE_STATS.attackDamage + (this.level - 1) * 2.5;
   }
 
   /** Adds XP and returns how many levels were gained. */
   addXp(amount: number): number {
+    if (this.level >= BASE_STATS.maxLevel) return 0;
     this.xp += amount;
     let gained = 0;
-    while (this.xp >= this.xpToNext) {
+    while (this.level < BASE_STATS.maxLevel && this.xp >= this.xpToNext) {
       this.xp -= this.xpToNext;
       this.level++;
       gained++;
     }
-    if (gained > 0) {
-      // Levelling restores the player: it is a reward, not a bookkeeping event.
-      this.hp = this.maxHp;
-      this.stamina = this.maxStamina;
-    }
+    if (this.level >= BASE_STATS.maxLevel) this.xp = 0;
     return gained;
   }
 
-  count(item: ItemKind): number {
-    return this.inventory[item] ?? 0;
+  // --- campaign ------------------------------------------------------------
+
+  record(levelId: string): LevelRecord {
+    return this.levels[levelId] ?? { stars: 0, bestSeconds: 0 };
   }
 
-  addItem(item: ItemKind, amount = 1): void {
-    this.inventory[item] = this.count(item) + amount;
+  get totalStars(): number {
+    return Object.values(this.levels).reduce((sum, r) => sum + r.stars, 0);
   }
 
-  heal(amount: number): number {
-    const before = this.hp;
-    this.hp = Math.min(this.maxHp, this.hp + amount);
-    return this.hp - before;
+  ownsRegion(id: RegionId): boolean {
+    const region = REGIONS.find((r) => r.id === id);
+    if (!region) return false;
+    return region.entitlement === null || this.entitlements.has(region.entitlement);
   }
 
-  /** Records a defeated scout. Returns true when the objective just completed. */
-  recordScout(): boolean {
-    if (this.quest.stage !== 'hunting') return false;
-    this.quest.scoutsDriven++;
-    if (this.quest.scoutsDriven >= this.quest.scoutsRequired) {
-      this.quest.stage = 'return';
-      return true;
+  /**
+   * A level is playable once its region is owned and the previous level in that
+   * region is cleared. Progression never depends on stars, so a player who
+   * finds a level hard is never hard-stopped by a mastery requirement.
+   */
+  isLevelUnlocked(levelId: string): boolean {
+    const level = ALL_LEVELS.find((l) => l.id === levelId);
+    if (!level) return false;
+    if (!this.ownsRegion(level.region)) return false;
+    const region = REGIONS.find((r) => r.id === level.region);
+    if (!region) return false;
+    const index = region.levels.findIndex((l) => l.id === levelId);
+    if (index <= 0) return true;
+    return this.record(region.levels[index - 1].id).stars > 0;
+  }
+
+  /** Endless mode opens once the free region is finished. */
+  get endlessUnlocked(): boolean {
+    const coast = REGIONS[0];
+    return coast.levels.every((l) => this.record(l.id).stars > 0);
+  }
+
+  /**
+   * Files a level result. Returns what was newly gained, so the results screen
+   * can show it. Stars and best time only ever improve.
+   */
+  applyResult(level: LevelDef, stars: number, seconds: number): { newStars: number; shells: number } {
+    const previous = this.record(level.id);
+    const firstClear = previous.stars === 0 && stars > 0;
+    const newStars = Math.max(0, stars - previous.stars);
+
+    this.levels[level.id] = {
+      stars: Math.max(previous.stars, stars),
+      bestSeconds:
+        previous.bestSeconds === 0 ? seconds : stars > 0 ? Math.min(previous.bestSeconds, seconds) : previous.bestSeconds,
+    };
+
+    // Shells come from the level's own reward on first clear, plus a smaller
+    // amount for each star newly earned on any attempt.
+    const shells = (firstClear ? level.reward : 0) + newStars * 12;
+    this.shells += shells;
+    return { newStars, shells };
+  }
+
+  // --- cosmetics -----------------------------------------------------------
+
+  isCosmeticUnlocked(cosmetic: Cosmetic): boolean {
+    switch (cosmetic.unlock.kind) {
+      case 'default':
+        return true;
+      case 'stars':
+        return this.totalStars >= cosmetic.unlock.stars;
+      case 'shells':
+        return this.purchasedCosmetics.has(cosmetic.id);
+      case 'entitlement':
+        return this.entitlements.has(cosmetic.unlock.id);
     }
-    return false;
   }
 
-  /** One-line objective for the HUD tracker. */
-  objective(): string {
-    switch (this.quest.stage) {
-      case 'unmet':
-        return 'Speak with Elder Guabina';
-      case 'hunting':
-        return `Drive off the scouts  ${this.quest.scoutsDriven}/${this.quest.scoutsRequired}`;
-      case 'return':
-        return 'Return to Elder Guabina';
-      case 'complete':
-        return 'The shore is ours';
-    }
+  /** Spends shells on a cosmetic. Returns false if it is not affordable. */
+  buyCosmetic(cosmetic: Cosmetic): boolean {
+    if (cosmetic.unlock.kind !== 'shells') return false;
+    if (this.purchasedCosmetics.has(cosmetic.id)) return false;
+    if (this.shells < cosmetic.unlock.shells) return false;
+    this.shells -= cosmetic.unlock.shells;
+    this.purchasedCosmetics.add(cosmetic.id);
+    return true;
+  }
+
+  equip(cosmeticId: string): void {
+    const cosmetic = findCosmetic(cosmeticId);
+    if (this.isCosmeticUnlocked(cosmetic)) this.equipped = cosmetic.id;
+  }
+
+  /** Cosmetics that just became available, for a "new outfit" nudge. */
+  unlockedCosmetics(): Cosmetic[] {
+    return COSMETICS.filter((c) => this.isCosmeticUnlocked(c));
+  }
+
+  // --- entitlements --------------------------------------------------------
+
+  grant(ids: readonly string[]): void {
+    for (const id of ids) this.entitlements.add(id);
+  }
+
+  /** Replaces the cached entitlements with what the store reports. */
+  syncEntitlements(ownedProductIds: readonly string[], grantsOf: (productId: string) => readonly string[]): void {
+    for (const productId of ownedProductIds) this.grant(grantsOf(productId));
   }
 
   // --- persistence ---------------------------------------------------------
 
-  toSave(x: number, y: number): SaveData {
+  toSave(): SaveData {
     return {
       version: SAVE_VERSION,
+      levels: { ...this.levels },
+      shells: this.shells,
+      entitlements: [...this.entitlements],
+      purchasedCosmetics: [...this.purchasedCosmetics],
+      equipped: this.equipped,
+      endlessBestWave: this.endlessBestWave,
       level: this.level,
       xp: this.xp,
-      hp: this.hp,
-      stamina: this.stamina,
-      inventory: { ...this.inventory },
-      quest: { ...this.quest },
-      area: this.area,
-      x,
-      y,
       playtimeSeconds: this.playtimeSeconds,
-      takenPickups: [...this.takenPickups],
+      seenHints: [...this.seenHints],
+      settings: { ...this.settings },
     };
   }
 
   applySave(data: SaveData): void {
-    this.level = data.level;
-    this.xp = data.xp;
-    this.inventory = { ...data.inventory };
-    this.quest = { ...data.quest };
-    this.area = data.area;
+    this.levels = { ...data.levels };
+    this.shells = Math.max(0, data.shells ?? 0);
+    this.entitlements = new Set(data.entitlements ?? []);
+    this.purchasedCosmetics = new Set(data.purchasedCosmetics ?? []);
+    this.endlessBestWave = data.endlessBestWave ?? 0;
+    this.level = Math.max(1, Math.min(BASE_STATS.maxLevel, data.level ?? 1));
+    this.xp = Math.max(0, data.xp ?? 0);
     this.playtimeSeconds = data.playtimeSeconds ?? 0;
-    this.takenPickups = new Set(data.takenPickups ?? []);
-    // Clamp after level is known, so an edited save cannot grant silly values.
-    this.hp = Math.max(1, Math.min(this.maxHp, data.hp));
-    this.stamina = Math.max(0, Math.min(this.maxStamina, data.stamina));
+    this.seenHints = new Set(data.seenHints ?? []);
+    this.settings = { ...this.settings, ...(data.settings ?? {}) };
+    // Equip last: it validates against the unlocks restored above.
+    this.equip(data.equipped ?? 'outfit.default');
   }
 }
 

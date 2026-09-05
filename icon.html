@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Icon source</title>
+    <style>
+      body { background: #14232a; color: #f4e9d4; font: 14px system-ui; padding: 24px; }
+      canvas { image-rendering: auto; margin: 8px; border-radius: 12px; }
+    </style>
+  </head>
+  <body>
+    <p>Icon source for <code>npm run android:icons</code>. Preview:</p>
+    <div id="preview"></div>
+    <script type="module">
+      import { renderIcon } from '/src/icon.ts';
+      const preview = document.getElementById('preview');
+      for (const size of [192, 96, 48]) {
+        const img = new Image();
+        img.src = renderIcon(size, 'full');
+        img.style.width = size + 'px';
+        preview.append(img);
+      }
+    </script>
+  </body>
+</html>

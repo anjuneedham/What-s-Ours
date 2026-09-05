@@ -14,9 +14,10 @@ import { ANIM_FRAMES } from '../art/procgen/character';
 import type { ItemKind } from '../art/procgen/items';
 import type { AudioBus } from '../core/audio';
 import type { Input } from '../core/input';
-import type { EnemyKind } from './areas';
+import type { EnemyKind } from './levels';
 import type { Effects } from './effects';
 import { BASE_STATS, type Progress } from './progress';
+import type { Run } from './run';
 import type { World } from './world';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
@@ -45,6 +46,9 @@ export interface Arena {
   world: World;
   effects: Effects;
   audio: AudioBus;
+  /** Volatile state for this attempt: health, stamina, what has been gathered. */
+  run: Run;
+  /** Persistent state: meta level and XP. */
   progress: Progress;
   player: Player;
   enemies: Enemy[];
@@ -191,11 +195,11 @@ export class Player extends Actor {
   private dodgeDirX = 0;
   private dodgeDirY = 0;
 
-  constructor(x: number, y: number, progress: Progress) {
+  constructor(x: number, y: number, run: Run) {
     super(x, y);
     this.radius = 8;
-    this.maxHp = progress.maxHp;
-    this.hp = progress.hp;
+    this.maxHp = run.maxHp;
+    this.hp = run.hp;
   }
 
   get busy(): boolean {
@@ -203,9 +207,9 @@ export class Player extends Actor {
   }
 
   update(dt: number, input: Input, arena: Arena): void {
-    const { world, progress } = arena;
-    this.maxHp = progress.maxHp;
-    this.hp = progress.hp;
+    const { world, run } = arena;
+    this.maxHp = run.maxHp;
+    this.hp = run.hp;
 
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 5);
     this.invulnTimer = Math.max(0, this.invulnTimer - dt);
@@ -227,7 +231,7 @@ export class Player extends Actor {
 
     // Stamina recovers except while mid-attack.
     if (this.attackTimer <= 0) {
-      progress.stamina = Math.min(progress.maxStamina, progress.stamina + BASE_STATS.staminaRegen * dt);
+      run.stamina = Math.min(run.maxStamina, run.stamina + BASE_STATS.staminaRegen * dt);
     }
 
     if (this.dodgeTimer > 0) {
@@ -259,8 +263,8 @@ export class Player extends Actor {
       dy /= len;
     }
 
-    if (input.wasPressed('attack') && this.attackCooldown <= 0 && progress.stamina >= BASE_STATS.attackCost) {
-      progress.stamina -= BASE_STATS.attackCost;
+    if (input.wasPressed('attack') && this.attackCooldown <= 0 && run.stamina >= BASE_STATS.attackCost) {
+      run.stamina -= BASE_STATS.attackCost;
       this.attackTimer = ATTACK_TIME;
       this.attackCooldown = ATTACK_TIME + 0.1;
       this.hitApplied = false;
@@ -275,8 +279,8 @@ export class Player extends Actor {
       return;
     }
 
-    if (input.wasPressed('dodge') && progress.stamina >= BASE_STATS.dodgeCost) {
-      progress.stamina -= BASE_STATS.dodgeCost;
+    if (input.wasPressed('dodge') && run.stamina >= BASE_STATS.dodgeCost) {
+      run.stamina -= BASE_STATS.dodgeCost;
       const v = FACING_VEC[this.facing];
       this.dodgeDirX = len > 0.1 ? dx : v.x;
       this.dodgeDirY = len > 0.1 ? dy : v.y;
@@ -288,8 +292,8 @@ export class Player extends Actor {
       return;
     }
 
-    if (input.wasPressed('ability') && this.abilityCooldown <= 0 && progress.stamina >= BASE_STATS.abilityCost) {
-      progress.stamina -= BASE_STATS.abilityCost;
+    if (input.wasPressed('ability') && this.abilityCooldown <= 0 && run.stamina >= BASE_STATS.abilityCost) {
+      run.stamina -= BASE_STATS.abilityCost;
       this.abilityCooldown = BASE_STATS.abilityCooldown;
       this.castTurningWind(arena);
       return;
@@ -316,7 +320,7 @@ export class Player extends Actor {
     for (const enemy of arena.enemies) {
       if (enemy.dead) continue;
       if (!inArc(this.x, this.y, this.facing, enemy.x, enemy.y, ATTACK_RANGE + enemy.radius, ATTACK_ARC)) continue;
-      enemy.takeDamage(arena.progress.attackDamage, this.x, this.y, 180, arena);
+      enemy.takeDamage(arena.run.attackDamage, this.x, this.y, 180, arena);
       connected = true;
     }
     if (connected) {
@@ -331,7 +335,7 @@ export class Player extends Actor {
     // The generated ring tops out at ~62px, so scale it to the real radius.
     arena.effects.spawn('wind', this.x, this.y - 6, { scale: ABILITY_RADIUS / 62, duration: 0.5 });
     arena.effects.shake(5);
-    const damage = Math.round(arena.progress.attackDamage * 1.35);
+    const damage = Math.round(arena.run.attackDamage * 1.35);
     for (const enemy of arena.enemies) {
       if (enemy.dead) continue;
       if (Math.hypot(enemy.x - this.x, enemy.y - this.y) > ABILITY_RADIUS) continue;
@@ -343,8 +347,8 @@ export class Player extends Actor {
 
   takeDamage(amount: number, fromX: number, fromY: number, arena: Arena): void {
     if (this.dead || this.invulnTimer > 0 || this.locked) return;
-    arena.progress.hp = Math.max(0, arena.progress.hp - amount);
-    this.hp = arena.progress.hp;
+    arena.run.damage(amount);
+    this.hp = arena.run.hp;
     this.hurtFlash = 1;
     this.invulnTimer = 0.55;
     this.knockBack(fromX, fromY, 130);
@@ -367,21 +371,45 @@ export class Player extends Actor {
     this.setAnim('victory');
   }
 
+  /** Brings the player back on their feet after an opt-in revive. */
+  standAgain(run: Run): void {
+    this.dead = false;
+    this.deadTime = 0;
+    this.hp = run.hp;
+    this.invulnTimer = 1.6;
+    this.vx = 0;
+    this.vy = 0;
+    this.setAnim('idle');
+  }
+
   /** Hands control back after the victory pose, so the player can keep exploring. */
   resume(): void {
     this.locked = false;
     this.setAnim('idle');
   }
 
-  draw(ctx: CanvasRenderingContext2D, assets: GameAssets): void {
+  draw(ctx: CanvasRenderingContext2D, assets: GameAssets, sheets: CharacterSet): void {
     const fade = this.dead ? Math.max(0, 1 - Math.max(0, this.deadTime - 0.7) / 0.8) : 1;
     // Blink through invulnerability so the state is legible.
     const blink = !this.dead && this.invulnTimer > 0 && Math.floor(this.invulnTimer * 14) % 2 === 0 ? 0.45 : 1;
-    this.drawSprite(ctx, assets.chars.player, fade * blink);
+    void assets;
+    this.drawSprite(ctx, sheets, fade * blink);
   }
 }
 
 // --- enemies ---------------------------------------------------------------
+
+interface ChargeSpec {
+  /** Seconds between charge attempts. */
+  cooldown: number;
+  /** Telegraph before the dash. This is the player's window to get clear. */
+  windup: number;
+  speed: number;
+  duration: number;
+  damage: number;
+  /** Vulnerable period after the dash ends. */
+  recover: number;
+}
 
 interface EnemyStats {
   cast: CastId;
@@ -398,6 +426,10 @@ interface EnemyStats {
   ranged: boolean;
   /** Ranged units try to hold this distance. */
   preferred: number;
+  radius: number;
+  /** Bosses get a health bar and a telegraphed dash. */
+  boss?: boolean;
+  charge?: ChargeSpec;
 }
 
 const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
@@ -405,7 +437,7 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
     cast: 'soldier',
     hp: 34,
     speed: 64,
-    damage: 9,
+    damage: 8,
     reach: 26,
     aggro: 168,
     attackCooldown: 1.15,
@@ -413,6 +445,7 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
     xp: 12,
     ranged: false,
     preferred: 0,
+    radius: 9,
   },
   crossbowman: {
     cast: 'crossbowman',
@@ -426,10 +459,29 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
     xp: 15,
     ranged: true,
     preferred: 128,
+    radius: 8,
+  },
+  commander: {
+    cast: 'commander',
+    hp: 150,
+    speed: 58,
+    damage: 15,
+    reach: 32,
+    aggro: 420,
+    attackCooldown: 1.5,
+    windup: 0.26,
+    xp: 90,
+    ranged: false,
+    preferred: 0,
+    radius: 12,
+    boss: true,
+    // The whole fight hangs on this: a long, obvious wind-up, a fast dash, and
+    // a recovery long enough to punish. Read it and you win; panic and you do not.
+    charge: { cooldown: 5, windup: 0.75, speed: 340, duration: 0.62, damage: 22, recover: 1.25 },
   },
 };
 
-type EnemyState = 'guard' | 'chase' | 'attack' | 'stagger' | 'down';
+type EnemyState = 'guard' | 'chase' | 'attack' | 'stagger' | 'down' | 'windup' | 'charge' | 'recover';
 
 export class Enemy extends Actor {
   readonly kind: EnemyKind;
@@ -447,22 +499,49 @@ export class Enemy extends Actor {
   /** True once the defeat has been counted, so it counts exactly once. */
   counted = false;
 
-  constructor(kind: EnemyKind, x: number, y: number, leashTiles: number) {
+  private chargeCooldown = 3;
+  private phaseTimer = 0;
+  private chargeX = 0;
+  private chargeY = 0;
+  private chargeHit = false;
+
+  constructor(kind: EnemyKind, x: number, y: number, leashTiles: number, tier = 1) {
     super(x, y);
     this.kind = kind;
     this.stats = ENEMY_STATS[kind];
-    this.hp = this.stats.hp;
-    this.maxHp = this.stats.hp;
-    this.radius = kind === 'soldier' ? 9 : 8;
+    // Later regions field the same troops, hardened. Scaling health and damage
+    // keeps their behaviour - and so the player's learned counters - intact.
+    const scale = 1 + (tier - 1) * 0.35;
+    this.hp = Math.round(this.stats.hp * scale);
+    this.maxHp = this.hp;
+    this.damageScale = scale;
+    this.radius = this.stats.radius;
     this.homeX = x;
     this.homeY = y;
     this.leash = leashTiles * TILE;
+  }
+
+  private readonly damageScale: number;
+
+  get isBoss(): boolean {
+    return this.stats.boss === true;
+  }
+
+  /** Current behaviour, exposed for the HUD tell and for automated testing. */
+  get phase(): string {
+    return this.state;
+  }
+
+  /** 0-1 health, for the boss bar. */
+  get healthFraction(): number {
+    return this.maxHp > 0 ? this.hp / this.maxHp : 0;
   }
 
   update(dt: number, arena: Arena): void {
     this.animTime += dt;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 5);
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.chargeCooldown = Math.max(0, this.chargeCooldown - dt);
 
     if (this.dead) {
       this.deadTime += dt;
@@ -496,9 +575,66 @@ export class Enemy extends Actor {
         if (playerAlive && toPlayer < this.stats.aggro) this.state = 'chase';
         break;
       }
+      case 'windup': {
+        this.phaseTimer -= dt;
+        this.setAnim('idle');
+        if (this.phaseTimer <= 0) {
+          const dx = player.x - this.x;
+          const dy = player.y - this.y;
+          const d = Math.hypot(dx, dy) || 1;
+          this.chargeX = dx / d;
+          this.chargeY = dy / d;
+          this.chargeHit = false;
+          this.phaseTimer = this.stats.charge?.duration ?? 0.5;
+          this.state = 'charge';
+          arena.audio.play('enemyAttack');
+        }
+        break;
+      }
+      case 'charge': {
+        const charge = this.stats.charge;
+        this.phaseTimer -= dt;
+        this.setAnim('walk');
+        if (charge) {
+          const before = { x: this.x, y: this.y };
+          arena.world.moveWithCollision(this, this.chargeX * charge.speed * dt, this.chargeY * charge.speed * dt);
+          arena.effects.spawn('dust', this.x, this.y, { overhead: false, scale: 0.8 });
+
+          if (!this.chargeHit && toPlayer < this.radius + player.radius + 8) {
+            this.chargeHit = true;
+            player.takeDamage(Math.round(charge.damage * this.damageScale), this.x, this.y, arena);
+            arena.effects.shake(7);
+          }
+          // Slamming into scenery ends the dash early, and leaves him open.
+          const moved = Math.hypot(this.x - before.x, this.y - before.y);
+          if (moved < 0.5) this.phaseTimer = 0;
+        }
+        if (this.phaseTimer <= 0) {
+          this.phaseTimer = charge?.recover ?? 1;
+          this.state = 'recover';
+        }
+        break;
+      }
+      case 'recover': {
+        this.phaseTimer -= dt;
+        this.setAnim('idle');
+        if (this.phaseTimer <= 0) this.state = 'chase';
+        break;
+      }
       case 'chase': {
         if (!playerAlive || toPlayer > this.stats.aggro * 1.5) {
           this.state = 'guard';
+          break;
+        }
+        const charge = this.stats.charge;
+        if (charge && this.chargeCooldown <= 0 && toPlayer > 52 && toPlayer < this.stats.aggro) {
+          this.chargeCooldown = charge.cooldown;
+          this.phaseTimer = charge.windup;
+          this.state = 'windup';
+          this.facing = facingFrom(player.x - this.x, player.y - this.y, this.facing);
+          // The tell: a ring of dust and a shout before he commits.
+          arena.effects.spawn('dust', this.x, this.y, { overhead: false, scale: 1.4, duration: charge.windup });
+          arena.effects.text(this.x, this.y - 52, 'CHARGE', PALETTE.danger);
           break;
         }
         this.pursue(dt, arena, toPlayer);
@@ -586,25 +722,33 @@ export class Enemy extends Actor {
     const player = arena.player;
     arena.audio.play('enemyAttack');
 
+    const damage = Math.round(this.stats.damage * this.damageScale);
     if (this.stats.ranged) {
       const dx = player.x - this.x;
       const dy = player.y - this.y - 8;
       const d = Math.hypot(dx, dy) || 1;
-      arena.projectiles.push(new Projectile(this.x, this.y - 10, (dx / d) * 210, (dy / d) * 210, this.stats.damage));
+      arena.projectiles.push(new Projectile(this.x, this.y - 10, (dx / d) * 210, (dy / d) * 210, damage));
       return;
     }
     if (inArc(this.x, this.y, this.facing, player.x, player.y, this.stats.reach + player.radius + 6, Math.PI * 0.5)) {
-      player.takeDamage(this.stats.damage, this.x, this.y, arena);
+      player.takeDamage(damage, this.x, this.y, arena);
     }
   }
 
   takeDamage(amount: number, fromX: number, fromY: number, force: number, arena: Arena): void {
     if (this.dead) return;
-    this.hp -= amount;
+    // Hitting a commander during his recovery is the reward for dodging.
+    const punished = this.state === 'recover' ? Math.round(amount * 1.5) : amount;
+    this.hp -= punished;
     this.hurtFlash = 1;
     this.knockBack(fromX, fromY, force);
     arena.effects.spawn('hit', this.x, this.y - 12);
-    arena.effects.text(this.x, this.y - 30, `${amount}`, PALETTE.gold);
+    arena.effects.text(
+      this.x,
+      this.y - 30,
+      `${punished}`,
+      punished > amount ? PALETTE.danger : PALETTE.gold,
+    );
 
     if (this.hp <= 0) {
       this.hp = 0;
@@ -617,6 +761,8 @@ export class Enemy extends Actor {
       return;
     }
     arena.audio.play('enemyHurt');
+    // A boss mid-dash is not interrupted by a club to the ribs.
+    if (this.state === 'charge' || this.state === 'windup') return;
     this.state = 'stagger';
     this.setAnim('hurt');
   }
@@ -629,7 +775,8 @@ export class Enemy extends Actor {
   draw(ctx: CanvasRenderingContext2D, assets: GameAssets): void {
     const fade = this.dead ? Math.max(0, 1 - Math.max(0, this.deadTime - 1.1) / 1.1) : 1;
     this.drawSprite(ctx, assets.chars[this.stats.cast], fade);
-    if (!this.dead && this.hp < this.maxHp) this.drawHealthPip(ctx);
+    // Bosses get a proper bar at the top of the screen instead of a pip.
+    if (!this.dead && !this.isBoss && this.hp < this.maxHp) this.drawHealthPip(ctx);
   }
 
   private drawHealthPip(ctx: CanvasRenderingContext2D): void {
@@ -713,14 +860,13 @@ export class Pickup {
     if (Math.hypot(player.x - this.x, player.y - this.y) > player.radius + 12) return;
 
     this.taken = true;
-    arena.progress.takenPickups.add(this.id);
-    arena.progress.addItem(this.item);
+    arena.run.add(this.item);
     arena.audio.play('pickup');
     arena.effects.spawn('sparkle', this.x, this.y - 10);
 
     const heal = HEAL_AMOUNT[this.item];
     if (heal) {
-      const healed = arena.progress.heal(heal);
+      const healed = arena.run.heal(heal);
       if (healed > 0) {
         arena.effects.spawn('heal', player.x, player.y - 10);
         arena.effects.text(player.x, player.y - 34, `+${healed}`, PALETTE.stamina);

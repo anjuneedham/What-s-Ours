@@ -12,6 +12,7 @@ import type { GameAssets } from '../art/assets';
 import type { ActionId, Input } from '../core/input';
 import type { Viewport } from '../core/viewport';
 import type { Progress } from '../game/progress';
+import type { Run } from '../game/run';
 import { bar, panel, text, type Ctx, type Rect } from './widgets';
 
 export interface HudButton {
@@ -23,13 +24,18 @@ export interface HudButton {
 }
 
 export interface HudModel {
+  run: Run;
   progress: Progress;
   areaName: string;
+  /** One-line objective for the tracker. */
+  objective: string;
   /** 0 while recharging, 1 when the ability can be cast. */
   abilityReady: number;
   /** Prompt shown on the interact button, or null to hide it. */
   interactLabel: string | null;
   inventoryOpen: boolean;
+  /** Shown as a bar across the top while a commander is alive. */
+  boss: { name: string; fraction: number } | null;
 }
 
 export class Hud {
@@ -70,11 +76,12 @@ export class Hud {
 
   draw(ctx: Ctx, viewport: Viewport, model: HudModel, input: Input, assets: GameAssets): void {
     const s = viewport.uiScale;
-    const { progress } = model;
+    const { run } = model;
 
-    this.drawLowHealthVignette(ctx, viewport, progress.hp / progress.maxHp);
+    this.drawLowHealthVignette(ctx, viewport, run.hp / run.maxHp);
     this.drawStatus(ctx, viewport, model);
-    this.drawQuestTracker(ctx, viewport, model);
+    this.drawObjective(ctx, viewport, model);
+    if (model.boss) this.drawBossBar(ctx, viewport, model.boss);
     this.drawJoystick(ctx, input);
 
     for (const button of this.buttons) {
@@ -102,7 +109,7 @@ export class Hud {
     const s = viewport.uiScale;
     const x = viewport.safe.left + 12 * s;
     const y = viewport.safe.top + 12 * s;
-    const { progress } = model;
+    const { progress, run } = model;
     const barX = x + 40 * s;
     const barW = 128 * s;
 
@@ -126,15 +133,15 @@ export class Hud {
     bar(
       ctx,
       { x: barX, y, w: barW, h: 14 * s },
-      progress.hp / progress.maxHp,
+      run.hp / run.maxHp,
       PALETTE.health,
       PALETTE.healthDark,
-      `${Math.ceil(progress.hp)}`,
+      `${Math.ceil(run.hp)}`,
     );
     bar(
       ctx,
       { x: barX, y: y + 17 * s, w: barW * 0.86, h: 9 * s },
-      progress.stamina / progress.maxStamina,
+      run.stamina / run.maxStamina,
       PALETTE.stamina,
       PALETTE.staminaDark,
     );
@@ -147,7 +154,7 @@ export class Hud {
     );
   }
 
-  private drawQuestTracker(ctx: Ctx, viewport: Viewport, model: HudModel): void {
+  private drawObjective(ctx: Ctx, viewport: Viewport, model: HudModel): void {
     const s = viewport.uiScale;
     const x = viewport.safe.left + 12 * s;
     const y = viewport.safe.top + 54 * s;
@@ -161,12 +168,27 @@ export class Hud {
       outline: false,
       maxWidth: w - 20 * s,
     });
-    text(ctx, model.progress.objective(), x + 10 * s, y + 20 * s, 12 * s, {
+    text(ctx, model.objective, x + 10 * s, y + 20 * s, 12 * s, {
       color: PALETTE.uiText,
       weight: 600,
       outline: false,
       maxWidth: w - 20 * s,
     });
+  }
+
+  /** A commander's health, wide across the top where it cannot be missed. */
+  private drawBossBar(ctx: Ctx, viewport: Viewport, boss: { name: string; fraction: number }): void {
+    const s = viewport.uiScale;
+    const w = Math.min(300 * s, viewport.width - 120 * s);
+    const x = (viewport.width - w) / 2;
+    const y = viewport.safe.top + 12 * s;
+    text(ctx, boss.name.toUpperCase(), x + w / 2, y - 2 * s, 10 * s, {
+      align: 'center',
+      baseline: 'bottom',
+      color: PALETTE.invaderTrimLight,
+      weight: 800,
+    });
+    bar(ctx, { x, y: y + 2 * s, w, h: 11 * s }, boss.fraction, PALETTE.invaderTrim, PALETTE.healthDark);
   }
 
   private drawLowHealthVignette(ctx: Ctx, viewport: Viewport, fraction: number): void {
@@ -329,7 +351,7 @@ export class Hud {
 
   private drawInventory(ctx: Ctx, viewport: Viewport, model: HudModel, assets: GameAssets): void {
     const s = viewport.uiScale;
-    const entries = Object.entries(model.progress.inventory).filter(([, count]) => (count ?? 0) > 0) as Array<
+    const entries = Object.entries(model.run.collected).filter(([, count]) => (count ?? 0) > 0) as Array<
       [keyof GameAssets['items'], number]
     >;
 
@@ -344,7 +366,7 @@ export class Hud {
     ctx.restore();
 
     panel(ctx, rect, s);
-    text(ctx, 'Gathered', rect.x + rect.w / 2, rect.y + 16 * s, 16 * s, {
+    text(ctx, 'Gathered this run', rect.x + rect.w / 2, rect.y + 16 * s, 16 * s, {
       align: 'center',
       color: PALETTE.uiEdge,
       weight: 800,
@@ -352,7 +374,7 @@ export class Hud {
     });
 
     if (entries.length === 0) {
-      text(ctx, 'Nothing yet. Search the jungle.', rect.x + rect.w / 2, rect.y + 56 * s, 12 * s, {
+      text(ctx, 'Nothing yet.', rect.x + rect.w / 2, rect.y + 56 * s, 12 * s, {
         align: 'center',
         color: PALETTE.uiTextDim,
         outline: false,

@@ -11,13 +11,29 @@
     "typecheck": "tsc --noEmit",
     "assets:audit": "node scripts/audit-assets.mjs",
     "assets:qc": "node scripts/qc-assets.mjs",
-    "test:e2e": "node scripts/e2e.mjs",
-    "serve:dist": "http-server dist -p 4173 -s"
+    "test:e2e": "npm run build && node scripts/e2e.mjs",
+    "serve:dist": "http-server dist -p 4173 -s",
+    "android:icons": "node scripts/make-icons.mjs",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:bundle": "npm run android:sync && cd android && ./gradlew bundleRelease",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleRelease",
+    "build:single": "vite build --mode single && node scripts/build-artifact.mjs --standalone",
+    "build:artifact": "vite build --mode single && node scripts/build-artifact.mjs"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.5.1",
+    "@capacitor/cli": "^8.5.1",
     "@types/node": "^26.4.1",
     "playwright": "^1.56.1",
     "typescript": "^5.6.3",
     "vite": "^8.2.2"
+  },
+  "dependencies": {
+    "@capacitor/app": "^8.1.1",
+    "@capacitor/core": "^8.5.1"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   }
 }

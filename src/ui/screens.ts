@@ -143,14 +143,13 @@ export function drawBackdrop(ctx: Ctx, viewport: Viewport, time: number, mood: '
 
 // --- title -----------------------------------------------------------------
 
-export function titleButtons(viewport: Viewport, hasSave: boolean): MenuButton[] {
-  const items = hasSave
-    ? [
-        { id: 'continue', label: 'Continue', primary: true },
-        { id: 'new', label: 'New Game' },
-      ]
-    : [{ id: 'new', label: 'Begin', primary: true }];
-  return stackButtons(items, viewport.width / 2, viewport.height * 0.68, viewport.uiScale);
+export function titleButtons(viewport: Viewport, hasProgress: boolean): MenuButton[] {
+  return stackButtons(
+    [{ id: hasProgress ? 'continue' : 'new', label: hasProgress ? 'Continue' : 'Begin', primary: true }],
+    viewport.width / 2,
+    viewport.height * 0.68,
+    viewport.uiScale,
+  );
 }
 
 export function drawTitle(ctx: Ctx, viewport: Viewport, buttons: MenuButton[], time: number): void {
@@ -188,11 +187,12 @@ export function pauseButtons(viewport: Viewport): MenuButton[] {
   return stackButtons(
     [
       { id: 'resume', label: 'Resume', primary: true },
+      { id: 'restart', label: 'Restart Level' },
       { id: 'settings', label: 'Settings' },
-      { id: 'title', label: 'Save & Quit' },
+      { id: 'title', label: 'Level Select' },
     ],
     viewport.width / 2,
-    viewport.height * 0.36,
+    viewport.height * 0.28,
     viewport.uiScale,
   );
 }

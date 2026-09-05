@@ -51,6 +51,9 @@ const MOVE_KEYS: Record<string, [number, number]> = {
 /** Thumb travel, in CSS pixels, for full stick deflection. */
 const STICK_RADIUS = 46;
 
+/** A press that moves further than this is a drag, not a tap. */
+const TAP_SLOP = 12;
+
 export class Input {
   moveX = 0;
   moveY = 0;
@@ -72,6 +75,16 @@ export class Input {
   private tapped = false;
   private tapPoint: { x: number; y: number } | null = null;
 
+  /**
+   * Menu mode turns the whole surface into a list: no joystick, drags scroll,
+   * and a press only counts as a tap if it barely moved. Game mode keeps the
+   * left-half joystick.
+   */
+  private menuMode = false;
+  private pressPoint: { x: number; y: number } | null = null;
+  private pressMoved = 0;
+  private scrollAccum = 0;
+
   constructor(private readonly canvas: HTMLCanvasElement) {
     canvas.addEventListener('pointerdown', this.onPointerDown, { passive: false });
     canvas.addEventListener('pointermove', this.onPointerMove, { passive: false });
@@ -81,6 +94,25 @@ export class Input {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.releaseAll);
+  }
+
+  /** Switches between the in-game control scheme and list-style menu input. */
+  setMenuMode(menu: boolean): void {
+    if (this.menuMode === menu) return;
+    this.menuMode = menu;
+    this.stickPointer = null;
+    this.pressPoint = null;
+    this.scrollAccum = 0;
+    this.moveX = 0;
+    this.moveY = 0;
+    this.moving = false;
+  }
+
+  /** Vertical drag since the last call, in CSS pixels. Menu mode only. */
+  consumeScroll(): number {
+    const value = this.scrollAccum;
+    this.scrollAccum = 0;
+    return value;
   }
 
   /** Called by the HUD each layout pass with the current button positions. */
@@ -164,6 +196,13 @@ export class Input {
       return;
     }
 
+    if (this.menuMode) {
+      // Defer the decision to pointerup: a press that travels is a scroll.
+      this.pressPoint = { x, y };
+      this.pressMoved = 0;
+      return;
+    }
+
     // Left half steers; the right half is reserved for buttons and taps.
     if (x < this.canvas.clientWidth * 0.5 && this.stickPointer === null) {
       this.stickPointer = e.pointerId;
@@ -177,6 +216,15 @@ export class Input {
   };
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (this.menuMode) {
+      if (!this.pressPoint) return;
+      e.preventDefault();
+      const { x, y } = this.localPoint(e);
+      this.scrollAccum += y - this.pressPoint.y;
+      this.pressMoved += Math.hypot(x - this.pressPoint.x, y - this.pressPoint.y);
+      this.pressPoint = { x, y };
+      return;
+    }
     if (e.pointerId !== this.stickPointer) return;
     e.preventDefault();
     const { x, y } = this.localPoint(e);
@@ -208,6 +256,14 @@ export class Input {
     if (button) {
       this.release(button);
       this.pointerButtons.delete(e.pointerId);
+    }
+    if (this.menuMode && this.pressPoint) {
+      if (this.pressMoved < TAP_SLOP) {
+        this.tapped = true;
+        this.tapPoint = this.localPoint(e);
+      }
+      this.pressPoint = null;
+      this.pressMoved = 0;
     }
     if (e.pointerId === this.stickPointer) {
       this.stickPointer = null;
@@ -242,6 +298,8 @@ export class Input {
     this.keysDown.clear();
     this.pointerButtons.clear();
     this.stickPointer = null;
+    this.pressPoint = null;
+    this.scrollAccum = 0;
     this.moveX = 0;
     this.moveY = 0;
     this.moving = false;

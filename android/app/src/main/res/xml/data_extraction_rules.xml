@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Campaign progress lives in the webview's local storage. It is worth carrying
+  to a new device, and contains nothing sensitive - no accounts, no personal
+  data, and no proof of purchase (entitlements are re-read from Play on launch).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="root" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="root" path="." />
+    </device-transfer>
+</data-extraction-rules>

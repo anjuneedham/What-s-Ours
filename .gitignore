@@ -1,4 +1,17 @@
 node_modules/
 dist/
+dist-single/
 .DS_Store
 *.local
+
+# Android signing secrets - never commit these
+android/keystore.properties
+*.keystore
+*.jks
+
+# Android build output
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/app/src/main/assets/public/

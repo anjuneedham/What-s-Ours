@@ -174,6 +174,19 @@ export class AudioBus {
     if (this.ctx.state === 'suspended') await this.ctx.resume();
   }
 
+  /** Silences and halts scheduling while the app is backgrounded. */
+  async setSuspended(suspended: boolean): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    try {
+      if (suspended && ctx.state === 'running') await ctx.suspend();
+      else if (!suspended && ctx.state === 'suspended') await ctx.resume();
+    } catch {
+      // Some browsers reject suspend/resume during a state transition; the next
+      // user gesture will put it right.
+    }
+  }
+
   applyVolumes(): void {
     if (!this.master || !this.sfxGain || !this.musicGain) return;
     this.master.gain.value = this.muted ? 0 : this.masterVolume;
