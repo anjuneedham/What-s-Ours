@@ -1,6 +1,6 @@
 /** Plays the game through its real inputs (keys, spear button, camera). Injected into the page by scripts/play.mjs. */
 window.bot = (() => {
-  const g = window.game, inp = g.input, keys = inp.keys, S = { t: 0, stuck: 0, lx: 0, lz: 0, jig: 0, hold: 0, wipes: 0, log: [], lastGoal: '', deaths: 0 };
+  const g = window.game, inp = g.input, keys = inp.keys, S = { t: 0, stuck: 0, lx: 0, lz: 0, jig: 0, hold: 0, wipes: 0, log: [], lastGoal: '', deaths: 0, choice: 0 };
   window.hold = true;
   const press = (a) => { if (!inp.is(a)) inp.press(a); }, rel = (a) => inp.release(a);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -35,6 +35,14 @@ window.bot = (() => {
   const clever = (gt) => {
     const m = g.me;
     const tg = g.target?.(); if (tg) S.seen = { x: tg.x, z: tg.z };
+    const op = g.story?.options;
+    if (g.pointing && op) { g.cam.yaw = m.yawTo(op[(S.choice ?? 0) % op.length]); g.cam.pitch = 0; stop(); press('point'); return true; }
+    if (/^(Hit|Throw at) the stump/.test(gt) && op) { if (g.asking?.story) { stop(); press('use'); return true; } if (!m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; } const d = m.dist(op[0]); if (d > 11) { walk(op[0], 10); return true; } if (d < 6) { walk({ x: m.pos.x * 2 - op[0].x, z: m.pos.z * 2 - op[0].z }, 0.1); return true; } stop(); const v = m.pos.clone(); v.set(op[0].x, v.y, op[0].z); v.y = g.groundAt ? g.groundAt(v.x, v.z) + 1.5 : m.pos.y + 1.5; aimAt(v); S.hold += 1 / 30; if (S.hold < 0) return true; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.6; } return true; }
+    if (g.pointing && /smoke/.test(gt) && tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; stop(); press('point'); return true; }
+    if (op) { const o = op[(S.choice ?? 0) % op.length]; if (m.dist(o) > 1.4) { rel('use'); walk(o, 1); } else { stop(); press('use'); } return true; }
+    if (/^Call them/.test(gt)) { stop(); if (S.t % 40 === 0) { press('call'); rel('call'); } return true; }
+    if (/^Step back/.test(gt)) { const q = S.seen ?? m.pos, dx = m.pos.x - q.x || 1, dz = m.pos.z - q.z; walk({ x: m.pos.x + dx * 4, z: m.pos.z + dz * 4 }, 0.1); return true; }
+    if (/^Wait \|/.test(gt)) { stop(); return true; }
     if (/Which way is/.test(gt)) { if (tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; press('point'); } stop(); return true; }
     if (/Within seven paces/.test(gt) && tg) { if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else creep(tg, 5); return true; }
     if (/Crouch, come from downwind/.test(gt)) return hunt('deer');
@@ -62,7 +70,7 @@ window.bot = (() => {
     if (/see it breathe|Get near her|Bring her meat|Closer, this|From your hand|empty hands \||Go to her/.test(gt) && !/Nobody/.test(gt)) { const t = g.target?.(); if (!t) return false; const an = g.animals.find((a) => ['hurtwolf', 'gentle', 'brute'].includes(a.brain)), hot = an ? Math.max(an.unease, an.brain === 'brute' ? an.alert * 1.6 : 0) : 0; if (g.asking?.story) { stop(); crouch(true); press('use'); return true; } rel('use'); if (m.dist(t) > 24) { crouch(false); walk(t, 20); return true; } if (hot > 0.42) S.wait = 40; if (S.wait > 0) { S.wait--; crouch(true); stop(); return true; } creep(t, /near her/.test(gt) ? 2 : 1); return true; }
     if (/Go in slowly/.test(gt)) { walk(g.target(), 1, false); return true; }
     if (/Stay still/.test(gt)) { stop(); return true; }
-    if (/Decide|Let them look/.test(gt)) { stop(); crouch(true); return true; }
+    if (/Decide|Let them look/.test(gt)) { if (S.choice && g.nearest) { const q = g.animals.filter((a) => a.kind === 'wolf' && a !== g.wolf && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (q) { crouch(false); shoot(q); return true; } } stop(); crouch(true); return true; }
     return false;
   };
   const think = () => {
