@@ -128,5 +128,5 @@ window.bot = (() => {
     if (t) walk(t, a ? 0.9 : 0.5); else stop();
   };
   const run = async (sec, until) => { for (let i = 0; i < sec * 30; i++) { think(); g.frame ? g.step((1 / 30) * 1) : 0; if (g.clear > 0) g.clear -= 0.02; for (let k = 0; k < 6; k++) await 0; if (i % 60 === 0) await new Promise((r) => setTimeout(r)); if (until?.()) return true; } return false; };
-  return { S, run, think, goalText };
+  return { S, run, think, goalText, hunt };
 })();

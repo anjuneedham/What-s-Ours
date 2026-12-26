@@ -18,7 +18,7 @@ const SAY: Record<Way, { plan: string; go: string; good: string; bad: string }> 
   alone: { plan: 'No plan, she says. He rubs out the drawing. He looks a bit sorry. It was a good drawing.', go: 'One on that side, and one on this side, and whoever is nearer.', good: 'That was clean. They put a hand on it, both of them. It is still very warm.', bad: 'Nothing. A great deal of nothing, going away over the hill.' },
 };
 export class Hunts {
-  now: Now | null = null; /** For testing. */ force: Way | null = null; private lines = 0;
+  now: Now | null = null; /** For testing. */ force: Way | null = null; /** Somebody is playing the one who waits, so the herd can notice them. */ two = false; private lines = 0;
   constructor(private g: Game) {}
   clear() { this.now = null; this.g.road.tag = ''; }
   /** Put `n` of them down. `at` is where they feed. */
@@ -29,7 +29,7 @@ export class Hunts {
       const brain = s.every((dt) => { if (this.now !== H) return true; if (g.frozen) return; const L = herd.filter((a) => !a.dead); if (!L.length) return; let mx = 0, mz = 0, ran = 0; for (const a of L) { mx += a.pos.x / L.length; mz += a.pos.z / L.length; }
         if (route && !bolt) { const d = gap(route, H.c) || 1; if (d > 1) { H.c.x += ((route.x - H.c.x) / d) * dt * 1.7; H.c.z += ((route.z - H.c.z) / d) * dt * 1.7; } }
         for (const [i, a] of L.entries()) {
-          let fx = 0, fz = 0; const w = a as Animal & { run?: number }; for (const h of g.party()) { if (h !== g.me && hid) continue; const d = a.dist(h.pos), r = Math.max(h.crouch ? (h.speed > 0.4 ? 8.5 : 5) : h.speed > 3.2 ? 24 : h.speed > 0.4 ? 15 : 9, g.wind.scent(h.pos, a.pos) * (h.crouch ? 0.85 : 1)); if (d < r) { fx += (a.pos.x - h.pos.x) / d; fz += (a.pos.z - h.pos.z) / d; } }
+          let fx = 0, fz = 0; const w = a as Animal & { run?: number }; for (const h of g.party()) { if (h !== g.me && hid && !this.two) continue; const d = a.dist(h.pos), r = Math.max(h.crouch ? (h.speed > 0.4 ? 8.5 : 5) : h.speed > 3.2 ? 24 : h.speed > 0.4 ? 15 : 9, g.wind.scent(h.pos, a.pos) * (h.crouch ? 0.85 : 1)); if (d < r) { fx += (a.pos.x - h.pos.x) / d; fz += (a.pos.z - h.pos.z) / d; } }
           const f = g.burn.on ? g.burn.close(a.pos) : null; if (f) { const d = a.dist(f); if (d < 30) { fx += ((a.pos.x - f.x) / d) * 1.6; fz += ((a.pos.z - f.z) / d) * 1.6; } } if (a.alert >= 1) { a.alert = 0; w.run = 3; }
           if (fx || fz) { if (!w.run) { a.voice(0.4); if (!bolt) bolt = g.clockwork; } w.run = 2.2; fx += (mx - a.pos.x) * 0.012; fz += (mz - a.pos.z) * 0.012; const e = Math.max(Math.abs(a.pos.x), Math.abs(a.pos.z)) > LIMIT * 0.86 ? Math.atan2(-a.pos.x, -a.pos.z) : Math.atan2(fx, fz); a.goal = R.dry(off(a.pos, e + Math.sin(g.clockwork * 1.3 + i) * 0.22, 22)); a.goalSpeed = (a.hp < a.stats.hp ? 0.62 : 0.9) * a.stats.run; }
           else if (w.run) { w.run = Math.max(0, w.run - dt); if (!a.goal || a.dist(a.goal) < 2) a.goal = w.run ? R.dry(off(a.pos, a.yaw, 16)) : null; if (!w.run) { a.home.copy(a.pos); a.goal = null; } }
