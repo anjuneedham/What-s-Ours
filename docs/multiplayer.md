@@ -1,5 +1,7 @@
 # Playing alone and playing together
 
+> **Owner's decisions, 26 December 2026.** Two-player co-op **stays in *Denny & Neander***; the owner believes it can be the game's hook. Solo launches first, for ages 13 and up. Co-op stays friends-only, with no chat and no strangers.
+
 Researched and tested 26 December 2026. Prices and store rules change: check them again before spending or publishing.
 
 ## Short version
