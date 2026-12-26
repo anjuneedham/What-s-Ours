@@ -94,6 +94,17 @@ window.bot = (() => {
     if (o.how === 'throw') { crouch(false); if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; } if (d > (o.r ?? 15)) { rel('attack'); S.hold = 0; walk(at, (o.r ?? 15) - 2); return true; } if (o.on) shoot(o.on); else { stop(); aimAt({ x: at.x, y: at.y ?? 0, z: at.z }); S.hold += 1 / 30; if (S.hold > 0) { if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.6; } } } return true; }
     return false;
   };
+  /** A hunt with a plan: put a friend past them, or lie still, or keep behind the smoke. */
+  const planned = (gt) => {
+    const m = g.me, H = g.hunts?.now; if (!H) return false; const L = H.herd.filter((a) => !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos)), q = L[0]; if (!q) return false;
+    if (/^Show \w+ where to wait/.test(gt)) { g.cam.yaw = m.yawTo(H.c); g.cam.pitch = 0; stop(); press('point'); return true; } rel('point');
+    if (/Go and look at them first/.test(gt)) { m.dist(H.c) > 60 ? walk(H.c, 50) : creep(H.c, 1); return true; }
+    const throwAt = (r) => { if (q.dist(m.pos) > r) return false; if (m.armed === 'spear' && !m.spears) return false; crouch(m.crouch && !q.goal); shoot(q); return true; };
+    if (H.spot && /Drive them to him/.test(gt)) { const c = H.spot; if (throwAt(11)) return true; rel('attack'); S.hold = 0; const d = q.dist(c) || 1, b = { x: q.pos.x + ((q.pos.x - c.x) / d) * 16, z: q.pos.z + ((q.pos.z - c.z) / d) * 16 }, ok = m.dist(c) > q.dist(c) + 6; crouch(false); if (ok || q.goal) walk(q.pos, 2); else { const u = Math.atan2(m.pos.x - q.pos.x, m.pos.z - q.pos.z), v = Math.atan2(b.x - q.pos.x, b.z - q.pos.z), t = u + Math.sign(wrap(v - u)) * Math.min(0.5, Math.abs(wrap(v - u))); walk({ x: q.pos.x + Math.sin(t) * 28, z: q.pos.z + Math.cos(t) * 28 }, 1); } return true; }
+    if (/^Lie still, and let them come/.test(gt)) { const t = g.target?.(); if (t) { S.lie = t; creep(t, 1); return true; } if (throwAt(15)) return true; rel('attack'); S.hold = 0; stop(); crouch(true); return true; }
+    if (/Keep them between the fire/.test(gt)) { if (g.burn.near(m.pos) < 9) { const f = g.burn.close(m.pos); walk({ x: m.pos.x * 2 - f.x, z: m.pos.z * 2 - f.z }, 0.1); return true; } if (throwAt(16)) return true; rel('attack'); S.hold = 0; if (m.dist(H.c) < 34) { stop(); return true; } const w = g.wind.dir; walk({ x: H.c.x + w.z * 30, z: H.c.z - w.x * 30 }, 3); return true; }
+    if (/^Bring down/.test(gt)) return hunt(H.kind); return false;
+  };
   const think = () => {
     S.t++; const m = g.me, inv = g.save.inv, gt = goalText();
     if (gt !== S.lastGoal) { S.lastGoal = gt; S.goalAt = S.t; if (!/\d of/.test(gt)) S.log.push((S.t / 30).toFixed(0) + 's ' + gt); }
@@ -103,6 +114,7 @@ window.bot = (() => {
     if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); if (!S.patient) { press('skip'); rel('skip'); } return; }
     const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
     if (road()) return;
+    if (planned(gt)) return;
     if (g.hurt?.now && !g.hurt.now.cared && !g.foeNear(m.pos, 34) && S.nurse !== false && g.asks.some((q) => q.id === 'hurt') && !g.road?.card) { const q = g.asks.find((q) => q.id === 'hurt').at(); if (g.asking?.id === 'hurt') { stop(); press('use'); } else { rel('use'); walk(q, 1.4, false); } return; }
     if (S.curious && g.trip && g.wild && !/Drive|Carry|Climb|torch|Follow the prints|without a fuss|Cross|Walk it home|Keep up|Point|Stand back/.test(gt)) { const st = g.trip.st, c = [...(st.seen ? g.trip.finds.map((p, i) => [p, st.finds.includes(i)]) : []), ...g.trip.stones.map((p, i) => [p, st.stones.includes(i)])]; S.bad ??= new Set(); const left = c.filter((q) => !q[1] && !S.bad.has(q[0])); if (!left.some((q) => q[0] === S.det)) { S.det = left.filter((q) => m.dist(q[0]) < S.curious).sort((a, b) => m.dist(a[0]) - m.dist(b[0]))[0]?.[0]; S.detT = S.t; } if (S.det) { if (S.t - S.detT > 3600) { S.bad.add(S.det); S.det = null; } else { walk(S.det, 0.4); return; } } }
     if (clever(gt)) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
