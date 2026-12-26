@@ -10,14 +10,18 @@ export const U = {
   uEye: { value: new Vector3() },
   uHor: { value: new Color('#bcd3da') },
   uTop: { value: new Color('#3f7fb8') },
+  /** 1 in open sunshine, 0 at night, in storms and in the cave: how much passing clouds matter. */
+  uSun: { value: 1 },
+  /** Which way the sun or moon stands, in the world. */
+  uSunDir: { value: new Vector3(0.4, 0.8, 0.4) },
 };
 export type Season = 'summer' | 'autumn' | 'winter' | 'spring';
 interface Palette { a: string; b: string; birch: string; larch: string; bush: string; snow: number; leaf: number; larchLeaf: number; cold: number }
 export const SEASONS: Record<Season, Palette> = {
-  summer: { a: '#4f7030', b: '#93a04b', birch: '#7ba23c', larch: '#6b9040', bush: '#587a33', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.05 },
-  autumn: { a: '#7d6a35', b: '#c09a52', birch: '#e6a62a', larch: '#d08a26', bush: '#a8482a', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.35 },
-  winter: { a: '#8f8a72', b: '#c9c3a8', birch: '#c9b98a', larch: '#8b7a55', bush: '#6d5a4a', snow: 1, leaf: 0, larchLeaf: 0, cold: 1 },
-  spring: { a: '#5f8538', b: '#a3b45a', birch: '#a9c94f', larch: '#8fb552', bush: '#7d9a45', snow: 0.22, leaf: 0.8, larchLeaf: 1, cold: 0.3 },
+  summer: { a: '#4c602c', b: '#8b8a48', birch: '#7f9a45', larch: '#74904a', bush: '#5a7236', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.05 },
+  autumn: { a: '#74602f', b: '#b48d4c', birch: '#e6a62a', larch: '#d08a26', bush: '#a8482a', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.35 },
+  winter: { a: '#80775c', b: '#b7ab88', birch: '#c9b98a', larch: '#8b7a55', bush: '#6d5a4a', snow: 1, leaf: 0, larchLeaf: 0, cold: 1 },
+  spring: { a: '#5a7434', b: '#a09b52', birch: '#a5bd55', larch: '#92b058', bush: '#7b9148', snow: 0.22, leaf: 0.8, larchLeaf: 1, cold: 0.3 },
 };
 /** GLSL value noise used by several injected shaders. */
 export const GLSL_NOISE = /* glsl */ `

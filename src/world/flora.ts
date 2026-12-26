@@ -8,7 +8,7 @@ import { caveClamp, rockSnow } from './cave';
 import { CAIRNS, WONDERS } from './wonders';
 import { CAVE, P } from './places';
 import { GLSL_NOISE, SEASONS, U, type Season } from './season';
-import { G, HALF, REG, TEXEL, heightTexture, riverZ, slope, woods } from './terrain';
+import { G, HALF, REG, TEXEL, hm, riverZ, slope, woods } from './terrain';
 import { bed as ground } from './terrain';
 
 const paint = (g: BufferGeometry, f: (x: number, y: number, z: number) => Color) => {
@@ -208,8 +208,7 @@ export class Flora {
   /** Far patches are only colour on the hill; near ones are leaves. Called each frame with the eye. */
   cull(e: Vector3, k = 1) { for (const c of this.cells) { const on = Math.hypot(c.x - e.x, c.z - e.z) < c.far * k; if (on !== c.on) { c.on = on; if (on) this.group.add(c.mesh); else this.group.remove(c.mesh); } } }
   /** Let go of everything this planting put on the graphics card. */
-  dispose() { const seen = new Set<{ dispose(): void }>(); for (const c of this.cells) { c.mesh.dispose(); seen.add(c.mesh.geometry); const m = c.mesh.material as MeshLambertMaterial; seen.add(m); if (m.map) seen.add(m.map); } seen.add(this.grass.geometry); seen.add(this.grass.material as MeshLambertMaterial); seen.add(this.hm.value); seen.forEach((x) => x.dispose()); }
-  private hm = { value: null as unknown as ReturnType<typeof heightTexture> };
+  dispose() { const seen = new Set<{ dispose(): void }>(); for (const c of this.cells) { c.mesh.dispose(); seen.add(c.mesh.geometry); const m = c.mesh.material as MeshLambertMaterial; seen.add(m); if (m.map) seen.add(m.map); } seen.add(this.grass.geometry); seen.add(this.grass.material as MeshLambertMaterial); seen.forEach((x) => x.dispose()); }
   block(x: number, z: number, r: number) { const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r }); }
   private key(x: number, z: number) { return Math.floor((x + 800) / 8) * 400 + Math.floor((z + 800) / 8); }
 
@@ -246,7 +245,6 @@ export class Flora {
     const o = new Float32Array(count * 4); for (let i = 0; i < count; i++) o.set([r() * S, r() * S, r() * TAU, r()], i * 4);
     g.setAttribute('aO', new InstancedBufferAttribute(o, 4)); g.instanceCount = count;
     const m = new MeshLambertMaterial({ side: DoubleSide });
-    const hm = this.hm; hm.value = heightTexture();
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U, G, { hm });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
