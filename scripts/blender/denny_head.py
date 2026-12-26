@@ -5,7 +5,7 @@ eye_ = pt(B['hair']['@eyes']['p']); L_ = eye_[eye_[:, 0] > 0]; EC = (L_.min(0) +
 def young(p):
     """Bigger eyes, softer brow, rounder cheek and forehead, a small nose, shorter jaw, a mouth at rest."""
     p = p.copy(); x, y, z = p.T; v = y - EY; ax = np.abs(x); s = np.sign(x); face = smooth(.02, .06, z) * smooth(-.13, -.1, v); d = np.zeros_like(p)
-    d[:, 2] += face * (-.0085 * g_((v, .021, .013)) * smooth(.062, .04, ax) + .0045 * g_((v, .058, .024), (ax, 0, .05)) + .0045 * g_((ax, .041, .017), (v, -.043, .02)) - .0032 * g_((ax, 0, .017), (v, -.045, .016)) - .0042 * g_((ax, 0, .03), (v, MOUTH, .018)) + .0045 * g_((ax, 0, .017), (v, -.098, .013)) + .0022 * g_((ax, 0, .009), (v, -.012, .014)) + .0042 * g_((ax, 0, .012), (v, .036, .014)))
+    d[:, 2] += face * (-.0085 * g_((v, .021, .013)) * smooth(.062, .04, ax) + .0045 * g_((v, .058, .024), (ax, 0, .05)) + .0045 * g_((ax, .041, .017), (v, -.043, .02)) - .0032 * g_((ax, 0, .017), (v, -.045, .016)) - .0042 * g_((ax, 0, .03), (v, MOUTH, .018)) + .0045 * g_((ax, 0, .017), (v, -.098, .013)) + .0022 * g_((ax, 0, .009), (v, -.012, .014)) + .0015 * g_((ax, 0, .016), (v, .036, .014)))
     d[:, 1] += face * (.0032 * g_((ax, 0, .014), (v, -.045, .012)) + .0024 * g_((ax, .024, .009), (v, MOUTH, .008)) + .0028 * g_((v, .024, .012)) * smooth(.06, .035, ax) - .0011 * g_((ax, 0, .012), (v, MOUTH + .013, .005)) + .001 * g_((ax, 0, .012), (v, MOUTH - .013, .006)))
     d[:, 0] += s * face * (.0032 * g_((ax, .053, .016), (v, -.04, .022)) - .16 * ax * g_((ax, 0, .02), (v, -.046, .014)) - .055 * ax * g_((ax, .02, .02), (v, MOUTH, .014))); d[:, 0] -= x * .075 * smooth(-.045, -.1, v) * smooth(-.16, -.12, v) * smooth(-.03, .03, z); p += d
     for q in (1, -1): r = p - np.array([q * EX, EY, EZ]); w = smooth(.03, .012, np.sqrt(r[:, 0] ** 2 * .7 + r[:, 1] ** 2 * 1.4)) * smooth(-.03, 0, r[:, 2]); p += r * (GROW - 1) * w[:, None]
@@ -21,7 +21,10 @@ def build(levels):
     _, first, inv = np.unique(np.round(p * 20000).astype(int), axis=0, return_index=True, return_inverse=True); f = inv.ravel()[f]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; p, W, bl, tk = p[first], W[first], bl[first], tk[first]
     k = BONES.index; hand = W[:, [k(a + s) for a in ('hand', 'fin', 'tip', 'thumb') for s in 'LR']].sum(1); wrist = np.zeros(len(p), bool)
     for s in 'LR': a, b = JB['fore' + s], JB['hand' + s]; t = ((p - a) @ (b - a)) / ((b - a) @ (b - a)); wrist |= (t > .72) & (np.linalg.norm(p - b, axis=1) < .16)
-    keep = ((p[:, 1] > 1.085) & (np.abs(p[:, 0]) < .1)) | wrist | (hand > .3); f = f[keep[f].all(1)]; used = np.unique(f); re = np.full(len(p), -1); re[used] = np.arange(len(used)); f = re[f]; p, W, bl, tk = p[used], W[used], bl[used], tk[used]; hd = ((p[:, 1] > 1.0) & (np.abs(p[:, 0]) < .13))[:, None]; q = np.where(hd, young(p), p); b2 = np.where(hd, young(p + bl), p) - q; q = q + b2 * .13; b2 = b2 * .87; t2 = np.where(hd, young(p + tk), p) - q; A = np.concatenate([q, b2, t2, W, hd.astype(float)], 1); res = []
+    keep = ((p[:, 1] > 1.085) & (np.abs(p[:, 0]) < .1)) | wrist | (hand > .3); f = f[keep[f].all(1)]; used = np.unique(f); re = np.full(len(p), -1); re[used] = np.arange(len(used)); f = re[f]; p, W, bl, tk = p[used], W[used], bl[used], tk[used]; hd = ((p[:, 1] > 1.0) & (np.abs(p[:, 0]) < .13))[:, None]; q = np.where(hd, young(p), p); b2 = np.where(hd, young(p + bl), p) - q; q = q + b2 * .13; b2 = b2 * .87; t2 = np.where(hd, young(p + tk), p) - q; e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0); m = (smooth(.030, .016, np.abs(q[:, 0])) * smooth(.004, .016, q[:, 1] - EY) * smooth(.075, .055, q[:, 1] - EY) * (q[:, 2] > .07))[:, None]
+    for _ in range(40):   # the frown the base was born with
+        a = np.zeros_like(q); c = np.zeros((len(q), 1)); np.add.at(a, e[:, 0], q[e[:, 1]]); np.add.at(a, e[:, 1], q[e[:, 0]]); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1); q = q + (a / np.maximum(c, 1) - q) * m * .5
+    A = np.concatenate([q, b2, t2, W, hd.astype(float)], 1); res = []
     for i in range(max(levels) + 1):
         if i: f, A = loop(f, A)
         if i in levels: res.append((f, A.copy()))

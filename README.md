@@ -27,5 +27,12 @@ The people are invented. The real "Denny" (Denisova 11) had a Neanderthal mother
 - Elevation: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), built from SRTM and GMTED2010 (courtesy of the U.S. Geological Survey), ETOPO1 (U.S. National Oceanic and Atmospheric Administration) and ArcticDEM (DEMs provided by the Polar Geospatial Center under NSF-OPP awards 1043681, 1559691 and 1542736).
 - Coasts, rivers and lakes on the map: [Natural Earth](https://www.naturalearthdata.com/), public domain.
 - Base human bodies, skin and hair textures: [MakeHuman](http://www.makehumancommunity.org/) assets, CC0, reshaped for this game.
+- Look test (`look.html`, `src/look`): rock, moss, bark and sky are made from [Poly Haven](https://polyhaven.com/) files, all CC0: `cliff_side`, `rock_face_03`, `mossy_rock`, `japanese_cedar_bark` and the sky `champagne_castle_1`, shrunk and recoloured. The wolf, the cliff, Denny's clothes and hair are our own, sculpted by the scripts in `scripts/blender` with [Blender](https://www.blender.org/) 5.2; Denny's head and hands start from the MakeHuman base above.
+
+## The look test
+
+One scene in a possible new style, on a page of its own; the game itself is unchanged. `npm run build:look` writes `dist-look/look-test.html`, a single offline file. In development, open `/look.html`. Options: `?look=now|new`, `?view=scene|figure|face|wolf|head|cliff`, `?quality=low|medium|high`.
+
+`scripts/blender`: `kit.py` (noise, meshes, baking, saving), `flesh.py` (sculpting bodies from soft shapes, skinning, unwrapping), `people_kit.py` (the human base), `move.py` (animation with planted feet) and `pack.py` (the file format) are shared. One script makes each thing: `cliff.py`, `surfaces.py`, `wolf.py` then `wolf_move.py`, `denny.py` then `denny_move.py`. Set `TMP_OUT` to a scratch folder.
 
 The Android project still carries the previous game's name and icons and has not been updated yet.
