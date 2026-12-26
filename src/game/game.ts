@@ -237,9 +237,15 @@ export class Game {
     if (m.busy) return;
     const swift = (this.has('arch') ? 1.09 : 1) * (this.has('sand') ? 1.08 : 1); const run = mag > 0.05 && !m.aiming && !m.crouch && (i.is('run') || (i.touch && mag > 0.93));
     if (m.aiming) { m.yaw = c.yaw; m.aimPitch = -c.pitch + 0.05; m.move(dt, heading, mag * 1.7, this); }
-    else m.move(dt, mag > 0.05 ? heading : m.yaw, mag * (m.crouch ? 1.5 : run ? 5.7 * swift : 2.8), this);
+    else m.move(dt, mag > 0.05 ? heading : m.yaw, mag * (m.crouch ? 1.5 : run ? this.sprint(dt, swift) : 2.8), this); if (!run) this.pace = 0;
     if (run && !this.input.touch) this.food -= dt * 0.035;
     if (m.aiming) this.aim(); else this.ui.reticle(false, 0, 0, 0, '');
+  }
+  private pace = 0;
+  /** Off at a run, and flat out after a breath of it. With teeth near, or something fleeing, you only get the run: hunting still takes patience. */
+  private sprint(dt: number, swift: number) {
+    const p = this.me.pos, near = this.animals.some((a) => !a.dead && a !== this.wolf && (a.hostile || (a.speed > 4 && a.brain === 'prey')) && a.dist(p) < 28);
+    this.pace = clamp(this.pace + (near ? -dt * 2 : dt * 1.1)); return lerp(6.4, 8.2, this.pace) * swift;
   }
   private get steady() { return clamp((this.me.aimT - 0.1) / 0.75); }
   private aim() {

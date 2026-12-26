@@ -16,7 +16,7 @@ export class Hunter {
   private knock = new Vector3(); private dodgeDir = 0; private stepT = 0; private fly = 0; private air = 0; private hop = false; private landT = 9; hopIn = -1;
   /** AI */
   mode: 'follow' | 'stay' | 'none' = 'none';
-  goal: { x: number; z: number; run?: boolean; r?: number } | null = null; face: { x: number; z: number } | null = null;
+  goal: { x: number; z: number; run?: boolean | number; r?: number } | null = null; face: { x: number; z: number } | null = null;
   strike: Animal | null = null; private aiT = 2; private side = 1; private windT = -1; private windAt: Animal | null = null; private windHead = false;
   inCave = false; crowd = false;
 
@@ -95,7 +95,7 @@ export class Hunter {
   private walk(dt: number, g: Game) {
     const q = this.goal!; const d = this.dist(q), r = q.r ?? 0.5;
     if (d < r) { this.move(dt, this.yaw, 0, g); return true; }
-    this.move(dt, this.yawTo(q), q.run ? Math.min(6, 2.2 + d) : Math.min(this.crouch ? 1.4 : 1.9, 0.5 + d), g); return false;
+    this.move(dt, this.yawTo(q), q.run ? Math.min(q.run === true ? 6 : q.run, 2.2 + d) : Math.min(this.crouch ? 1.4 : 1.9, 0.5 + d), g); return false;
   }
   private think(dt: number, g: Game) {
     if (this.busy) { this.speed = damp(this.speed, 0, 8, dt); return; }
@@ -124,7 +124,7 @@ export class Hunter {
     const d = this.dist(me.pos), a = me.yaw + 2.5; const tx = me.pos.x + Math.sin(a) * 2.3, tz = me.pos.z + Math.cos(a) * 2.3;
     if (d > 75) { this.put(me.pos.x - Math.sin(g.cam.yaw) * 9, me.pos.z - Math.cos(g.cam.yaw) * 9); return; }
     const e = Math.hypot(tx - this.pos.x, tz - this.pos.z);
-    if (e > 1.6 || (e > 0.7 && this.speed > 0.4)) this.move(dt, Math.atan2(tx - this.pos.x, tz - this.pos.z), e > 6 ? 6 : Math.min(me.speed + 0.6, 1.2 + e), g);
+    if (e > 1.6 || (e > 0.7 && this.speed > 0.4)) this.move(dt, Math.atan2(tx - this.pos.x, tz - this.pos.z), e > 6 ? Math.max(6, me.speed + 1.4) : Math.min(me.speed + 0.6, 1.2 + e), g);
     else { this.move(dt, this.yaw, 0, g); if (Math.abs(wrapAngle(this.yawTo(me.pos) - this.yaw)) > 1.6 && me.speed < 0.2) this.yaw = turnTo(this.yaw, this.yawTo(me.pos), 2, dt); }
   }
   private wind(dt: number, g: Game) {

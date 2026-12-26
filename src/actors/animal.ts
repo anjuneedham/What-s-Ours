@@ -230,7 +230,7 @@ export class Animal {
     }
     const a = me.yaw - 2.3, x = me.pos.x + Math.sin(a) * 2.6, z = me.pos.z + Math.cos(a) * 2.6, e = Math.hypot(x - this.pos.x, z - this.pos.z);
     if (this.dist(me.pos) > 80) this.put(me.pos.x - Math.sin(g.cam.yaw) * 8, me.pos.z - Math.cos(g.cam.yaw) * 8);
-    if (e > 1.8 || (e > 0.8 && this.speed > 0.5)) { this.go(dt, Math.atan2(x - this.pos.x, z - this.pos.z), e > 7 ? 8 : Math.max(1.2, Math.min(me.speed + 0.8, 1 + e)), 6); p.wag = 0; }
+    if (e > 1.8 || (e > 0.8 && this.speed > 0.5)) { this.go(dt, Math.atan2(x - this.pos.x, z - this.pos.z), e > 7 ? Math.max(8, me.speed + 1.4) : Math.max(1.2, Math.min(me.speed + 0.8, 1 + e)), 6); p.wag = 0; }
     else { this.go(dt, this.yaw, 0); p.wag = this.dist(me.pos) < 3 ? 1 : 0; }
   }
 }
