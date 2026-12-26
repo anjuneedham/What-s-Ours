@@ -38,7 +38,7 @@ if 'hour' in want and 'hour' in J:
     h = J['hour']; r = np.array(h['rms']); print('hour: %d sections, %d notes, peak %d, dropped %d, missed %d, silent %.0f%% of the 15 minutes rendered' % (len(h['log']), h['played'], h['peak'], h['dropped'], h['missed'], 100 * np.mean(r < .003)))
     q = 0; best = 0
     for v in r: q = q + 1 if v < .003 else 0; best = max(best, q)
-    print('longest silence %d s' % best); N = sorted(h['notes']); S = h['log'] + [{'t': 3600}]; sig = []
+    N = sorted(h['notes']); G = np.diff([x[0] for x in N]); print('silences over 12 s: %d, longest %d s, together %.0f%% of the hour' % ((G > 12).sum(), G.max(), G[G > 12].sum() / 36)); S = h['log'] + [{'t': 3600}]; sig = []
     for a, b in zip(S, S[1:]): n = [x for x in N if a['t'] - .05 <= x[0] < b['t'] - .05]; sig.append((a['name'], tuple((x[1], round(x[2])) for x in n)))
     c = collections.Counter(sig); print('sections heard more than once, note for note:', sum(v - 1 for v in c.values()), 'of', len(sig)); nm = collections.Counter(a for a, _ in sig); print(nm.most_common(40))
     mel = [x for x in N if x[4] == 'voice']; g = collections.Counter(tuple((m[1], round(m[2])) for m in mel[i:i + 8]) for i in range(len(mel) - 8)); print('8-note melody runs: %d, distinct %.0f%%, most repeated %d times' % (sum(g.values()), 100 * len(g) / sum(g.values()), g.most_common(1)[0][1]))

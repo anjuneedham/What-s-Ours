@@ -16,7 +16,7 @@ import { clamp, rng } from './math';
  *   audio.play('howl', 0.5)      a sound, 0..1
  *   audio.speak(word, pitch)     a coined word
  *   audio.cue('mother')          a theme, from the next beat, until its piece is over
- *   audio.cue('choice')          a written scene: tend, choice, stays, rescue, little, mirror, kind, hearth, craft, cold
+ *   audio.cue('choice')          a written scene: tend, choice, stays, rescue, little, mirror, kind, hearth, vigil, craft, cold
  *   audio.cue('silence', 12)     no music for twelve seconds
  *   audio.watch(game)            once a frame; the score reads the rest from the game itself
  */
@@ -92,4 +92,6 @@ class Audio {
   stats() { return this.ctx ? { state: this.ctx.state, mood: this.score.mood?.state, themes: this.score.mood?.themes, now: this.score.playing, rest: +this.score.resting.toFixed(1), notes: this.score.alive, peak: this.score.peak, played: this.score.played, missed: this.score.missed, dropped: this.score.dropped, shots: this.shots, clips: this.bank.size, mb: +(this.bank.bytes / 1e6).toFixed(1) } : null; }
 }
 export const audio = new Audio();
+/** Next to window.game, for the bot and for curious people with a console open. */
+if (typeof window !== 'undefined') (window as unknown as { sound: Audio }).sound = audio;
 export const near = (d: number, r: number) => clamp(1 - d / r) ** 1.5;
