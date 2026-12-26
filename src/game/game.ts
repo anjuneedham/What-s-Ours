@@ -66,7 +66,7 @@ export class Game {
     this.makeNodes(); this.ui = new UI(this);
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
     const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
-    b('bsp', 'attack', true); b('bdo', 'dodge'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
+    b('bsp', 'attack', true); b('bdo', 'dodge'); b('bju', 'jump'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
     this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.hurt = new Hurt(this); this.burn = new Burn(this); this.hunts = new Hunts(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
     this.dressWall();
@@ -235,6 +235,7 @@ export class Game {
     const st = i.stick, mag = Math.hypot(st.x, st.y), heading = c.yaw + Math.atan2(-st.x, -st.y);
     if (i.hit('crouch')) m.crouch = !m.crouch;
     if (i.hit('dodge') && !m.busy) { m.crouch = false; m.startDodge(mag > 0.2 ? heading : m.yaw + Math.PI); }
+    if (i.hit('jump') && m.jump()) { this.count('jump'); if (this.duo && this.mate.mode === 'follow' && !this.mate.goal && this.mate.speed > 2.4 && this.mate.dist(m.pos) < 9) this.mate.hopIn = 0.28; }
     if (i.hit('eat')) this.eat(); if (i.hit('swap')) this.swap(); if (i.hit('call')) this.call();
     if (this.pointing && i.is('point')) { m.pose.point = -c.pitch * 0.4; m.yaw = c.yaw; this.pointed += dt; } else { m.pose.point = null; this.pointed = 0; }
     // One button: a tap jabs, holding settles the arm, letting go throws.
@@ -314,7 +315,7 @@ export class Game {
     else {
       const aim = m.aiming ? 1 : 0; c.dist = damp(c.dist, aim ? 2.15 : m.inCave ? 3.1 : m.speed > 4 ? 5 : 4.3, 7, dt); fov = aim ? 43 : 60 + m.speed * 0.7;
       const fwd = T1.set(Math.sin(c.yaw) * Math.cos(c.pitch), -Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)).clone(), rt = T2.set(-Math.cos(c.yaw), 0, Math.sin(c.yaw)).clone();
-      const pv = V().copy(m.pos); pv.y += m.crouch ? 1.15 : 1.5; const side = aim ? 0.62 : 0.32; pv.addScaledVector(rt, side); if (caveSolid(pv)) pv.addScaledVector(rt, -side);
+      const pv = V().copy(m.pos); pv.y += (m.crouch ? 1.15 : 1.5) + m.lift * 0.55; const side = aim ? 0.62 : 0.32; pv.addScaledVector(rt, side); if (caveSolid(pv)) pv.addScaledVector(rt, -side);
       let d = c.dist; const o = T3; for (let s = 0.4; s <= c.dist; s += 0.2) { o.copy(pv).addScaledVector(fwd, -s); if (caveSolid(o)) { d = Math.max(0.5, s - 0.35); break; } }
       o.copy(pv).addScaledVector(fwd, -d); const gy = ground(o.x, o.z) + 0.35; if (o.y < gy) o.y = gy; k.position.lerp(o, 1 - Math.exp(-dt * (this.auto ? 6 : 24)));
       if (k.position.distanceTo(o) > 9) k.position.copy(o); k.lookAt(o.copy(pv).addScaledVector(fwd, 12));

@@ -172,7 +172,7 @@ interface Cell { mesh: InstancedMesh; x: number; z: number; far: number; on: boo
 export class Flora {
   group = new Group();
   private tinted: { mesh: InstancedMesh; key: Tint; hues: number[]; k: Kind }[] = [];
-  private trunks = new Map<number, { x: number; z: number; r: number }[]>();
+  private trunks = new Map<number, { x: number; z: number; r: number; low: boolean }[]>();
   grass: Mesh;
 
   private cells: Cell[] = []; private bareNow = { birch: false, larch: false } as Record<string, boolean>;
@@ -212,7 +212,7 @@ export class Flora {
       }
       for (let i = 0; i < 5200; i++) {
         const x = R(), z = R(), h = plan(x, z); if (h < 0.7 || planSlope(x, z) > 0.95 || dune(x, z) > 0.5) continue;
-        if (r() < 0.4 * reg.rock) { const s = 0.25 + r() ** 5 * 3.4; kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95); } else if (r() < reg.bush && fbm(x * 0.03, z * 0.03 + 50) > -0.1) kinds.bush.list.push(M(x, z, 0.6 + r() * 0.8, 0.6 + r() * 0.6, 0.05));
+        if (r() < 0.4 * reg.rock) { const s = 0.25 + r() ** 5 * 3.4; kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95, s < 1.15); } else if (r() < reg.bush && fbm(x * 0.03, z * 0.03 + 50) > -0.1) kinds.bush.list.push(M(x, z, 0.6 + r() * 0.8, 0.6 + r() * 0.6, 0.05));
       }
       this.low(kinds, M2, S / 2, 5200, (x, z, h) => h > 0.7 && h < reg.line * 1.1 && slope(x, z) < 0.8 && dune(x, z) < 0.4, Math.min(1, sum));
       if (reg.flower) for (let i = 0; i < 15000; i++) { const x = R(), z = R(), h = plan(x, z); if (h < 1 || h > reg.line || planSlope(x, z) > 0.7 || dune(x, z) > 0.3) continue; const d = noise(x * 0.03 + 300, z * 0.03); if (d < 0.2 || r() > d * 1.4 * reg.flower) continue; kinds.flower.list.push(M(x, z, 0.75 + r() * 0.6, 0.75 + r() * 0.6, 0.02)); kinds.flower.hue!.push(Math.floor((noise(x * 0.012 + 60, z * 0.012 + 9) * 0.5 + 0.5) * 4.99) % 5); }
@@ -238,7 +238,7 @@ export class Flora {
     for (let i = 0; i < 1500; i++) {
       const x = (r() * 2 - 1) * 285, z = (r() * 2 - 1) * 285;
       if (plan(x, z) < 1 || planSlope(x, z) > 0.7 || !free(x, z, 5)) continue;
-      if (r() < 0.42) { const s = 0.25 + r() ** 4 * 2.6; if (r() < 0.4) { kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95); } }
+      if (r() < 0.42) { const s = 0.25 + r() ** 4 * 2.6; if (r() < 0.4) { kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95, s < 1.15); } }
       else if (fbm(x * 0.03, z * 0.03 + 50) > -0.05) kinds.bush.list.push(M(x, z, 0.6 + r() * 0.8, 0.6 + r() * 0.6, 0.05));
     }
     // Drifts of flowers, one colour at a time, where the ground is open.
@@ -285,14 +285,15 @@ export class Flora {
   cull(e: Vector3, k = 1) { for (const c of this.cells) { const d = Math.hypot(c.x - e.x, c.z - e.z), on = d < c.far * k; if (on !== c.on) { c.on = on; if (on) this.group.add(c.mesh); else this.group.remove(c.mesh); } if (!on || !c.k.far) continue; const bare = c.k.bare && this.bareNow[c.k.season!], g = bare ? c.k.bare! : d < (c.near ? 92 : 84) * k ? c.k.geo : c.k.far; c.near = g !== c.k.far; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.castShadow = c.near; } } }
   /** Let go of everything this planting put on the graphics card. */
   dispose() { const seen = new Set<{ dispose(): void }>(); for (const c of this.cells) { c.mesh.dispose(); for (const g of [c.k.geo, c.k.far, c.k.bare]) if (g) seen.add(g); const m = c.mesh.material as MeshLambertMaterial; seen.add(m); if (m.map) seen.add(m.map); } seen.add(this.grass.geometry); seen.add(this.grass.material as MeshLambertMaterial); seen.forEach((x) => x.dispose()); }
-  block(x: number, z: number, r: number) { const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r }); }
+  block(x: number, z: number, r: number, low = false) { const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r, low }); }
   private key(x: number, z: number) { return Math.floor((x + 800) / 8) * 400 + Math.floor((z + 800) / 8); }
 
   /** Push a circle out of trunks, boulders and the cave wall. */
-  collide(p: { x: number; z: number }, rad: number) {
+  collide(p: { x: number; z: number }, rad: number, lift = 0) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.trunks.get(this.key(p.x + i * 8, p.z + j * 8)) ?? []) {
       const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz), m = t.r + rad;
-      if (d < m && d > 1e-4) { p.x = t.x + (dx / d) * m; p.z = t.z + (dz / d) * m; }
+      if (t.low && lift > 0.3) continue; // a low stone is something to jump over
+      if (t.low && d < m - 0.35 && d > 1e-4) { p.x += (dx / d) * 0.09; p.z += (dz / d) * 0.09; } else if (d < m && d > 1e-4) { p.x = t.x + (dx / d) * m; p.z = t.z + (dz / d) * m; }
     }
     return REG ? false : caveClamp(p, rad);
   }
