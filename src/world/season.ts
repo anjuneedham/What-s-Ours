@@ -16,12 +16,12 @@ export const U = {
   uSunDir: { value: new Vector3(0.4, 0.8, 0.4) },
 };
 export type Season = 'summer' | 'autumn' | 'winter' | 'spring';
-interface Palette { a: string; b: string; birch: string; larch: string; bush: string; snow: number; leaf: number; larchLeaf: number; cold: number }
+interface Palette { a: string; b: string; birch: string; larch: string; bush: string; heath: string; reed: string; snow: number; leaf: number; larchLeaf: number; cold: number }
 export const SEASONS: Record<Season, Palette> = {
-  summer: { a: '#4c602c', b: '#8b8a48', birch: '#7f9a45', larch: '#74904a', bush: '#5a7236', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.05 },
-  autumn: { a: '#74602f', b: '#b48d4c', birch: '#e6a62a', larch: '#d08a26', bush: '#a8482a', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.35 },
-  winter: { a: '#80775c', b: '#b7ab88', birch: '#c9b98a', larch: '#8b7a55', bush: '#6d5a4a', snow: 1, leaf: 0, larchLeaf: 0, cold: 1 },
-  spring: { a: '#5a7434', b: '#a09b52', birch: '#a5bd55', larch: '#92b058', bush: '#7b9148', snow: 0.22, leaf: 0.8, larchLeaf: 1, cold: 0.3 },
+  summer: { a: '#4c602c', b: '#8b8a48', birch: '#7f9a45', larch: '#74904a', bush: '#5a7236', heath: '#4d5c30', reed: '#7d8a48', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.05 },
+  autumn: { a: '#74602f', b: '#b48d4c', birch: '#e6a62a', larch: '#d08a26', bush: '#a8482a', heath: '#8f3a24', reed: '#b0904e', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.35 },
+  winter: { a: '#80775c', b: '#b7ab88', birch: '#c9b98a', larch: '#8b7a55', bush: '#6d5a4a', heath: '#6b4a3a', reed: '#a8946a', snow: 1, leaf: 0, larchLeaf: 0, cold: 1 },
+  spring: { a: '#5a7434', b: '#a09b52', birch: '#a5bd55', larch: '#92b058', bush: '#7b9148', heath: '#66693a', reed: '#9a9256', snow: 0.22, leaf: 0.8, larchLeaf: 1, cold: 0.3 },
 };
 /** GLSL value noise used by several injected shaders. */
 export const GLSL_NOISE = /* glsl */ `

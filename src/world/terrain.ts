@@ -54,14 +54,14 @@ function mountain(x: number, z: number, d: number) {
   return h;
 }
 const home = new Float32Array((N + 1) * (N + 1));
-for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, d = Math.max(Math.abs(x), Math.abs(z)) - LIMIT - 7; home[j * (N + 1) + i] = d > 0 ? lerp(shape(x, z), mountain(x, z, d), smooth(0, 30, d)) : shape(x, z); }
+for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, m = Math.max(Math.abs(x), Math.abs(z)), d = Math.max(m - LIMIT - 7, m * 0.75 + Math.hypot(x, z) * 0.25 - 278); home[j * (N + 1) + i] = d > 0 ? lerp(shape(x, z), mountain(x, z, d), smooth(0, 30, d)) : shape(x, z); }
 let H = home;
 /** Real ground inside, and at the edge a wall of mountains of our own, so the world ends in something you can look at. */
 function walled(src: Float32Array, seed: number) {
   const h = new Float32Array(src), rg = (x: number, z: number, k: number, o: number) => 1 - Math.abs(noise(x * k + o, z * k - o));
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const x = -HALF + i * STEP, z = -HALF + j * STEP, r = Math.max(Math.abs(x), Math.abs(z)) * 0.8 + Math.hypot(x, z) * 0.2 + noise(x * 0.012 + seed, z * 0.012) * 16; const k = j * (N + 1) + i, w = smooth(584, 622, r), e = smooth(590, 680, r); if (w <= 0) continue;
-    const d = Math.max(Math.abs(x), Math.abs(z)) - LIMIT - 13; const was = Math.max(h[k], h[k] * 0.6 + w * 6) + w * (58 + rg(x, z, 0.04, seed) ** 2 * 26) + e * (40 + rg(x, z, 0.011, seed + 4) ** 2 * 96 + rg(x, z, 0.031, seed + 9) ** 2 * 30);
+    const d = Math.max(Math.max(Math.abs(x), Math.abs(z)) - LIMIT - 13, r - 626); const was = Math.max(h[k], h[k] * 0.6 + w * 6) + w * (58 + rg(x, z, 0.04, seed) ** 2 * 26) + e * (40 + rg(x, z, 0.011, seed + 4) ** 2 * 96 + rg(x, z, 0.031, seed + 9) ** 2 * 30);
     h[k] = d > 0 ? lerp(was, Math.max(h[k] * 0.55, 0) + mountain(x, z, d), smooth(0, 46, d)) : was;
   }
   return h;
@@ -155,7 +155,7 @@ function earth() {
       // Stone: beds and cracks near to, whole buttresses far off.
       float steep=smoothstep(.87,.74,flat0+.13*(mid-.5)+.09*(s2.g-.5))*(1.-dune);
       vec2 r1=vec2(.5),r2=vec2(.5);vec3 nr=n0;
-      if(steep>.01){vec3 vq=vW;vq.y+=44.*(s0.r-.5)+9.*(s1.r-.5);r1=stone(vq*vec3(1.,.8,1.),nr,170.,1.05);r2=stone(vq,nr,dist>130.?41.:17.,.95);}
+      if(steep>.01){vec3 vq=vW;vq.y+=34.*(s0.r-.5)+2.5*(s1.r-.5);r1=stone(vq*vec3(1.,.8,1.),nr,170.,1.05);r2=stone(vq,nr,dist>130.?41.:17.,.95);}
       float bedK=r1.x*.55+r2.x*.45;vec3 rock=mix(uRockA*.8,uRockB*1.12,smoothstep(.22,.72,bedK+.16*(big-.5)));
       rock=mix(rock,rock*vec3(1.16,.98,.82),smoothstep(.5,.8,s0.g)*.6);rock*=(.5+.8*r2.x)*(.82+.36*r2.y);
       rock=mix(rock,uGrassA*.62,smoothstep(.62,.8,flat0+.2*(r2.x-.5))*smoothstep(.35,.62,mid)*.8*(1.-uSnow)*(1.-smoothstep(uPeak*.7,uPeak,vW.y)));

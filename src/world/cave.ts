@@ -1,9 +1,10 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, CanvasTexture, Raycaster, SphereGeometry, Vector3 } from 'three';
 import { clamp, fbm, lerp, rng } from '../core/math';
-import { REG } from './terrain';
+import { G, REG } from './terrain';
+import { GLSL_CLOUD, GLSL_ROCK, detail } from './paint';
 import { CAVE } from './places';
 import { GLYPHS } from '../game/words';
-import { U, GLSL_NOISE } from './season';
+import { U } from './season';
 
 const OUT = { x: 25, y: 17, z: 21 };
 const IN = { x: 9.5, y: 6.4, z: 10.5 };
@@ -50,8 +51,8 @@ export function makeCave() {
   for (const [a, b, c, d] of bridges) { const s = rib(a, c), t = rib(b, d); for (let k = 0; k < LIP; k++) idx.push(s[k], t[k], s[k + 1], t[k], t[k + 1], s[k + 1]); }
   let g: BufferGeometry = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx);
-  g = g.toNonIndexed(); g.computeVertexNormals();
-  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide, flatShading: true });
+  g = soften(g);
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide });
   rockSnow(mat);
   const mesh = new Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true;
 
@@ -60,9 +61,7 @@ export function makeCave() {
   const r = rng(11);
   for (let i = 0; i < 16; i++) {
     const side = i % 2 ? 1 : -1, t = r();
-    const b = new SphereGeometry(1, 7, 5); const p = b.attributes.position;
-    for (let q = 0; q < p.count; q++) { const f = 0.75 + fbm(p.getX(q) * 2 + i * 9, p.getZ(q) * 2 + p.getY(q)) * 0.7; p.setXYZ(q, p.getX(q) * f, p.getY(q) * f, p.getZ(q) * f); }
-    const nb = b.toNonIndexed(); nb.computeVertexNormals();
+    const nb = boulderGeo(i * 7 + 3, 16);
     const cc = new Float32Array(nb.attributes.position.count * 3); tmp.copy(c1).lerp(c3, r() * 0.5); for (let q = 0; q < cc.length; q += 3) cc.set([tmp.r, tmp.g, tmp.b], q);
     nb.setAttribute('color', new BufferAttribute(cc, 3));
     const m = new Mesh(nb, mat); const s = lerp(0.8, 3, r() * r());
@@ -71,23 +70,41 @@ export function makeCave() {
   }
   return group;
 }
-export function rockSnow(mat: MeshStandardMaterial) {
+/** Smooth where the rock rolls, sharp where it breaks. */
+function soften(g0: BufferGeometry, crease = 0.55) {
+  const g = g0.toNonIndexed(), p = g.attributes.position, n = p.count, F: Vector3[] = [], at = new Map<string, number[]>(), a = new Vector3(), b = new Vector3(), c = new Vector3(), key: string[] = [];
+  for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); F.push(b.clone().cross(c)); }
+  for (let i = 0; i < n; i++) { const k = `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`; key.push(k); if (!at.has(k)) at.set(k, []); at.get(k)!.push((i / 3) | 0); }
+  const out = new Float32Array(n * 3), u = F.map((f) => f.clone().normalize()); for (let i = 0; i < n; i++) { const me = u[(i / 3) | 0]; a.set(0, 0, 0); for (const f of at.get(key[i])!) if (u[f].dot(me) > crease) a.add(F[f]); if (a.lengthSq() < 1e-9) a.copy(me); a.normalize(); out.set([a.x, a.y, a.z], i * 3); }
+  g.setAttribute('normal', new BufferAttribute(out, 3)); return g;
+}
+/** Stone, wherever it is: beds, cracks and grain from one shared texture, moss on top, snow where it settles. With `land`, it takes the colour of the cliffs around it. */
+export function rockSnow(mat: MeshStandardMaterial, scale = 7, land = false) {
+  mat.customProgramCacheKey = () => 'rock' + scale + land;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying float vUp;')
+    Object.assign(s.uniforms, U, detail(), { uRockA: G.uRockA, uRockB: G.uRockB });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vWN;')
       .replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wq=vec4(transformed,1.);vec3 wn=normal;
       #ifdef USE_INSTANCING
       wq=instanceMatrix*wq;wn=mat3(instanceMatrix)*wn;
       #endif
-      vW=(modelMatrix*wq).xyz;vUp=normalize(mat3(modelMatrix)*wn).y;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;varying float vUp;uniform float uSnow;${GLSL_NOISE}`)
+      vW=(modelMatrix*wq).xyz;vWN=mat3(modelMatrix)*wn;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;varying vec3 vWN;uniform float uSnow,uSun,uTime;uniform vec3 uRockA,uRockB;${GLSL_ROCK}${GLSL_CLOUD}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      float gr=fb(vec2(vW.x+vW.z*.7,vW.y*2.)*1.3),g2=vn(vec2(vW.x-vW.z,vW.y*1.4)*7.);
-      diffuseColor.rgb*=.5+.7*gr+.28*g2;diffuseColor.rgb*=1.-.35*smoothstep(.62,.7,fb(vec2(vW.x+vW.z,vW.y*.4)*.9+7.));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.23,.1),smoothstep(.55,.8,vn(vW.xz*.8+vW.y))*.45*(1.-uSnow));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.95),smoothstep(.35,.75,vUp+gr*.3-.1)*smoothstep(.2,.9,uSnow));`);
+      vec3 gn=normalize(vWN);if(!gl_FrontFacing)gn=-gn;vec3 rn=gn;vec2 k1=stone(vW,rn,${scale.toFixed(1)},1.25),k2=stone(vW+7.3,rn,${(scale * 4.3).toFixed(1)},.8);
+      ${land ? 'diffuseColor.rgb*=mix(uRockA,uRockB*1.15,smoothstep(.2,.8,k1.x*.5+k2.x*.5))*2.1;' : 'diffuseColor.rgb*=mix(vec3(.86,.9,.98),vec3(1.08,1.,.88),k2.x);'}
+      diffuseColor.rgb*=(.42+.95*k1.x)*(.8+.4*k1.y);
+      float moss=smoothstep(.35,.85,gn.y+.5*(k2.y-.5))*smoothstep(.45,.62,texture2D(uSoil,vW.xz*.13+vW.y*.05).r);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.135,.055)*(.6+.8*k1.y),moss*.75*(1.-uSnow));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.83),smoothstep(.35,.7,gn.y+(k1.x-.5)*.45-.05)*smoothstep(.15,.9,uSnow));diffuseColor.rgb*=cloudy(vW.xz,uSoil,uTime,uSun);`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rn,0.)).xyz);');
   };
+}
+/** A boulder split along its joints: a ball cut by random planes, edges worn soft. */
+export function boulderGeo(seed: number, seg = 14, cuts = 13) {
+  const r = rng(seed), g = new SphereGeometry(1, seg, Math.round(seg * 0.72)), p = g.attributes.position, P: [Vector3, number][] = []; for (let i = 0; i < cuts; i++) P.push([new Vector3(r() * 2 - 1, (r() * 2 - 1) * 0.8, r() * 2 - 1).normalize(), 0.62 + r() * 0.36]); const v = new Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); let s = 0; for (const [n, d] of P) { const c = Math.max(0.001, v.dot(n)) / d; s += c ** 14; } const k = Math.min(1.18, s ** (-1 / 14)) * (0.97 + 0.07 * fbm(v.x * 3 + seed, v.z * 3 + v.y * 2)); p.setXYZ(i, v.x * k, v.y * k, v.z * k); }
+  g.computeVertexNormals(); const n = g.attributes.normal, w = seg + 1; for (let j = 0; j * w < p.count; j++) { const a = j * w, b = a + seg, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; for (const q of [a, b]) n.setXYZ(q, x / l, y / l, z / l); } return g;
 }
 
 const inEll = (x: number, z: number, e: { x: number; z: number }, k = 1) => Math.hypot(x / (e.x * k), z / (e.z * k));
