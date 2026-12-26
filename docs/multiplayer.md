@@ -5,7 +5,7 @@ Researched and tested 26 December 2026. Prices and store rules change: check the
 ## Short version
 
 - **Alone, the game is in good shape.** The biggest gaps were saves and settings. Three save slots, a backup code, a difficulty setting and a "no shaking" setting are now built.
-- **Together, the right shape is two friends, one story:** one is Denny, the other is Neander. We tested that idea instead of assuming it. It works, with one real weakness: Neander is not in chapter 1 at all, and is lost for the first half of chapter 7, so the second player only watches there.
+- **Together, the right shape is two friends, one story:** one is Denny, the other is Neander. We tested that idea instead of assuming it. It works, with one real weakness: Neander is missing from all of chapter 1 and from parts of chapters 2, 7 and 16, so the second player only watches there.
 - **A working version exists**, switched off unless you ask for it. It runs between two windows on one computer, or two devices on the same Wi-Fi. It needs no server, no accounts and no money.
 - **Friends in different houses** need a small meeting-point server. For a few thousand pairs a day, expect **$0 to $5 a month**.
 - **No chat, no strangers, no accounts.** Players talk with the words Denny and Neander invented, and by pointing. That suits the story, and it avoids most of the safety and legal work that comes with young players.
@@ -38,7 +38,7 @@ Researched and tested 26 December 2026. Prices and store rules change: check the
 | **Hunts only** | Good, short | Fair: loses the friendship | Small, now that the story version works | Same | Low |
 | **Leaving marks for others** (handprints, stones on a cairn, a spear left standing) | Quiet, lovely | Very good: people really did leave marks | Small to medium | About $0 to $5 | Low if marks come from a fixed list |
 
-**Is co-op the natural fit?** Mostly yes. In our two-player run of the chapters, the second player was in control for about 85% of the time. The rest was scenes, which both watch, and chapters 1 and 7. Walking takes up most of this game, and walking is better with somebody.
+**Is co-op the natural fit?** Mostly yes. We had two test players go through all 30 chapters of the new story. The second player was in control for about 70% of the time. Both were watching a scene for 12%, and the second player was only following Denny for 13%, half of it in chapter 1. The story led Neander by the hand for the rest. Walking takes up most of this game, and walking is better with somebody.
 
 **What co-op costs the story:** the computer's Neander is quiet and careful; a friend may run in circles while he is meant to be grieving. So scenes take hold of both characters, and the first player's story always decides. Playing alone should stay the main way to meet it. Two people also have to find the same hours, and few pairs will finish. Good short sessions matter more than a perfect ending.
 
@@ -54,7 +54,8 @@ Researched and tested 26 December 2026. Prices and store rules change: check the
 | Lost messages | Movement is repeated; important things are resent until they arrive. |
 | Someone drops out | After three seconds the computer takes over Neander. He is handed back when the friend returns, even after a reload. |
 | Scenes | Both see them. Skipping needs both. |
-| Choices and new words | Denny's player chooses. Neander's can lean toward one, and Denny's player sees it. |
+| Choices and new words | The story's choices, and naming things, belong to Denny's player. Neander's can show which way he leans, and Denny's player sees it. Both devices remember the answer. |
+| Marks, tracks and clues | Things the story leaves on the ground appear on both screens. |
 | Knocked down | Either can help the other up. Both down means trying again. |
 | Pause | Denny's player pauses for both. |
 | Saves | Only Denny's device saves. |
@@ -89,7 +90,7 @@ Photon would also mean rewriting much of this. We do not need it.
 
 ### Young players
 
-The leads are 14 to 17, so expect players that age and younger. **We recommend no typing, no voice, no names, no friend lists, no matching with strangers, no adverts and no tracking.** Friends swap a code in person or in an app they already use.
+The leads are minors, 14 to 17, so expect players that age and younger. The fixed rules for the story apply to co-op as well: friendship only, modest dress, no gore. **We recommend no typing, no voice, no names, no friend lists, no matching with strangers, no adverts and no tracking.** Friends swap a code in person or in an app they already use.
 
 **Questions for a lawyer, not for us:**
 
@@ -104,9 +105,9 @@ The leads are 14 to 17, so expect players that age and younger. **We recommend n
 
 **Two devices, one Wi-Fi.** Open it the same way on both and use the second pair of buttons. Each player gives the other one code of about 120 letters. The code is only for joining, but it can include the device's address on your home network, so give it only to the person you are playing with. This has been tested between two pages on one machine, **not yet between two real phones**.
 
-**It does:** walking, rolling, crouching, aiming, throwing and jabbing as Neander; shared animals, health, food, fires and goals; scenes, new words, helping each other up; the chapters and the long road.
+**It does:** walking, rolling, crouching, aiming, throwing and jabbing as Neander; shared animals, health, food, fires and goals; scenes, new words, helping each other up; all 30 chapters, with their choices and clues, and the places on the long road.
 
-**It does not:** connect different houses; let players swap characters; give Neander's player anything to do in chapter 1; keep progress on Neander's device; carry on if Denny's player leaves.
+**It does not:** connect different houses; let players swap characters; give Neander's player anything to do in chapter 1; let Neander's player answer the story's choices; keep progress on Neander's device; carry on if Denny's player leaves.
 
 **When chapters change,** the two-player test must be run again. A new kind of thing on screen has to be added to what is sent.
 
@@ -123,6 +124,7 @@ The leads are 14 to 17, so expect players that age and younger. **We recommend n
 1. **What ages is it for?** This decides most of the legal work. We suggest 13 and over at first, if a lawyer agrees that fits the game.
 2. **Launch alone first, or wait for co-op?** We suggest alone first.
 3. **Friends only, forever?** We suggest yes: no strangers.
-4. **Will you pay for a lawyer's hour, and about $5 a month,** if online play goes ahead?
-5. **Should Neander's player get their own opening chapter?**
-6. **Should Neander's player keep a copy of the progress,** so they can carry on alone?
+4. **Who answers the story's big choices, such as the wolf's?** Now it is Denny's player alone. Both having to agree would be fairer, but one could hold up the other.
+5. **Will you pay for a lawyer's hour, and about $5 a month,** if online play goes ahead?
+6. **Should Neander's player get their own opening chapter?**
+7. **Should Neander's player keep a copy of the progress,** so they can carry on alone?
