@@ -1,6 +1,8 @@
+import { loadPeople } from './actors/people';
 import { Game } from './game/game';
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 try {
+  await loadPeople();
   const g = new Game(canvas); let last = performance.now();
   (window as unknown as { game: Game }).game = g;
   g.gl.setAnimationLoop((t: number) => { const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (!(window as unknown as { hold?: boolean }).hold) g.frame(dt); });

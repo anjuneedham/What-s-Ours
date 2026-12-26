@@ -16,6 +16,12 @@ import type { Game } from './game';
 import { ACTS } from './acts';
 
 type XZ = { x: number; z: number };
+/** Somebody new: one of the four bodies, with their own face, hides, hair and years. */
+export function stranger(i: number, l: Partial<Look>): Look {
+  const r = rng(i * 71 + 9 + Math.round((l.height ?? 1.6) * 100)), pick = (a: string[]) => a[Math.floor(r() * a.length)], f = !!l.female, h = l.height ?? (f ? 1.56 : 1.66);
+  const [hide, hide2] = [['#8d6f4c', '#5a3f28'], ['#7a6a58', '#463a2e'], ['#a08258', '#5f4226'], ['#6a4c34', '#3c281a'], ['#94826a', '#6a5136'], ['#7d5232', '#4a2c1a']][Math.floor(r() * 6)];
+  return { height: h, width: h < 1.35 ? 0.98 : f ? 1.02 : 1.2, skin: pick(['#b8805a', '#a87250', '#c08a64', '#9c6845']), hair: pick(['#8a3f1b', '#4a2413', '#6b4a2c', '#a65a2a', '#38200f']), hairLen: f ? 0.34 : 0.22, beard: false, brow: 0.9, hide, hide2, female: f, seed: 40 + i * 7, ...l };
+}
 type Look3 = XZ & { up?: number };
 export interface Scene0 { season: Season; hour: number; storm?: number; snow?: number; d: [number, number, number]; n?: [number, number]; wild?: boolean; clock?: boolean }
 
@@ -39,7 +45,7 @@ export class Story {
   /** Narration, or speech if `who` is given. Coined words are spoken aloud and translated underneath. */
   private show(t: string, who?: Hunter) {
     const talk = who && t.includes('{'); this.g.ui.say(who ? `${this.words(t)}${talk ? `<small>${who.name}: ${this.words(t, true)}</small>` : ''}` : `<em>${this.words(t)}</em>`);
-    if (who) { const ids = [...t.matchAll(/\{(\w+)\}/g)].map((m) => this.g.word(m[1])); if (ids.length) audio.speak(ids.join(' '), who.pitch); }
+    if (who) { who.model.talk = 0.6 + t.length * 0.05; const ids = [...t.matchAll(/\{(\w+)\}/g)].map((m) => this.g.word(m[1])); if (ids.length) audio.speak(ids.join(' '), who.pitch); }
   }
   async line(t: string, who?: Hunter) { this.barkT = 0; this.show(t, who); this.lineT = this.time; const d = 1.7 + t.length * 0.054; await this.until(() => this.time - this.lineT > d || (this.skip && this.g.frozen && this.time - this.lineT > 0.3)); this.g.ui.say(''); await this.wait(0.12); }
   bark(t: string, who?: Hunter) { this.show(t, who); this.barkT = 2.2 + t.length * 0.055; }
@@ -80,7 +86,7 @@ export class Story {
     this.g.onRestart = () => hp0.forEach((h, a) => { if (!a.dead) a.hp = h; });
     this.g.target = () => { const live = list.filter((a) => !this.gone(a)).sort((a, b) => a.dist(this.g.me.pos) - b.dist(this.g.me.pos))[0]; return live && live.dist(this.g.me.pos) > 24 ? live.pos : null; }; await this.until(() => list.every((a) => this.gone(a))); upd(); back(); this.g.onRestart = null; this.goal(''); await this.wait(0.7); }
   async point(at: XZ, t: string) { const g = this.g; g.pointing = true; let held = 0; this.goal(t, `Look toward it and hold ${this.k('G', 'the hand button')}`); await this.until(() => { const ok = g.pointed > 0 && Math.abs(wrapAngle(g.me.yawTo(at) - g.cam.yaw)) < 0.32; held = ok ? held + 1 / 60 : 0; return held > 0.7; }); g.pointing = false; g.me.pose.point = null; this.goal(''); }
-  crowd(looks: Partial<Look>[], at: (i: number) => XZ, yaw = 0) { const g = this.g; return looks.map((l, i) => { const h = new Hunter('Walker', { ...g.neander.look, seed: 40 + i * 7, ...l }, 110 + i * 9); h.crowd = true; h.armed = 'spear'; h.spears = 1; h.drawn = true; const p = at(i); h.put(p.x, p.z, yaw); g.extras.push(h); g.scene.add(h.model.root); return h; }); }
+  crowd(looks: Partial<Look>[], at: (i: number) => XZ, yaw = 0) { const g = this.g; return looks.map((l, i) => { const h = new Hunter('Walker', stranger(i, l), l.female ? 190 + i * 7 : 100 + i * 6); h.crowd = true; h.armed = 'spear'; h.spears = 1; h.drawn = true; const p = at(i); h.put(p.x, p.z, yaw); g.extras.push(h); g.scene.add(h.model.root); return h; }); }
   prints(from: XZ, to: XZ, n: number, size = 1.5) { const r = rng(n * 7), a = Math.atan2(to.x - from.x, to.z - from.z); for (let i = 0; i < n; i++) { const t = i / n, s = i % 2 ? 0.35 : -0.35; const m = print(lerp(from.x, to.x, t) + Math.cos(a) * s + (r() - 0.5) * 0.3, lerp(from.z, to.z, t) - Math.sin(a) * s, a + (r() - 0.5) * 0.3, size); this.g.scene.add(m); this.marks.push(m); } }
   marks: import('three').Object3D[] = [];
   /** Sit at the hearth together. */
