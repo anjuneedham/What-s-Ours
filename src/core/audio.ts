@@ -16,7 +16,8 @@ import { clamp, rng } from './math';
  *   audio.play('howl', 0.5)      a sound, 0..1
  *   audio.speak(word, pitch)     a coined word
  *   audio.cue('mother')          a theme, from the next beat, until its piece is over
- *   audio.cue('choice')          a written scene: tend, choice, stays, rescue, little, mirror, kind, hearth, vigil, craft, cold
+ *   audio.cue('choice')          a written scene: tend, choice, stays, rescue, little, mirror, kind, hearth, vigil, craft, cold,
+ *                                goes, finished, truce, watcher, without, back, truth, unsaid
  *   audio.cue('silence', 12)     no music for twelve seconds
  *   audio.watch(game)            once a frame; the score reads the rest from the game itself
  */
@@ -52,7 +53,7 @@ class Audio {
   watch(g: Game) {
     if (!this.armed) { this.armed = true; const f = () => this.start(); addEventListener('pointerdown', f, { passive: true }); addEventListener('keydown', f); }
     const c = this.ctx; if (!c || c.state !== 'running') return; const now = performance.now() / 1000, dt = now - this.lookT; if (dt < 0.12) return; this.lookT = now; const l = this.director.look(g, now, Math.min(dt, 0.3), this.near.fire), t = c.currentTime;
-    this.score.set(l.mood); if (l.event === 'win') this.cue('triumph'); if (l.event === 'lost') this.cue('loss'); if (l.event === 'mark') this.sting('mark'); if (l.event === 'kind') { if (l.mood.state === 'scene') this.sting('kind'); else this.cue('kind'); } if (l.event === 'stays') this.cue('stays'); for (const k of l.kinds) this.ready(k === 'calf' ? 'calf' : k); this.calf = l.kinds.includes('calf');
+    this.score.set(l.mood); if (l.event === 'win') this.cue('triumph'); if (l.event === 'lost') this.cue('loss'); if (l.event === 'mark') this.sting('mark'); if (l.event === 'kind') { if (l.mood.state === 'scene') this.sting('kind'); else this.cue('kind'); } if (l.event === 'stays' || l.event === 'goes' || l.event === 'back') this.cue(l.event); for (const k of l.kinds) this.ready(k === 'calf' ? 'calf' : k); this.calf = l.kinds.includes('calf');
     const a = l.air; a.fire = this.near.fire; a.water = this.near.water; this.air.update(t, a, (n, v, far, pan) => this.shot(n.startsWith('i:') ? n.slice(2) : n, v, far, pan, this.mix.amb)); if (a.cave !== this.inCave) { this.inCave = a.cave; this.mix.sfxSend.gain.setTargetAtTime(a.cave ? 0.42 : 0.05, t, 0.3); }
     this.ground = a.cave ? 'rock' : a.place === 'chara' ? 'sand' : a.place === 'baikal' && g.me.pos.y < 0.4 ? 'glaze' : a.season === 'autumn' && a.trees > 0.3 ? 'leaf' : a.high > 0.6 ? 'rock' : 'step'; this.ready(this.ground); this.ready(g.snowy && !a.cave ? 'snow' : 'splash');
   }

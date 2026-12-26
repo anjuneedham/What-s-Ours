@@ -32,9 +32,16 @@ export const ROAM = c('friend', 'friend road wolf mother home play mammoth');
 
 /** What a line of the story is about. First match wins. */
 const HEAR: [RegExp, string][] = [
+  [/round hole|long feet|leaned on something|nose nearly on the rock|sit where they sat/i, 'watcher'], [/\{true\}/, 'truth'], [/“Na\b/, 'unsaid'],
+  // Who her father was is answered by Neander's own tune, long before anybody says it.
+  [/with a brow|two hollows|very strong person|the same line|two knees|the wide one/i, 'neander'],
+  [/two (red )?fingers|I went this way|flat stone|one more, tied|her (mother’s|own) game|called for all that/i, 'mother'],
+  [/one at a time, looking|thin as a leaf|keeps the stone|not left anything|half of a bear skin|upside down on her feet|she gets the warm side|only one of them came out|carried it back|just likes to have it|measures her with his arms/i, 'kind'],
   [/half a frozen fish|last of the cooked meat|holds? out|gives? (it|him|her|them)|shar(e|es|ing)\b|leaves? (it|some|the) .*(for|out)/i, 'kind'],
   [/\{(mammoth|calf)\}|trunk|tusk/i, 'mammoth'], [/\{wolf\}|howl|whine/i, 'wolf'], [/mother|deer teeth|her marks/i, 'mother'], [/tall ones/i, 'tall'], [/\{again\}|once more/i, 'again'], [/laughs? in the|black, somebody laughs|watching/i, 'danger'], [/\{friend\}/i, 'friend'], [/his (people|uncle|family)/i, 'people'], [/\{cave\}|\bhearth\b/i, 'home'],
 ];
+/** Things said that have a piece of their own, not only a tune. */
+export const SPOKEN = new Set(['watcher', 'truth', 'unsaid']);
 export const hear = (t: string) => HEAR.find(([r]) => r.test(t))?.[1] ?? null;
 /** Who a big animal belongs to, musically. */
 export const BEAST_CUE: Record<string, string> = { mammoth: 'mammoth', calf: 'mammoth', wolf: 'wolf', moose: 'old', rhino: 'old', bear: 'old' };
