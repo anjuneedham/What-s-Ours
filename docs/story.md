@@ -61,7 +61,7 @@ The owner finished the game and named four things. They outrank the mystery: a c
 | 2 | Leave the lost tooth where they will find it, or keep it | 2 (why he turns round), 9 (found in the ash, or handed over and paid for), 27 (what his sister does to Denny) |
 | 3 | He asks where the other nine are. Point down the river, or at the one warm bed | 20 (whether she has a first-night lie to take back) |
 | 12 | The store has been taken from, neatly. Leave meat out, or hide it all away | The day after, 19 (what is left at his seat), 28 (dry wood stacked at the door, or a bare one), Kurai |
-| 20 | Fight the wolves, or let them look | 28 (whether anyone answers her howl), Baikal |
+| 20 | Fight the wolves, or let them look | 28 (whether anyone answers her howl, and whether they come back for her) |
 | 23 | His people's ash is still warm. Call him, or scatter it | 23 itself, the day after, 27 (they come because he told them where to; or he finds out, and goes) and Kurai |
 | 24 | Tell the tall ones where you live, or point the wrong way | 25 (whether they can bring the burnt child to the door), 30 (whether their fires hold the far bank: two lions, or three) |
 | 28 | Call the wolf back, or let her go. Only if her pack was let look in 20 | The same nights. She is there afterwards either way |
