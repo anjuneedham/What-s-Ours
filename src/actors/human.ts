@@ -33,7 +33,7 @@ export function makeSpear() {
 }
 
 type J = 'hips' | 'spine' | 'head' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'legL' | 'legR' | 'shinL' | 'shinR';
-export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: number; down?: boolean; sit?: boolean; point?: number | null; crouch?: boolean; reach?: boolean; carry?: boolean; stagger?: boolean; torch?: boolean; pitch?: number; /** 0 leaving the ground, 1 about to land. */ hop?: number; landed?: number };
+export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: number; down?: boolean; sit?: boolean; point?: number | null; crouch?: boolean; reach?: boolean; carry?: boolean; stagger?: boolean; torch?: boolean; pitch?: number; /** 0 leaving the ground, 1 about to land. */ hop?: number; landed?: number; swim?: boolean };
 
 const DOWN = new Vector3(0, -1, 0);
 export class HumanModel {
@@ -109,11 +109,12 @@ export class HumanModel {
     if (p.stagger) { lean = -0.3; aL = [-0.8, 0, 0.9]; aR = [-0.8, 0, -0.9]; }
     if (p.down) { hipY = 0.16; roll = 0; lean = 0.1; lt = [-0.2, 0.15]; kn = [0.4, 0.25]; aL = [-0.3, 0, 1.0]; aR = [0.1, 0, -0.8]; headX = -0.1; }
     // Hands talk as much as mouths do here; standing people shift their weight and look about.
-    const busy = p.aim || p.throwT !== undefined && p.throwT < 0.45 || p.jabT !== undefined && p.jabT < 0.42 || p.point != null || p.reach || p.carry || p.stagger || p.down || p.dodgeT !== undefined && p.dodgeT < 0.55 || p.hop !== undefined, still = 1 - mv, T = this.t + this.seed;
+    const busy = p.aim || p.throwT !== undefined && p.throwT < 0.45 || p.jabT !== undefined && p.jabT < 0.42 || p.point != null || p.reach || p.carry || p.stagger || p.down || p.dodgeT !== undefined && p.dodgeT < 0.55 || p.hop !== undefined || !!p.swim, still = 1 - mv, T = this.t + this.seed;
     if (!busy && this.talk > 0 && mv < 0.4) { const g = 0.5 + 0.5 * Math.sin(T * 3.1) * Math.sin(T * 1.27 + 1), q = 0.5 + 0.5 * Math.sin(T * 2.3 + 2) * Math.cos(T * 1.7); if (!p.torch) { aL = [-0.45 - 0.4 * q, 0.15, 0.12 + 0.22 * q]; fL = -0.95 - 0.55 * q; } if (!this.spearHand.visible) { aR = [-0.5 - 0.5 * g, -0.15, -0.12 - 0.25 * g]; fR = -1.0 - 0.6 * g; } headX += 0.07 * Math.sin(T * 4.4); spineY += 0.06 * Math.sin(T * 1.6); }
     else if (!busy && !p.sit && !cr) { const w = Math.sin(T * 0.37) * still; roll += w * 0.035; lt[0] -= Math.max(0, w) * 0.16; kn[0] += Math.max(0, w) * 0.3; lt[1] -= Math.max(0, -w) * 0.16; kn[1] += Math.max(0, -w) * 0.3; }
     if (!busy) { const n = noise(T * 0.31, this.seed); this.gaze = damp(this.gaze, (Math.abs(n) > 0.18 ? n * 0.95 : 0) * still * (this.talk > 0 ? 0.3 : 1), 3, dt); headY += this.gaze; headX += noise(T * 0.23, this.seed + 5) * 0.12 * still; }
     let tip = p.down ? -1.45 : 0, ds = 0;
+    if (p.swim && !p.down) { const w = this.t * (3 + speed * 1.6), a = Math.sin(w), b = Math.cos(w); hipY = 0.36 + Math.sin(this.t * 1.9) * 0.03; tip = mv > 0.25 ? 1.22 : 0.35; lean = 0; headX = mv > 0.25 ? -0.85 : -0.2; aL = [-2.35 + a * 0.65, 0, 0.25 + b * 0.2]; aR = [-2.35 - a * 0.65, 0, -0.25 + b * 0.2]; fL = -0.75 - b * 0.55; fR = -0.75 + b * 0.55; const q = Math.sin(this.t * 7) * 0.3; lt = [q, -q]; kn = [0.35 - q * 0.6, 0.35 + q * 0.6]; roll = a * 0.06; }
     if (p.dodgeT !== undefined && p.dodgeT < 0.55) { const t = p.dodgeT / 0.55; ds = Math.sin(t * Math.PI); hipY -= ds * 0.42; lean += ds * 1.0; tip = t * Math.PI * 2; lt = [-1.7 * ds, -1.6 * ds]; kn = [2 * ds, 2 * ds]; aL = [-1.1, 0, 0]; aR = [-1.1, 0, 0]; }
     j.hips.position.y = damp(j.hips.position.y, hipY * this.k, 16, dt);
     const hr = j.hips.rotation;
