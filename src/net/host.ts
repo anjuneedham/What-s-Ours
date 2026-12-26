@@ -42,14 +42,14 @@ export class Host {
 
   /* ---------- the other player's hands ---------- */
   private cmds(v: unknown) {
-    const o = v as Cmds; if (!o || typeof o !== 'object') return; for (const c of list(o.c, 90) as number[][]) { const q = num(c?.[0], 0, 1e9); if (q <= this.got) continue; this.got = q; this.queue.push({ q, dt: num(c[1], 0, 100) / 1000, h: num(c[2], -1e4, 1e4), v: num(c[3], 0, 6.9) }); }
+    const o = v as Cmds; if (!o || typeof o !== 'object') return; for (const c of list(o.c, 90) as number[][]) { const q = num(c?.[0], 0, 1e9); if (q <= this.got) continue; this.got = q; this.queue.push({ q, dt: num(c[1], 0, 100) / 1000, h: num(c[2], -1e4, 1e4), v: num(c[3], 0, 10) }); }
     this.now = { c: [], y: num(o.y, -1e4, 1e4), f: num(o.f, 0, 255), p: num(o.p, -2, 2), o: num(o.o, -2, 2) }; if (this.queue.length > 45) this.queue.splice(0, this.queue.length - 45);
   }
   /** Stands in for Neander's own thinking while somebody else is doing it for him. */
   private drive(dt: number) {
     const g = this.g, n = g.neander; if (!this.on || !this.ctl) { this.queue = []; this.did = this.got; this.think(dt); return; }
     n.goal = null; n.strike = null; n.face = null; const c = this.now, busy = n.busy; this.credit = Math.min(0.5, this.credit + dt * 1.2); this.idle += dt;
-    while (this.queue.length && this.credit > 0) { const q = this.queue.shift()!; this.credit -= q.dt; this.did = q.q; this.idle = 0; if (!busy) n.move(q.dt, q.h, q.v, g); }
+    while (this.queue.length && this.credit > 0) { const q = this.queue.shift()!; this.credit -= q.dt; this.did = q.q; this.idle = 0; if (!busy) this.as(() => n.move(q.dt, q.h, q.v, g)); }
     if (this.idle > 0.3 || busy) n.move(dt, n.yaw, 0, g); if (!c || busy) { n.aiming = false; return; }
     n.crouch = !!(c.f & 1); n.aiming = !!(c.f & 2) && (n.armed !== 'spear' || n.spears > 0); if (c.f & 4) n.drawn = true; if (n.aiming) n.yaw = c.y; n.aimPitch = c.p; n.pose.reach = !!(c.f & 8); n.pose.point = c.f & 16 ? c.o : null;
   }
@@ -58,12 +58,12 @@ export class Host {
     switch (m[0]) {
       case 'dodge': if (this.ctl) { n.crouch = false; this.hush(() => n.startDodge(num(m[1]))); } break;
       case 'jump': if (this.ctl) { n.yaw = num(m[1]); this.hush(() => n.jump()); } break;
-      case 'jab': if (this.ctl && !n.busy) this.as(() => this.hush(() => g['jab']())); break;
+      case 'jab': if (this.ctl && !n.busy && !n.swim && !n.deck) this.as(() => this.hush(() => g['jab']())); break;
       case 'throw': { // Aimed at what they saw, a moment ago: the same spot on the same animal, wherever it is now.
-        if (!this.ctl || n.busy || n.throwT < 0.35) break; const a = this.find(m[5]), at = new Vector3(num(m[1]), num(m[2]), num(m[3])); if (a && a.dist(n.pos) < 90) at.set(num(m[6], -4, 4), num(m[7], -4, 5), num(m[8], -4, 4)).applyAxisAngle(new Vector3(0, 1, 0), a.yaw).add(a.pos).addScaledVector(a.vel, (n.dist(a.pos) / 27) * 0.85);
+        if (!this.ctl || n.busy || n.swim || n.deck || n.throwT < 0.35) break; const a = this.find(m[5]), at = new Vector3(num(m[1]), num(m[2]), num(m[3])); if (a && a.dist(n.pos) < 90) at.set(num(m[6], -4, 4), num(m[7], -4, 5), num(m[8], -4, 4)).applyAxisAngle(new Vector3(0, 1, 0), a.yaw).add(a.pos).addScaledVector(a.vel, (n.dist(a.pos) / 27) * 0.85);
         if (n.dist(at) > 95) break; n.yaw = n.yawTo(at); this.hush(() => g.launch(n, at, num(m[4], 0, 1), a && m[9] === 1 ? a : null)); break; }
       case 'eat': this.as(() => g.eat()); break;
-      case 'use': if (this.ctl) this.as(() => { const a = [...this.asks(), g['gatherAsk'](), g['standing']()].find((q) => q && q.id === m[1]); if (!a) return; if (/^pick\d/.test(a.id)) { this.lean(a.at(), typeof a.label === 'string' ? a.label : a.label()); return; } a.run(); }); break;
+      case 'use': if (this.ctl) this.as(() => { const a = [...this.asks(), g['gatherAsk'](), g['standing'](), g.raft.ask(), g.body.ask()].find((q) => q && q.id === m[1]); if (!a) return; if (/^pick\d/.test(a.id)) { this.lean(a.at(), typeof a.label === 'string' ? a.label : a.label()); return; } a.run(); }); break;
       case 'skip': this.skipYou = 2.5; if (g.frozen && this.skipMe <= 0) this.panel.note('Neander is ready to go on'); break;
       case 'hint': if (this.coin >= 0) document.querySelectorAll<HTMLElement>('.coin .c button').forEach((b, i) => (b.style.outline = i === m[1] ? '4px solid #d8a24a' : '')); break;
       case 'say': { let id = ''; this.hush(() => (id = this.panel.heard(n, m, (q) => this.find(q)))); if (id === 'spear') { const a = this.find(m[4]); if (a && g.wolf?.brain === 'pal') g.wolf.quarry = a; } break; }
@@ -136,9 +136,9 @@ export class Host {
       t: r3(this.clock), q: this.did, h: [pack(d), pack(n)], a: g.animals.filter((a) => seen(a.pos)).map((a) => beast(this.id(a), a)),
       s: g.spears.map((s) => [this.id(s), s.owner === d ? 0 : 1, s.kind === 'stone' ? 1 : 0, s.state, ...v3(s.mesh.position), ...v3(up.set(0, 1, 0).applyQuaternion(s.mesh.quaternion))]),
       e: g.extras.filter((e) => seen(e.pos)).slice(0, 30).map((e) => [this.id(e), pack(e)]), f: g.fires.map((f) => [r2(f.x), r2(f.z), r2(f.fuel)]),
-      w: [r3(g.sky.hour), r2(g.sky.storm), r2(g.fx.snowing), r2(g.food), r2(g.warm)], k: this.ctl ? this.asks().map((a) => { const p = a.at(); return [a.id, r2(p.x), r2(p.z), a.r, typeof a.label === 'string' ? a.label : a.label(), a.hold ?? 0]; }) : [],
+      w: [r3(g.sky.hour), r2(g.sky.storm), r2(g.fx.snowing), r2(g.food), r2(g.warm), r2(g.body.water)], k: this.ctl ? this.asks().map((a) => { const p = a.at(); return [a.id, r2(p.x), r2(p.z), a.r, typeof a.label === 'string' ? a.label : a.label(), a.hold ?? 0]; }) : [],
       g: t ? [r2(t.x), r2(t.z)] : null, c: c ? [this.cutId, ...v3(c.a), ...v3(c.b), ...v3(c.la()), ...v3(c.lb()), r2(c.t), r2(c.d), c.fov] : null,
-      u: [+g.frozen, +this.cine, r2(this.fade), +g.paused, +g.running, +this.ctl, +g.duo, +g.duel, this.coin, +g.storyTorch, +g.pointing], i: Object.values(g.save.inv), z: this.sounds, p: this.puffs, m: this.props.moved(),
+      u: [+g.frozen, +this.cine, r2(this.fade), +g.paused, +g.running, +this.ctl, +g.duo, +g.duel, this.coin, +g.storyTorch, +g.pointing], i: Object.values(g.save.inv), z: this.sounds, p: this.puffs, m: this.props.moved(), r: g.raft['mesh'] ? [r2(g.raft['pos'].x), r2(g.raft['pos'].z), r2(g.raft['yaw']), +g.raft.on] : null,
     };
   }
 }

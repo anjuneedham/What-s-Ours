@@ -43,7 +43,7 @@ export class PropsOut {
   /** Which props a place starts with; both games lay those out alike. */
   watch() { const t = this.g.trip; if (t !== this.trip) { this.trip = t; this.base = new Set(t ? t['props'].children : []); } }
   step(dt: number) {
-    const g = this.g, all = [...g.story.marks, ...(g.trip ? g.trip['props'].children.filter((o) => !this.base.has(o)) : [])], now = new Set(all.filter((o) => o.parent && !this.skip.has(o)));
+    const g = this.g, raft = g.raft['mesh'], all = [...g.story.marks, ...(raft ? [raft] : []), ...(g.trip ? g.trip['props'].children.filter((o) => !this.base.has(o)) : [])], now = new Set(all.filter((o) => o.parent && !this.skip.has(o)));
     for (const [o, e] of this.seen) if (!now.has(o)) { this.seen.delete(o); if (e.id) this.queue.push(['gone', e.id]); }
     for (const o of now) {
       let e = this.seen.get(o); if (!e) { const s = shape(o); this.seen.set(o, (e = { id: s ? this.n++ : 0, last: '', hot: 0 })); if (s) { let k = this.shapes.get(s); if (!k) { this.shapes.set(s, (k = this.n++)); const parts = Math.ceil(s.length / PIECE); for (let i = 0; i < parts; i++) this.queue.push(['shape', k, i, parts, s.slice(i * PIECE, (i + 1) * PIECE)]); } this.queue.push(['mark', e.id, k, ...this.at(o)]); } }

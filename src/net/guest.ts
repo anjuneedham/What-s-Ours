@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Object3D, Vector3 } from 'three';
 import { Animal } from '../actors/animal';
 import { GROW, makeSpear } from '../actors/human';
 import { Hunter } from '../actors/hunter';
@@ -28,7 +28,7 @@ const mix = (a: number, b: number, k: number) => (Math.abs(b - a) > 9 ? b : lerp
 export class Guest {
   ctl = false; private shots: Shot[] = []; private play = 0; private late = 0.03; private off = 0; private first = true;
   private q = 0; private cmds: [number, number, number, number][] = []; private hist: { q: number; x: number; z: number }[] = []; private err = { x: 0, z: 0 }; private cmd: [number, number] | null = null; private sendT = 0; private spent = 0; private hp = -1;
-  readonly props: PropsIn; private told = '';
+  readonly props: PropsIn; private told = ''; private log = new Object3D();
   private beasts = new Map<number, Animal>(); private folk = new Map<number, Hunter>(); private spears = new Map<number, Spear>(); private step0: (dt: number) => void; private busyT = 0; private cutId = -1; private la = new Vector3(); private lb = new Vector3(); private was = { cine: false, coin: -1, place: '', word: 0 };
 
   constructor(private g: Game, private link: Link, private panel: Panel) {
@@ -44,6 +44,7 @@ export class Guest {
     g.keep = () => {}; g['live'] = () => {}; g['wilds'] = () => {}; g['discover'] = () => {}; g['fly'] = () => {}; g.gain = () => {}; g.note = () => {}; g.story.update = () => {}; Object.defineProperty(g, 'paused', { get: () => false });
     g.jump = g.go = g.again = g.home = g.begin = no; g.story.sleep = no; g.swap = () => this.panel.note('Somebody else is Denny'); g.eat = () => tell('eat'); g.call = () => this.say();
     const gather = g['gatherAsk'].bind(g), stand = g['standing'].bind(g), send = <T extends { id: string; run: () => void } | null>(a: T): T => { if (a) { const id = a.id; a.run = () => tell('use', id); } return a; }; g['gatherAsk'] = () => send(gather()); g['standing'] = () => send(stand());
+    const float = g.raft.ask.bind(g.raft), sip = g.body.ask.bind(g.body); g.raft.ask = () => send(float()); g.body.ask = () => send(sip()); g.raft.steer = () => {}; g.raft.update = () => {}; // Denny's player pushes the raft; both can build it, get on and step off.
     g.launch = (h, at, power) => { // Say which part of which animal it was meant for: by the time this arrives, it will have moved.
       const stone = h.armed !== 'spear'; if (!stone && h.spears < 1) return; if (!stone) h.spears--; this.spent = 0.35 + this.link.rtt * 1.6; h.throwT = 0; h.aiming = false; audio.play('throw');
       let b: Animal | null = null, bd = 2.6, o = new Vector3(), head = 0; for (const a of g.animals) { if (a.dead) continue; const lead = a.vel.clone().multiplyScalar((h.dist(a.pos) / 27) * 0.85), hp = a.model.headPos().add(lead).distanceTo(at), d = Math.min(hp, ...a.bodies().map((q) => q.add(lead).distanceTo(at))); if (d < bd) { bd = d; b = a; head = g['hot'] === 'head' && hp < a.stats.head * 1.8 + 0.2 ? 1 : 0; o = at.clone().sub(lead).sub(a.pos).applyAxisAngle(new Vector3(0, 1, 0), -a.yaw); } }
@@ -53,7 +54,7 @@ export class Guest {
     const P = Hunter.prototype; n.startDodge = (h) => { const ok = P.startDodge.call(n, h); if (ok) tell('dodge', r3(h)); return ok; };
     n.jump = () => { const ok = P.jump.call(n); if (ok) tell('jump', r3(n.yaw)); return ok; };
     n.move = (dt, h, v, q) => { this.cmd = [h, v]; P.move.call(n, dt, h, v, q); };
-    n.update = (dt, q) => { if (this.ctl) P.update.call(n, dt, q); else this.pose(n, dt); }; g.denny.update = (dt) => this.pose(g.denny, dt);
+    n.update = (dt, q) => { if (this.ctl && !n.deck) P.update.call(n, dt, q); else this.pose(n, dt); }; g.denny.update = (dt) => this.pose(g.denny, dt);
   }
   private idOf(a: Animal) { for (const [i, b] of this.beasts) if (b === a) return i; return 0; }
   say(id?: string) { const m = this.panel.say(this.g.neander, id, (a) => this.idOf(a as Animal)); if (m) this.link.tell(...m.msg); }
@@ -84,7 +85,7 @@ export class Guest {
     const d = now - t; if (this.first) { this.off = d; this.play = t - 0.12; } this.off += (d - this.off) * 0.05; this.late += (Math.min(0.3, Math.abs(d - this.off)) - this.late) * 0.05;
     const nums = (r: unknown) => list(r, 40).map((v) => (typeof v === 'number' ? num(v, -1e9, 1e9) : typeof v === 'string' ? plain(v, 20) : 0)); s.h = s.h.map((b) => nums(b) as number[]) as [Body, Body];
     const rows = (v: unknown, max: number) => list(v, max).map(nums), A = new Map(rows(s.a, 80).map((r) => [r[0] as number, r as number[]])), S = new Map(rows(s.s, 60).map((r) => [r[0] as number, r])), E = new Map(list(s.e, 40).map((r) => { const q = list(r, 2); return [num(q[0]), nums(q[1]) as number[]] as [number, number[]]; }));
-    s.u = nums(s.u) as number[]; s.w = nums(s.w) as number[]; s.i = nums(s.i) as number[]; s.f = rows(s.f, 20) as number[][]; s.g = s.g ? (nums(s.g) as number[]) : null; s.c = s.c ? (nums(s.c) as number[]) : null;
+    s.u = nums(s.u) as number[]; s.w = nums(s.w) as number[]; s.i = nums(s.i) as number[]; s.f = rows(s.f, 20) as number[][]; s.r = s.r ? (nums(s.r) as number[]) : null; s.g = s.g ? (nums(s.g) as number[]) : null; s.c = s.c ? (nums(s.c) as number[]) : null;
     this.shots.push({ t, at: now, s, a: A, e: E, p: S }); if (this.shots.length > 24) this.shots.shift(); this.mine(s, this.first); this.first = false;
     for (const z of list(s.z, 14)) { const [k, v] = list(z, 2); if (typeof k !== 'string') continue; if (k[0] === '~') { if (/^~[a-z' -]{1,60}$/i.test(k)) audio.speak(k.slice(1), num(v, 60, 400)); } else if (/^\w{1,20}$/.test(k)) audio.play(k, num(v, 0, 1.5)); }
     for (const p of rows(s.p, 10)) if (/^#[0-9a-f]{6}$/i.test(String(p[3]))) this.g.fx.puff(new Vector3(+p[0], +p[1], +p[2]), String(p[3]), num(p[4], 0, 20), num(p[5], 0, 4));
@@ -94,8 +95,8 @@ export class Guest {
   /** Neander himself: compare where they say he was after our command number q with where we thought he was. */
   private mine(s: Snap, first: boolean) {
     const g = this.g, n = g.neander, b = s.h[1], f = b[6], was = this.ctl; this.ctl = s.u[5] === 1; if (this.hp >= 0 && b[4] < this.hp - 1 && this.ctl) { n.staggerT = Math.max(n.staggerT, b[11], 0.2); n.aiming = false; g.jolt(0.5 + (this.hp - b[4]) / 60); } this.hp = b[4];
-    n.hp = b[4]; n.maxHp = b[5]; n.torch = b[12]; n.quiver = b[14]; n.armed = f & F.spear ? 'spear' : f & F.stone ? 'stone' : 'none'; if (this.spent <= 0) n.spears = b[13]; n.down = !!(f & F.down); n.model.cloak.visible = !!(f & F.cloak); n.model.root.visible = !!(f & F.shown);
-    if (!this.ctl) return; if (!was || first) { n.put(b[0], b[1], b[2]); n.pose = {}; n.mode = 'none'; n.goal = null; this.hist = []; this.err = { x: 0, z: 0 }; g.cam.yaw = b[2]; return; }
+    n.hp = b[4]; n.maxHp = b[5]; n.torch = b[12]; n.quiver = b[14]; n.armed = f & F.spear ? 'spear' : f & F.stone ? 'stone' : 'none'; if (this.spent <= 0) n.spears = b[13]; n.down = !!(f & F.down); n.model.cloak.visible = !!(f & F.cloak); n.model.root.visible = !!(f & F.shown); const afloat = n.deck; n.deck = !!(f & F.deck);
+    if (!this.ctl) return; if (n.deck) { this.hist = []; this.err = { x: 0, z: 0 }; return; } if (!was || first || afloat) { const y = g.cam.yaw; n.put(b[0], b[1], b[2]); n.pose = {}; n.mode = 'none'; n.goal = null; this.hist = []; this.err = { x: 0, z: 0 }; g.cam.yaw = afloat && was ? y : b[2]; return; }
     const h = this.hist.find((q) => q.q === num(s.q, 0, 1e9)); if (!h) { if (Math.hypot(b[0] - n.pos.x, b[1] - n.pos.z) > 8) n.put(b[0], b[1]); return; } this.hist = this.hist.filter((q) => q.q >= h.q);
     this.err = { x: b[0] - h.x, z: b[1] - h.z }; const e = Math.hypot(this.err.x, this.err.z); if (e > 3.5) this.ease(1); else if (e < 0.02) this.err = { x: 0, z: 0 };
   }
@@ -110,7 +111,7 @@ export class Guest {
     const g = this.g, last = this.shots[this.shots.length - 1]; if (!last || !this.link.on) { if (g.running) g.frozen = true; return; } const u = last.s.u, w = last.s.w;
     const want = last.t + (this.link.clock - last.at) - clamp(0.075 + this.late * 2.5, 0.09, 0.35), e = want - this.play; if (Math.abs(e) > 0.7) this.play = want; else this.play += dt * (1 + clamp(e * 2, -0.4, 0.4)); this.play = Math.min(this.play, last.t);
     const pr = this.pair()!, [A, B, k] = pr; this.now = pr;
-    g.running = u[4] === 1; g.frozen = u[0] === 1 || u[3] === 1 || !this.ctl; g.duo = u[6] === 1; g.duel = u[7] === 1; g.storyTorch = u[9] === 1; g.pointing = u[10] === 1; g.clock = false; g.wild = false; g.food = w[3]; g.warm = w[4]; g.sky.hour = w[0]; g.sky.storm = g.sky.stormTo = w[1]; g.fx.snowing = w[2]; g.ui.fade(u[2]); if (this.was.cine !== (u[1] === 1)) g.ui.cine((this.was.cine = u[1] === 1));
+    g.running = u[4] === 1; g.frozen = u[0] === 1 || u[3] === 1 || !this.ctl; g.duo = u[6] === 1; g.duel = u[7] === 1; g.storyTorch = u[9] === 1; g.pointing = u[10] === 1; g.clock = false; g.wild = false; if (this.ctl && !g.frozen) g.body.live(dt, g['sprinting']); g['sprinting'] = false; g.food = w[3]; g.warm = w[4]; g.body.water = num(w[5], 0, 100); { const r = last.s.r; g.raft['mesh'] = r ? this.log : null; g.raft.on = !!r && r[3] === 1; if (r) g.raft['pos'].set(r[0], 0, r[1]); } g.sky.hour = w[0]; g.sky.storm = g.sky.stormTo = w[1]; g.fx.snowing = w[2]; g.ui.fade(u[2]); if (this.was.cine !== (u[1] === 1)) g.ui.cine((this.was.cine = u[1] === 1));
     Object.keys(g.save.inv).forEach((q, i) => ((g.save.inv as Record<string, number>)[q] = last.s.i[i] ?? 0)); const t = last.s.g; g.target = t ? () => ({ x: t[0], z: t[1] }) : null;
     // Before they have met, or while he is lost in the snow, walk with Denny and look around.
     const me = g.neander.model.root.visible && (g.duo || g.duel) ? g.neander : g.denny; if (g.me !== me) { g.me = me; g.mate = me === g.denny ? g.neander : g.denny; }
@@ -127,10 +128,10 @@ export class Guest {
   /** Put somebody where the picture says, and dress the pose. Mirrors the end of Hunter.update. */
   private pose(h: Hunter, dt: number) {
     const m = h.model, p = h.pose, now = this.now; if (!now) return; const [A, B, k] = now, g = this.g, i = h === g.denny ? 0 : h === g.neander ? 1 : -1; let id = 0; if (i < 0) for (const [q, w] of this.folk) if (w === h) id = q; const b = i < 0 ? B.e.get(id) : B.s.h[i as 0 | 1], a = (i < 0 ? A.e.get(id) : A.s.h[i as 0 | 1]) ?? b; if (!b || !a) { m.root.visible = false; return; }
-    const f = b[6], ago = B.t - this.play, on = (q: number) => !!(f & q); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.yaw = turn(a[2], b[2], k); h.speed = lerp(a[3], b[3], k); h.hp = b[4]; h.maxHp = b[5]; h.crouch = on(F.crouch); h.aiming = on(F.aiming); h.drawn = on(F.drawn); h.down = on(F.down); h.aimPitch = b[7]; h.throwT = Math.max(0, b[8] - ago); h.jabT = Math.max(0, b[9] - ago); h.dodgeT = Math.max(0, b[10] - ago); h.staggerT = b[11]; h.torch = b[12]; h.spears = b[13]; h.quiver = b[14]; h.armed = on(F.spear) ? 'spear' : on(F.stone) ? 'stone' : 'none';
-    if (!h.crowd) h.inCave = g.flora.collide(h.pos, 0); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.pos.y = Math.max(ground(h.pos.x, h.pos.z), -0.55);
-    m.root.visible = on(F.shown); m.cloak.visible = on(F.cloak); if (on(F.talk)) m.talk = Math.max(m.talk, 0.15); Object.assign(p, { aim: h.aiming && h.throwT > 0.4, throwT: h.throwT, jabT: h.jabT, dodgeT: h.dodgeT, down: h.down, stagger: h.staggerT > 0, crouch: h.crouch && !h.down, torch: h.torch > 0, pitch: h.aimPitch, hop: b[17] < 0 ? undefined : num(mix(Math.max(0, a[17]), b[17], k), 0, 1), landed: num(b[18], 0, 9), sit: on(F.sit), reach: on(F.reach), carry: on(F.carry), point: b[15] === 9 ? null : b[15] });
-    if (h.torch > 0) { const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } const has = h.armed === 'spear' && h.spears > 0; m.spearHand.visible = has && h.drawn && h.throwT > 0.45 && !p.sit; m.spearWrap.visible = has && (!h.drawn || h.spears > 1 || !!p.sit);
+    const f = b[6], ago = B.t - this.play, on = (q: number) => !!(f & q); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.yaw = turn(a[2], b[2], k); h.speed = lerp(a[3], b[3], k); h.hp = b[4]; h.maxHp = b[5]; h.crouch = on(F.crouch); h.aiming = on(F.aiming); h.drawn = on(F.drawn); h.down = on(F.down); h.swim = on(F.swim); h.deck = on(F.deck); h.aimPitch = b[7]; h.throwT = Math.max(0, b[8] - ago); h.jabT = Math.max(0, b[9] - ago); h.dodgeT = Math.max(0, b[10] - ago); h.staggerT = b[11]; h.torch = b[12]; h.spears = b[13]; h.quiver = b[14]; h.armed = on(F.spear) ? 'spear' : on(F.stone) ? 'stone' : 'none';
+    if (!h.crowd) h.inCave = g.flora.collide(h.pos, 0); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.pos.y = h.deck ? 0.2 : Math.max(ground(h.pos.x, h.pos.z), -0.55);
+    m.root.visible = on(F.shown); m.cloak.visible = on(F.cloak); if (on(F.talk)) m.talk = Math.max(m.talk, 0.15); Object.assign(p, { aim: h.aiming && h.throwT > 0.4, throwT: h.throwT, jabT: h.jabT, dodgeT: h.dodgeT, down: h.down, stagger: h.staggerT > 0, crouch: h.crouch && !h.down, torch: h.torch > 0, pitch: h.aimPitch, swim: h.swim, hop: b[17] < 0 ? undefined : num(mix(Math.max(0, a[17]), b[17], k), 0, 1), landed: num(b[18], 0, 9), sit: on(F.sit), reach: on(F.reach), carry: on(F.carry), point: b[15] === 9 ? null : b[15] });
+    if (h.torch > 0) { const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } const has = h.armed === 'spear' && h.spears > 0; m.spearHand.visible = has && h.drawn && h.throwT > 0.45 && !p.sit && !p.swim; m.spearWrap.visible = has && (!h.drawn || h.spears > 1 || !!p.sit || !!p.swim);
     m.root.position.copy(h.pos); m.root.position.y += mix(a[16], b[16], k); m.root.rotation.y = h.yaw; m.animate(dt, h.busy ? 0 : h.speed, p);
   }
   private creature(a: Animal, id: number, dt: number) {
