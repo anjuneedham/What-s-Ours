@@ -23,7 +23,7 @@ class Off extends Error {}
  */
 export class Road {
   /** What is going on, for the panel and for the test player. */
-  now: { id: string; t: string; sub: string; at: XZ; opts: Opt[] } | null = null; card: Card | null = null;
+  now: { id: string; t: string; sub: string; at: XZ; opts: Opt[]; must?: boolean } | null = null; card: Card | null = null;
   /** Places and scenes that fill themselves ask it to be quiet. */
   hush = false; force = ''; quiet = 0; rest = 22; private since = 0; private lastSay = ''; private run = 0; private litter: { o?: Group; p: XZ; h?: Hunter }[] = []; private marks: HTMLElement[] = []; private panel: HTMLElement; readonly birds = new Birds(); private long = 0;
   constructor(readonly g: Game) { const d = (this.panel = document.createElement('div')); d.className = 'road'; g.ui.el('hud').append(d); for (let i = 0; i < 4; i++) { const m = document.createElement('div'); m.className = 'mark rd hide'; g.ui.el('hud').append(m); this.marks.push(m); } g.scene.add(this.birds.mesh); }
@@ -66,7 +66,7 @@ export class Road {
   private took = '';
   /** Put the choice in front of them and wait to see what they do. Walking away is always an answer. */
   async pick(t: string, sub: string, at: XZ | (() => XZ), opts: Opt[], far = 0, long = 110): Promise<string> {
-    const g = this.g, f = typeof at === 'function' ? at : () => at, start = g.me.dist(f()), lim = Math.max(far, start + 16, 34), t0 = g.clockwork; this.took = ''; this.stage(t, sub, f(), opts); let got = '', near = start;
+    const g = this.g, f = typeof at === 'function' ? at : () => at, start = g.me.dist(f()), lim = Math.max(far, start + 16, 34), t0 = g.clockwork; this.took = ''; this.stage(t, sub, f(), opts); this.now!.must = far > 999; let got = '', near = start;
     await this.until(() => { this.now && (this.now.at = f()); const d = g.me.dist(f()); near = Math.min(near, d); if (this.took) got = this.took; else for (const o of opts) { if (o.when && !o.when()) continue; if (o.done?.() || ((o.how === 'go' || o.how === 'creep' || o.how === 'run') && !o.done && o.at && g.me.dist(o.at()) < (o.r ?? 4))) got = o.id; } if (!got && (d > lim || d > near + 34 || g.clockwork - t0 > long)) got = 'leave'; return !!got; });
     this.stage('', '', f(), []); return got;
   }

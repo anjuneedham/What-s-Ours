@@ -7,7 +7,7 @@ import { WORDS, glyphSvg } from '../game/words';
 import { P } from '../world/places';
 import { HALF, REG, bed, ground, riverZ } from '../world/terrain';
 import { HOME, REGIONS, ROAD, km } from '../world/regions';
-import { PARTS } from '../game/journeys';
+import { partsOf } from '../game/journeys';
 import { DAYS } from '../game/days';
 import { LANDS, OLD } from '../game/lands';
 import siberia from '../world/data/siberia.webp?inline';
@@ -121,7 +121,7 @@ export class UI {
     const pins = ROAD.map((q, n) => { const p = REGIONS[q].pin, l = s.lands[q]; return `<button class="pin ${q === id ? 'on' : ''} ${l?.done ? 'done' : ''} ${q === next ? 'next' : ''}" data-p="${q}" style="left:${p[0] * 100}%;top:${p[1] * 100}%;translate:${{ charysh: '-20px -10px', teletskoye: '20px -20px', belukha: '-10px 24px', kurai: '27px 14px' }[q] ?? '0'}" aria-label="${esc(REGIONS[q].name)}, ${esc(REGIONS[q].modern)}">${l?.done ? glyphSvg('cave') : n + 1}</button>`; }).join('');
     return `<div class="sib"><div class="chart"><img src="${siberia}" alt="Map of Siberia made from measured elevation"><svg viewBox="0 0 1400 860" aria-hidden="true"><polyline points="${pts}"/></svg><i class="home" style="left:${HOME.pin[0] * 100}%;top:${HOME.pin[1] * 100}%">${glyphSvg('cave')}</i>${pins}</div>
     <div class="about"><h2>${esc(r.name)}</h2><p class="real">${esc(r.modern)}. ${ll(r.lat, 'N', 'S')}, ${ll(r.lon, 'E', 'W')}</p><p>${esc(r.line1)}</p><p class="real">${Math.round(d / 10) * 10} km from home in a straight line: about ${Math.round(d / 25)} days on foot.</p>
-    <p>${st ? (st.done ? 'You have walked this road.' : `So far: ${PARTS[Math.min(st.step, PARTS.length - 1)].toLowerCase()}, part ${Math.min(st.step + 1, PARTS.length)} of ${PARTS.length}.`) + ` Hidden things ${st.finds.length} of 6, waymarks ${st.stones.length} of 8.${st.old ? ` ${OLD[id].name}: ${st.old === 'slain' ? 'you took it' : 'you let it go'}.` : st.done ? ' They have a story about an old animal; go and hear it.' : ''}` : i < 8 ? `Place ${i + 1} on the long road. You have not been here.` : 'Beyond the end of the road. You have not been here.'}</p>
+    <p>${st ? (st.done ? 'You have walked this road.' : `So far: ${partsOf(id, st)[Math.min(st.step, partsOf(id, st).length - 1)].toLowerCase()}.`) + ` ${st.finds.length ? `You found ${st.finds.length > 4 ? 'a great many' : st.finds.length > 1 ? 'some' : 'one'} of the things it hides.` : ''}${st.old ? ` ${OLD[id].name}: ${st.old === 'slain' ? 'you took it' : 'you let it go'}.` : st.done ? ' They have a story about an old animal; go and hear it.' : ''}` : i < 8 ? `Place ${i + 1} on the long road. You have not been here.` : 'Beyond the end of the road. You have not been here.'}</p>
     <div class="acts">${here ? '<button class="btn p" data-a="x">You are here</button>' : `<button class="btn p" data-go="${id}">${st ? 'Go back there' : 'Walk there'}</button>`}${st?.done ? `<button class="btn" data-again="${id}">Walk it again</button>` : ''}<button class="btn" data-p="${ROAD[(i + 9) % 10]}">Previous</button><button class="btn" data-p="${ROAD[(i + 1) % 10]}">Next</button>${REG || s.land ? '<button class="btn" data-home="1">Go home</button>' : ''}</div>
     ${s.done || s.best >= 29 ? '' : '<p class="real">The long road is set after chapter 30. You can walk it now with the spears and words you will have by then; your chapter is kept.</p>'}<p class="real">Relief: today’s Siberia, measured from orbit. The land of 400,000 years ago had other rivers and more ice.</p></div></div>`;
   }

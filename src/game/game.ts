@@ -78,7 +78,7 @@ export class Game {
   home() { const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
   go(id: string) { this.running = true; void this.story.travel(id); }
   /** Walk a finished place again from the start; everything found stays found. */
-  again(id: string) { const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; } this.go(id); }
+  again(id: string) { const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }
   jump(ch: number) { this.story.start(ch); }
   quality(l: boolean) { this.low = l; this.resize(); }
   resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, this.low ? 1.1 : 2)); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }

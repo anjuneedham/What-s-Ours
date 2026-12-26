@@ -13,7 +13,7 @@ const STEPS = [0, 1, 12, 34, 70, 120];
 export const level = (xp: number) => { let l = 0; while (l < 5 && xp >= STEPS[l + 1]) l++; return l; };
 export const progress = (xp: number) => { const l = level(xp); return l >= 5 ? 1 : (xp - STEPS[l]) / (STEPS[l + 1] - STEPS[l]); };
 
-export interface Land { step: number; done: boolean; seen: boolean; finds: number[]; stones: number[]; signs: number; old?: 'slain' | 'spared' }
+export interface Land { step: number; done: boolean; seen: boolean; finds: number[]; stones: number[]; signs: number; old?: 'slain' | 'spared'; /** Set on trips that follow the place’s own shape; older saves finish on the old list of parts. */ plan?: number; spot?: { x: number; z: number }; met?: boolean; /** Old things they stopped to look at. */ read?: number[] }
 export interface Save {
   v: 1; chapter: number; best: number;
   words: Record<string, string>; skills: Record<Skill, number>; notes: string[]; places: string[];

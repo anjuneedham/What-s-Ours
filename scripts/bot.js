@@ -71,7 +71,7 @@ window.bot = (() => {
   };
   /** Something met on the way: pick one answer when it starts, and then do that and nothing else. */
   const road = () => {
-    const m = g.me, n = g.road?.now; if (!n) { S.opt = null; if (g.road?.card && m.pose.sit) { S.linger ??= Math.random() < 0.8; if (S.linger) { stop(); return true; } } else S.linger = undefined; return false; } if (n !== S.roadNow) { S.roadNow = n; S.roadT = 0; const L = [...n.opts.map((o) => o.id), 'leave'], want = S.choose?.(n.id, L); S.opt = want && L.includes(want) ? want : L[Math.floor(Math.random() * (L.length - (Math.random() < 0.7 && L.length > 1 ? 1 : 0)))]; }
+    const m = g.me, n = g.road?.now; if (!n) { S.opt = null; if (g.road?.card && m.pose.sit) { S.linger ??= Math.random() < 0.8; if (S.linger) { stop(); return true; } } else S.linger = undefined; return false; } if (n !== S.roadNow) { S.roadNow = n; S.roadT = 0; const L = [...n.opts.map((o) => o.id), ...(n.must ? [] : ['leave'])], want = S.choose?.(n.id, L); S.opt = want && L.includes(want) ? want : L[Math.floor(Math.random() * (L.length - (!n.must && Math.random() < 0.7 && L.length > 1 ? 1 : 0)))]; }
     const o = n.opts.find((q) => q.id === S.opt); S.roadT++; if (!o || S.roadT > 2700) return false; if (o.how === 'fight') return false; const at = o.at?.() ?? n.at, d = m.dist(at);
     if (g.asking?.road === o.id) { stop(); crouch(o.how === 'creep'); press('use'); return true; } rel('use');
     if (o.how === 'use') { crouch(false); if (o.when && !o.when()) { d > 2 ? walk(at, 1.2) : stop(); return true; } walk(at, 0.5); return true; }
