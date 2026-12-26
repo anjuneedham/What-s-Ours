@@ -6,6 +6,7 @@ import { Mold, ball, loft, mix, spike } from '../actors/mold';
 import { audio } from '../core/audio';
 import { TAU, clamp, lerp, noise, rng } from '../core/math';
 import { print } from '../world/fx';
+import { tent } from '../world/props';
 import { HOME, REGIONS, ROAD, km, type Region } from '../world/regions';
 import { DEEP, bed, ground, slope } from '../world/terrain';
 import type { Fire } from '../world/fx';
@@ -86,7 +87,7 @@ export class Trip {
     const o = this.put(m, p, r() * 6); if (['bones', 'stones', 'nest', 'tree', 'red', 'skull', 'tusk', 'shell'].includes(k)) this.g.flora.block(p.x, p.z, k === 'stones' ? 1.9 : k === 'red' ? 1.3 : 0.8); return o;
   }
   private sign(p: XZ, k = 1) { const m = new Mold(); this.boulder(m, 0, 0.55, 0, 0.9, 1.05, 0.7, p.x); this.red(m, 0, 0.75, 0.64, k); const s = this.camp ?? p; this.put(m, p, Math.atan2(s.x - p.x, s.z - p.z)); this.g.flora.block(p.x, p.z, 0.7); }
-  tent(p: XZ, yaw: number, s = 1) { const m = new Mold(), hide = ['#8d6f4c', '#6f5840', '#a08a66'][Math.abs(Math.round(p.x)) % 3]; m.add(loft([[0, 0, 0, 1.75 * s], [0, 1.2 * s, 0, 1.12 * s], [0, 2.25 * s, 0, 0.32 * s], [0, 2.5 * s, 0, 0.12 * s]], 15), (x, y, z) => mix(hide, '#3f2d1e', 0.35 + noise(x * 2 + z * 1.6, y * 3) * 0.7)); for (let i = 0; i < 6; i++) { const a = i * 1.05; m.add(loft([[Math.sin(a) * 1.8 * s, 0, Math.cos(a) * 1.8 * s, 0.05], [Math.sin(a) * -0.3, 3.1 * s, Math.cos(a) * -0.3, 0.035]], 6), '#4a3626'); } m.add(ball(0, 0.62 * s, 1.36 * s, 0.4 * s, 0.68 * s, 0.24 * s, 10), '#140e09'); this.put(m, p, yaw, 0.5); this.g.flora.block(p.x, p.z, 1.8 * s); }
+  tent(p: XZ, yaw: number, s = 1) { const o = tent(['#a5865e', '#8a6c4a', '#b89c74'][Math.abs(Math.round(p.x)) % 3], s, Math.abs(Math.round(p.x * 3 + p.z))); o.position.set(p.x, ground(p.x, p.z), p.z); o.rotation.y = yaw; this.props.add(o); this.g.flora.block(p.x, p.z, 1.8 * s); }
   private build() {
     this.signs.forEach((p) => this.sign(p)); if (this.r.id !== 'baikal') this.sign(this.last, 1.3); else this.prop('grave', this.last, 3); this.l.finds.forEach((f, i) => this.prop(f.k, this.finds[i], i + 1));
     for (const [i, p] of this.stones.entries()) { const m = new Mold(), r = rng(i + 40); let y = 0; for (let k = 0; k < 5; k++) { const s = 0.4 - k * 0.055, h = 0.13 + r() * 0.05; this.boulder(m, (r() - 0.5) * 0.08, y + h, 0, s, h * 1.25, s * 0.9, k + i * 9); y += h * 1.85; } this.put(m, p); }

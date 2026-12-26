@@ -65,7 +65,7 @@ export function skin(fur = 0.35, rough = 0.95) {
 }
 
 export class Mold {
-  private parts: BufferGeometry[] = [];
+  parts: BufferGeometry[] = [];
   add(g: BufferGeometry, paint: Paint, at?: [number, number, number], rot?: [number, number, number]) {
     if (at || rot) g.applyMatrix4(new Matrix4().compose(new Vector3(...(at ?? [0, 0, 0])), new Quaternion().setFromEuler(new Euler(...(rot ?? [0, 0, 0]))), new Vector3(1, 1, 1)));
     g.deleteAttribute('uv');

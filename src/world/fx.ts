@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Mesh, NormalBlending, PointLight, Points, ShaderMaterial, Vector3 } from 'three';
-import { TAU } from '../core/math';
-import { Mold, loft } from '../actors/mold';
+import { TAU, clamp, noise } from '../core/math';
+import { Mold, loft, mix } from '../actors/mold';
+import { boulderGeo } from './cave';
 import { ground } from './terrain';
 import { GLSL_NOISE, U } from './season';
 
@@ -75,9 +76,10 @@ export class Fire {
   group = new Group(); light = new PointLight('#ff9440', 0, 17, 1.5); fuel = 0; private t = 0;
   constructor(readonly x: number, readonly z: number, readonly y = ground(x, z), readonly temp = false) {
     const m = new Mold();
-    for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU; m.add(loft([[-0.09, 0, 0, 0.04], [0, 0.02, 0, 0.11, 0.09], [0.1, 0, 0, 0.05]], 7, 'z'), i % 2 ? '#6b635a' : '#4d4740', [Math.sin(a) * 0.55, 0.04, Math.cos(a) * 0.55], [0, a, 0]); }
-    for (let i = 0; i < 6; i++) { const a = i * 1.05; m.add(loft([[0, 0, 0, 0.05], [0, 0.4, 0.02, 0.045], [0, 0.72, 0, 0.03]], 7), i % 2 ? '#2a1c12' : '#4a3220', [Math.sin(a) * 0.32, 0.02, Math.cos(a) * 0.32], [Math.cos(a) * -0.75, 0, Math.sin(a) * 0.75]); }
-    m.add(loft([[0, 0, 0, 0.42], [0, 0.03, 0, 0.36]], 14), '#1b1512'); this.group.add(m.build(0.3)); this.group.position.set(x, this.y, z);
+    for (let i = 0; i < 13; i++) { const a = (i / 13) * TAU + (i % 3) * 0.05, g = boulderGeo(i % 5 + 21, 9, 9), q = 0.12 + (i % 4) * 0.014; g.scale(q, q * 0.72, q * 0.9); g.computeVertexNormals(); m.add(g, (_x, y, z) => mix(i % 2 ? '#7a7166' : '#57504a', '#1d1815', clamp(0.35 + z * 5 - y * 2)), [Math.sin(a) * 0.57, 0.045, Math.cos(a) * 0.57], [0, a + Math.PI, 0]); }
+    // Logs burned to charcoal at the middle, still wood at the ends.
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.2; m.add(loft([[0, -0.02, 0, 0.052], [0.006, 0.2, 0.01, 0.05], [0, 0.42, 0.02, 0.044], [0.008, 0.62, 0, 0.034], [0, 0.7, 0, 0.02]], 8), (_x, y) => mix('#6a4a30', '#120d0a', clamp(y * 2.6) + noise(y * 20, i) * 0.2), [Math.sin(a) * 0.42, 0.03, Math.cos(a) * 0.42], [Math.cos(a) * -(0.85 + (i % 3) * 0.12), 0, Math.sin(a) * (0.85 + (i % 3) * 0.12)]); }
+    m.add(loft([[0, 0, 0, 0.47], [0, 0.035, 0, 0.4], [0, 0.06, 0, 0.18]], 16), (x, y, z) => mix('#8d8780', '#241d19', 0.5 + noise(x * 14, z * 14 + y) * 0.8)); this.group.add(m.build(0.3)); this.group.position.set(x, this.y, z);
     this.light.position.set(0, 0.95, 0); this.group.add(this.light);
   }
   get lit() { return this.fuel > 0; }

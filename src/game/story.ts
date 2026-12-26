@@ -56,6 +56,7 @@ export class Story {
   private words(t: string, gloss = false) { return t.replace(/\{(\w+)\}/g, (_, id: string) => (gloss ? { friend: 'friend', cave: 'home', wolf: this.g.word('wolf') }[id] ?? id : `<b>${this.g.word(id)}</b>`)); }
   /** Narration, or speech if `who` is given. Coined words are spoken aloud and translated underneath. */
   private show(t: string, who?: Hunter) {
+    audio.line(t);
     const talk = who && t.includes('{'); this.g.ui.say(who ? `${this.words(t)}${talk ? `<small>${who.name}: ${this.words(t, true)}</small>` : ''}` : `<em>${this.words(t)}</em>`);
     if (who) { who.model.talk = 0.6 + t.length * 0.05; const ids = [...t.matchAll(/\{(\w+)\}/g)].map((m) => this.g.word(m[1])); if (ids.length) audio.speak(ids.join(' '), who.pitch); }
   }
