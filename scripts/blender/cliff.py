@@ -45,4 +45,6 @@ def blur(a, r):
     for ax in (0, 1): c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in (0, 1)], mode='edge'), ax); a = (np.take(c, np.arange(2 * r + 1, c.shape[ax]), ax) - np.take(c, np.arange(0, c.shape[ax] - 2 * r - 1), ax)) / (2 * r + 1)
     return a
 cav = np.clip(.5 + (Z - blur(Z.astype(np.float64), 9)) * .32, 0, 1); hue = np.clip(.5 + .5 * (hashf(np.floor(wob / 26), np.floor(T / 46 + .5), b * 0 + 9) * 1.2 - .6) + .25 * fbm(S / 30, T / 20, seed=81), 0, 1); W_, H_ = 1280, 288; m = fit(np.stack([cav, cav, hue], -1)); m[..., 0] = ao[..., 0]; save('cliff_m.webp', m, 84)
-export('cliff.glb', [low], export_normals=True, export_texcoords=True)
+from flesh import corners, game
+from pack import write
+vi, _, uv, idx = corners(low); p = game(low)[vi]; assert np.abs(p).max() * 60 < 32767; write(os.path.join(OUT, 'cliff.bin'), {'s': 60}, {'p': np.round(p * 60).astype(np.int16), 'uv': np.round(uv.clip(0, 1) * 65535).astype(np.uint16), 'i': idx.astype(np.uint16 if len(vi) < 65536 else np.uint32)}); print('cliff', len(vi), len(idx))

@@ -58,7 +58,7 @@ export function rock(M: Maps, kind: 'cliff' | 'ground' | 'stone' | 'peak') {
       // Rust and lichen where water runs and sun reaches.
       vec3 mo=triC(mC,vW/2.6,w);float li=smoothstep(.52,.72,mid+.25*(cav-.5))*smoothstep(-.2,.5,n0.y+.25);rk=mix(rk,grey(mo,vec3(.95,.98,.9),.35)*1.1,li*${kind === 'stone' ? '.75' : '.42'});
       rk=mix(rk,rk*vec3(1.18,.95,.76),smoothstep(.6,.8,fb(vec2(vW.x*.5+vW.z*.5,vW.y*.06)+3.))*.4);
-      rk*=vec3(1.05,1.02,.93)*${kind === 'stone' ? '1.12' : '1.06'};vec3 col=rk;float rough_=.93;float up=n0.y;
+      rk*=vec3(1.05,1.02,.93)*${kind === 'stone' ? '1.15' : kind === 'cliff' ? '1.4' : '1.06'};vec3 col=rk;float rough_=.93;float up=n0.y;
       ${kind === 'ground' ? `
       // Soil and dead grass at the roots, broken rock where it steepens, moss in the damp.
       float st=1.-smoothstep(.72,.86,up+.09*(mid-.5)+.05*(hs-.5));vec3 so=grey(texture2D(fC,vW.xz/2.3).rgb,vec3(1.08,.9,.66),.55)*.5;

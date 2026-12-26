@@ -1,4 +1,4 @@
-import { AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, Group, InstancedBufferGeometry, Matrix4, Object3D, QuaternionKeyframeTrack, Skeleton, SkinnedMesh, Sphere, Vector3, VectorKeyframeTrack, type Material } from 'three';
+import { AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, DataTexture, Group, InstancedBufferGeometry, InstancedMesh, LinearFilter, Matrix4, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, QuaternionKeyframeTrack, RGBAFormat, Skeleton, SkinnedMesh, Sphere, Vector3, VectorKeyframeTrack, type Material } from 'three';
 
 type Ref = [number, number, string];
 export interface Pack { s: number; bones: string[]; par: number[]; joints: [number, number, number][]; clips: Record<string, { n: number; fps: number; speed: number; dur: number }>; a: Record<string, Ref>; raw: ArrayBuffer; at: number; [k: string]: unknown }
@@ -29,4 +29,10 @@ export class Rig {
   hang(o: Object3D, bone: string) { this.bones[bone].add(o); return o; }
   play(k: string, fade = 0.5) { if (k === this.now) return; const a = this.mixer.clipAction(this.clips[k]); a.reset().play(); if (this.now) this.mixer.clipAction(this.clips[this.now]).crossFadeTo(a, fade, false); this.now = k; }
   get speed() { return this.pack.clips[this.now].speed; }
+}
+/** The soft dark under a foot, which is what makes it stand. One draw call for everybody. */
+export function contacts(feet: { bone: Object3D; r: number; lift: number; fwd: number }[], h: (x: number, z: number) => number) {
+  const S = 64, d = new Uint8Array(S * S * 4); for (let i = 0; i < S * S; i++) { const q = Math.hypot((i % S) / 31.5 - 1, ((i / S) | 0) / 31.5 - 1); d[i * 4 + 3] = 255 * Math.max(0, 1 - q) ** 1.5; } const t = new DataTexture(d, S, S, RGBAFormat); t.magFilter = LinearFilter; t.needsUpdate = true;
+  const m = new InstancedMesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: t, color: '#120d08', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), feet.length), v = new Vector3(), f = new Vector3(), n = new Vector3(), q = new Quaternion(), M = new Matrix4(), s = new Vector3(), Y = new Vector3(0, 1, 0); m.frustumCulled = false; m.renderOrder = 1;
+  return { mesh: m, tick() { feet.forEach(({ bone, r, lift, fwd }, i) => { v.setFromMatrixPosition(bone.matrixWorld); f.setFromMatrixColumn(bone.matrixWorld, 2).setY(0).normalize(); v.addScaledVector(f, fwd); const y = h(v.x, v.z), k = Math.max(0, 1 - Math.max(0, v.y - y - lift) / 0.12); n.set(h(v.x - 0.2, v.z) - h(v.x + 0.2, v.z), 0.4, h(v.x, v.z - 0.2) - h(v.x, v.z + 0.2)).normalize(); v.y = y + 0.012; m.setMatrixAt(i, M.compose(v, q.setFromUnitVectors(Y, n), s.setScalar(r * k + 1e-4))); }); m.instanceMatrix.needsUpdate = true; } };
 }

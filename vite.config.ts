@@ -1,14 +1,14 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
-/** `--mode single` packs script, styles and fonts together for scripts/build-single.mjs. */
+/** `--mode look` builds only the look test page (look.html). `--mode single` packs script, styles and fonts together for scripts/build-single.mjs. */
 export default defineConfig(({ mode }) => {
-  const single = mode === 'single';
+  const look = mode === 'look', single = mode === 'single' || look;
   return {
     base: './', assetsInclude: ['**/*.bin'],
     build: {
-      target: 'es2022', outDir: single ? 'dist-single' : 'dist', assetsInlineLimit: single ? 1e8 : 0, chunkSizeWarningLimit: 1500, cssCodeSplit: false, modulePreload: false,
-      rollupOptions: { input: resolve(import.meta.dirname, 'index.html') },
+      target: 'es2022', outDir: look ? 'dist-look' : single ? 'dist-single' : 'dist', assetsInlineLimit: single ? 1e8 : 0, chunkSizeWarningLimit: 1500, cssCodeSplit: false, modulePreload: false,
+      rollupOptions: { input: resolve(import.meta.dirname, look ? 'look.html' : 'index.html') },
     },
     server: { host: true },
   };
