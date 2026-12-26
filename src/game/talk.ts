@@ -31,7 +31,7 @@ export class Talk {
   }
   /** One meeting, start to finish. Returns what they did, in order. */
   async meet(id: string, h: Hunter): Promise<Act[]> {
-    if (this.busy) return []; this.busy = true; const g = this.g, s = g.story, F = FOLK[id], M = this.mem(), tie = (M.who[id] ??= { n: 0, did: [], at: 0 }), V = F.visits[Math.min(tie.n, F.visits.length - 1)], did: Act[] = [], me = g.denny; g.road.mine = true; const h3 = document.querySelector('.goal h3')?.textContent ?? '', p3 = document.querySelector('.goal p')?.innerHTML ?? '', aim = g.target;
+    if (this.busy) return []; this.busy = true; const g = this.g, s = g.story, F = FOLK[id], M = this.mem(), tie = (M.who[id] ??= { n: 0, did: [], at: 0 }), V = F.visits[Math.min(tie.n, F.visits.length - 1)], did: Act[] = [], me = g.denny; g.road.mine = true; const back = s.keepGoal();
     try {
       s.cine(); const a = me.yawTo(h.pos); if (me.dist(h.pos) > 3.2 || me.dist(h.pos) < 1.7) me.put(h.pos.x - Math.sin(a) * 2.4, h.pos.z - Math.cos(a) * 2.4, a); const n = g.neander, b = me.yawTo(h.pos); n.put(me.pos.x + Math.cos(b) * 1.4 - Math.sin(b) * 0.7, me.pos.z - Math.sin(b) * 1.4 - Math.cos(b) * 0.7, b); h.face = me.pos; me.face = h.pos; n.face = h.pos; s.two(me, h, 2.9); const open = typeof V.open === 'function' ? V.open(tie.did) : V.open; for (const t of [open].flat()) if (t) await s.line(t);
       for (const B of V.beats) {
@@ -41,6 +41,6 @@ export class Talk {
       }
       if (V.end) await s.line(typeof V.end === 'function' ? V.end([...tie.did, ...did], did) : V.end); tie.n++; tie.did.push(...did); tie.at = g.road.mem.n; g.keep(); g.note('gesture');
     } finally { this.busy = false; g.road.mine = false; h.pose = {}; h.face = null; me.pose = {}; }
-    s.play(); if (h3) g.ui.goal(h3, p3); g.target = aim; return did;
+    s.play(); back(); return did;
   }
 }

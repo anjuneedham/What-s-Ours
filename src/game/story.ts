@@ -81,7 +81,10 @@ export class Story {
   async card(t: string, s: string) { this.g.ui.card(t, s, true); audio.play('chapter'); await this.wait(3.4); this.g.ui.card(t, s, false); }
 
   /* ---------- asking ---------- */
-  goal(t: string, sub = '', at?: XZ | (() => XZ | null)) { this.g.ui.goal(t, sub); this.g.target = at ? (typeof at === 'function' ? at : () => at) : null; }
+  /** What they were last asked to do; a chance meeting puts it back if nothing newer has been asked since. */
+  private asked = 0;
+  keepGoal() { const n = this.asked, aim = this.g.target, el = this.g.ui.el('goal'), t = el.querySelector('h3')?.textContent ?? '', sub = el.querySelector('p')?.innerHTML ?? ''; return () => { if (n === this.asked && aim) { this.g.ui.goal(t, sub); this.g.target = aim; } }; }
+  goal(t: string, sub = '', at?: XZ | (() => XZ | null)) { this.asked++; this.g.ui.goal(t, sub); this.g.target = at ? (typeof at === 'function' ? at : () => at) : null; }
   k(key: string, touch: string) { return this.g.input.touch ? touch : `<span class="key">${key}</span>`; }
   tip(h: string, s = 8) { this.g.ui.tip(h, s); }
   async reach(p: XZ | (() => XZ), r: number, t: string, sub = '') { const f = typeof p === 'function' ? p : () => p; this.goal(t, sub, f); await this.until(() => this.g.me.dist(f()) < r && !this.g.me.down); this.goal(''); }

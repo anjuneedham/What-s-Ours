@@ -296,7 +296,7 @@ export class Game {
   /** Outside the story, the valley fills itself. */
   private wilds(dt: number) {
     if (!this.wild) return; this.wildT -= dt; if (this.wildT > 0) return; this.wildT = 14; const m = this.me.pos;
-    for (const a of this.animals.slice()) if (a.dist(m) > 150 && (a.brain === 'prey' || a.brain === 'predator' || (a.wild && !a.hostile))) this.remove(a); else if (a.dead && a.deadT > 90 && a.dist(m) > 40) this.remove(a);
+    for (const a of this.animals.slice()) if (a.wild ? a.dist(m) > 150 && (!a.hostile || a.brain === 'predator') : REG && a.dist(m) > 220 && (a.brain === 'prey' || a.brain === 'predator')) this.remove(a); else if (a.dead && a.deadT > 90 && a.dist(m) > 40) this.remove(a);
     const count = (b: Brain) => this.animals.filter((a) => a.brain === b && !a.dead).length, spot = (lo: number, hi: number) => { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = lo + Math.random() * (hi - lo), x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d; const L = LIMIT * 0.8, h = bed(x, z); if (Math.abs(x) < L && Math.abs(z) < L && h > (REG?.ice ? -9 : 1.2) && h < (REG?.line ?? 26) && slope(x, z) < 0.7 && (REG ? !this.trip?.near(x, z, 60) : Math.hypot(x, z + 175) > 45)) return { x, z }; } return null; };
     this.life.populate(count, spot);
     for (const n of this.nodes) if (!n.full && this.time - n.at > 200 && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > 40) { n.full = true; this.dress(n); }

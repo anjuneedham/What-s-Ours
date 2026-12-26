@@ -94,7 +94,7 @@ export class Road {
     const w = L.map((c) => (deck[c.id] ?? 3) / (c.id === 'folk' ? 1 : 1 + (m.seen[c.id] ?? 0) * 5)), fresh2 = w.reduce((a, b) => a + b, 0); let r = Math.random() * fresh2, i = 0; while (i < L.length - 1 && (r -= w[i]) > 0) i++; const c = L[i]; this.force = ''; void this.play(c);
   }
   private async play(c: Card) {
-    const g = this.g, m = this.mem, my = ++this.run; this.card = c; m.n++; m.seen[c.id] = (m.seen[c.id] ?? 0) + 1; m.last = c.id; this.dealt.add(c.id); if (c.id === 'folk') this.met++; g.keep(); try { await c.run(this, g); } catch (e) { if (!(e instanceof Off)) throw e; }
+    const g = this.g, m = this.mem, my = ++this.run; this.card = c; m.n++; m.seen[c.id] = (m.seen[c.id] ?? 0) + 1; m.last = c.id; this.dealt.add(c.id); if (c.id === 'folk') this.met++; g.keep(); const back = g.story.keepGoal(); try { await c.run(this, g); } catch (e) { if (!(e instanceof Off)) throw e; } if (my === this.run && !g.target) back();
     // Every fourth time or so they are left properly alone: the quiet is meant.
     if (my === this.run) { this.end(); this.long++; this.rest = this.long % 4 === 0 ? 95 : 24 + Math.random() * 20; this.quiet = 0; } }
 }
