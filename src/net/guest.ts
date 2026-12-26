@@ -28,7 +28,7 @@ const mix = (a: number, b: number, k: number) => (Math.abs(b - a) > 9 ? b : lerp
 export class Guest {
   ctl = false; private shots: Shot[] = []; private play = 0; private late = 0.03; private off = 0; private first = true;
   private q = 0; private cmds: [number, number, number, number][] = []; private hist: { q: number; x: number; z: number }[] = []; private err = { x: 0, z: 0 }; private cmd: [number, number] | null = null; private sendT = 0; private spent = 0; private hp = -1;
-  readonly props: PropsIn;
+  readonly props: PropsIn; private told = '';
   private beasts = new Map<number, Animal>(); private folk = new Map<number, Hunter>(); private spears = new Map<number, Spear>(); private step0: (dt: number) => void; private busyT = 0; private cutId = -1; private la = new Vector3(); private lb = new Vector3(); private was = { cine: false, coin: -1, place: '', word: 0 };
 
   constructor(private g: Game, private link: Link, private panel: Panel) {
@@ -61,7 +61,7 @@ export class Guest {
     const g = this.g, u = g.ui;
     if (this.props.hear(m)) return;
     switch (m[0]) {
-      case 'ui': { const o = m[1] as Record<string, unknown>, c = list(o.card, 3); u.goal(plain(o.goal), clean(o.sub)); u.say(clean(o.say)); u.card(plain(c[0]), plain(c[1]), c[2] === true); break; }
+      case 'ui': { const o = m[1] as Record<string, unknown>, c = list(o.card, 3); u.goal(plain(o.goal), clean(o.sub)); { const t = plain(String(o.say).replace(/<[^>]*>/g, ''), 400); if (t && t !== this.told) audio.line(t); this.told = t; } u.say(clean(o.say)); u.card(plain(c[0]), plain(c[1]), c[2] === true); break; }
       case 'pop': u.pop(plain(m[1], 60), m[2] === true); break; case 'tip': u.tip(clean(m[1]), num(m[2], 1, 30)); break; case 'found': u.found(plain(m[1]), plain(m[2], 400), plain(m[3], 300)); break;
       case 'prints': g.story.prints({ x: num(m[1]), z: num(m[2]) }, { x: num(m[3]), z: num(m[4]) }, Math.floor(num(m[5], 0, 60)), num(m[6], 0.2, 6)); break;
       case 'who': if (!this.folk.has(num(m[1]))) { const h = new Hunter('Walker', cleanLook(m[2]), 150); h.crowd = true; h.model.root.visible = false; h.update = (dt) => this.pose(h, dt); this.folk.set(num(m[1]), h); g.extras.push(h); g.scene.add(h.model.root); } break;
