@@ -10,10 +10,10 @@ export const STATS: Record<Kind, Stats> = {
   cat: { hp: 130, walk: 1.7, run: 8, head: 0.32, body: 0.46, len: 0.5, meat: 2, name: 'Scimitar cat' },
   deer: { hp: 46, walk: 1.2, run: 8.2, head: 0.27, body: 0.42, len: 0.45, meat: 3, name: 'Red deer' },
   moose: { hp: 230, walk: 1.4, run: 8.6, head: 0.46, body: 0.78, len: 0.8, meat: 5, name: 'Broad-fronted moose' },
-  bear: { hp: 330, walk: 1.3, run: 7, head: 0.38, body: 0.68, len: 0.65, meat: 5, name: 'Cave bear' },
+  bear: { hp: 495, walk: 1.3, run: 7, head: 0.38, body: 0.68, len: 0.65, meat: 5, name: 'Cave bear' },
   lion: { hp: 210, walk: 1.7, run: 8.4, head: 0.36, body: 0.54, len: 0.58, meat: 2, name: 'Cave lion' },
   horse: { hp: 66, walk: 1.4, run: 9, head: 0.29, body: 0.5, len: 0.55, meat: 4, name: 'Steppe horse' },
-  rhino: { hp: 520, walk: 1.3, run: 8, head: 0.6, body: 1.1, len: 1.0, meat: 7, name: 'Elasmotherium' },
+  rhino: { hp: 832, walk: 1.3, run: 8, head: 0.6, body: 1.1, len: 1.0, meat: 7, name: 'Elasmotherium' },
   mammoth: { hp: 1e9, walk: 1.5, run: 7.2, head: 0.95, body: 1.6, len: 1.3, meat: 0, name: 'Steppe mammoth' },
   calf: { hp: 1e9, walk: 1.5, run: 5, head: 0.4, body: 0.7, len: 0.55, meat: 0, name: 'Calf' },
 };

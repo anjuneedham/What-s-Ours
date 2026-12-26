@@ -57,7 +57,7 @@ svg path { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: ro
 .ret.body u { background: #e9c46a; } .ret.head u, .ret.head i { background: #ff7a2f; } .ret.head u { transform: scale(1.7); }
 
 /* Speech */
-.say { position: absolute; left: 50%; bottom: calc(13vh + var(--b)); transform: translateX(-50%); width: min(760px, 90vw); text-align: center; font-size: 23px; line-height: 1.32; text-shadow: 0 1px 3px #000, 0 0 14px #000a; }
+.say { position: absolute; left: 50%; bottom: calc(108px + var(--b)); transform: translateX(-50%); width: min(720px, 78vw); text-align: center; font-size: 23px; line-height: 1.32; text-shadow: 0 1px 3px #000, 0 0 14px #000a; }
 .cine .say { bottom: calc(2.2vh + var(--b)); min-height: 7vh; }
 .say b { font: 400 1.35em/1.1 'Londrina Solid', sans-serif; color: #ff9b57; } .say small { display: block; font-size: 17px; color: #d3c5aa; } .say em { color: #e6d8bd; }
 

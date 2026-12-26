@@ -26,7 +26,7 @@ function shape(x: number, z: number) {
   // Everything beyond the valley is mountain.
   const r = Math.max(Math.abs(x), Math.abs(z)) * 0.75 + Math.hypot(x, z) * 0.25;
   const e = smooth(228, 335, r);
-  h += e * (58 + noise(x * 0.018, z * 0.018) * 34 + Math.abs(noise(x * 0.05, z * 0.05)) * 12);
+  { const rg = (k: number, o: number) => 1 - Math.abs(noise(x * k + o, z * k - o)); h += e * (34 + rg(0.013, 3) ** 2 * 52 + rg(0.031, 17) ** 2 * 26 + rg(0.075, 5) ** 2 * 9); }
   // The shelf the cave opens on to.
   h += 34 * Math.exp(-(x * x) / 2600 - (z + 232) ** 2 / 700);
   const c = Math.hypot(x - CAVE.x, (z - CAVE.z - 6) * 0.9);
@@ -74,14 +74,15 @@ export function makeTerrain() {
       varying vec3 vW;varying vec3 vN0;uniform float uSnow;uniform vec3 uGrassA,uGrassB;${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `
       float big=fb(vW.xz*.035),mid=fb(vW.xz*.23+9.),fine=vn(vW.xz*2.3);
-      vec3 n0=normalize(vN0);
-      vec3 col=mix(uGrassA,uGrassB,smoothstep(.25,.7,big))*(.72+.4*mid);
-      vec3 dirt=vec3(.19,.125,.075)*(.75+.5*fine);
+      vec3 n0=normalize(vN0);float grit=vn(vW.xz*9.)*.6+vn(vW.xz*23.)*.4;
+      vec3 col=mix(uGrassA,uGrassB,smoothstep(.25,.7,big))*(.56+.34*mid+.3*grit);
+      col=mix(col,vec3(.16,.13,.06)*(.7+.6*grit),smoothstep(.5,.75,vn(vW.xz*.6+4.)+.3*(grit-.5))*.35);
+      vec3 dirt=vec3(.19,.125,.075)*(.55+.4*fine+.5*grit);
       col=mix(col,dirt,smoothstep(.56,.7,fb(vW.xz*.09+31.))*.75);
-      vec3 rock=mix(vec3(.21,.2,.19),vec3(.42,.38,.33),fb(vec2(vW.x+vW.z,vW.y*2.6)*.16))*(.75+.4*fine);
+      float strata=fb(vec2(vW.x+vW.z,vW.y*5.)*.11);vec3 rock=mix(vec3(.17,.16,.16),vec3(.46,.41,.35),strata)*(.5+.35*fine+.4*vn(vec2(vW.x-vW.z,vW.y*3.)*.8));
       float steep=smoothstep(.86,.7,n0.y+.07*(mid-.5));
       col=mix(col,rock,steep);
-      vec3 shore=vec3(.33,.28,.2)*(.65+.55*vn(vW.xz*4.));
+      vec3 shore=mix(vec3(.3,.25,.18),vec3(.42,.39,.35),step(.55,vn(vW.xz*5.)))*(.5+.35*vn(vW.xz*4.)+.4*grit);shore*=.55+.45*smoothstep(.0,.5,vW.y);
       col=mix(shore,col,smoothstep(.35,1.6,vW.y+mid*.6));
       float cave=1.-smoothstep(9.,24.,length((vW.xz-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)}))));
       col=mix(col,dirt*1.35,cave*.9);
@@ -101,11 +102,14 @@ export function makeWater() {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW;uniform float uSnow,uTime;${GLSL_NOISE}`)
+      varying vec3 vW;uniform float uSnow,uTime;uniform vec3 uEye,uHor,uTop;${GLSL_NOISE}`)
+      .replace('#include <opaque_fragment>', `vec3 vd=normalize(uEye-vW);vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz);float fr=pow(1.-clamp(dot(vd,wn),0.,1.),3.);vec3 rf=reflect(-vd,wn);
+      outgoingLight=mix(outgoingLight,mix(uHor,uTop,smoothstep(0.,.6,abs(rf.y)))*.8,(.12+.75*fr)*(1.-ice*.7));diffuseColor.a=mix(diffuseColor.a,1.,fr);
+      #include <opaque_fragment>`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float ice=smoothstep(.55,.9,uSnow)*smoothstep(.3,.42,fb(vW.xz*.07)+.12);
       vec2 fl=vec2(vW.x*.55-uTime*.9,vW.z*1.3);
-      float foam=smoothstep(.7,.83,fb(fl*.9)+.16*vn(fl*5.));
+      float edge=abs(vW.z-(-62.+sin(vW.x*.013)*26.+sin(vW.x*.031+1.)*9.));float foam=smoothstep(.7,.83,fb(fl*.9)+.16*vn(fl*5.))*.55+smoothstep(7.2,9.4,edge+.9*vn(fl*2.))*smoothstep(.35,.6,vn(vW.xz*3.+uTime*.5))*.6;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.84,.86),foam*.5*(1.-ice));
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.62,.74,.8),vec3(.85,.9,.95),fb(vW.xz*.5)),ice);
       diffuseColor.a=mix(diffuseColor.a,.97,ice);`)

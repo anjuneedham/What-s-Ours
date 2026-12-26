@@ -22,17 +22,42 @@ window.bot = (() => {
     if (d > 20) { rel('attack'); S.hold = 0; return walk(f.pos, 14); }
     stop(); if (d < 4 && !danger) keys.add('KeyS'); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 0.95) press('attack'); else { rel('attack'); S.hold = -0.4; }
   };
+  const crouch = (on) => { if (g.me.crouch !== on) { press('crouch'); rel('crouch'); } };
+  const creep = (p, near) => { crouch(true); return walk(p, near, false); };
+  const shoot = (f) => { stop(); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.5; } };
+  const hunt = (kind) => {
+    const m = g.me, inv = g.save.inv; if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; }
+    const a = g.asking; if (a?.id.startsWith('meat')) { stop(); press('use'); return true; } rel('use');
+    const q = g.animals.filter((a) => a.kind === kind && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; const dead = g.animals.filter((a) => a.kind === kind && a.dead && !a.taken).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (dead && /meat/i.test(goalText())) { walk(dead.pos, 1); return true; }
+    if (!q) return false; const d = m.dist(q.pos); if (d > 34) { crouch(false); rel('attack'); walk(q.pos, 30); } else if (d > (q.mode === 'flee' ? 24 : 13)) { rel('attack'); S.hold = 0; creep(q.pos, 12); } else shoot(q); return true;
+  };
+  /** Things a person works out from the goal text. */
+  const clever = (gt) => {
+    const m = g.me;
+    if (/Show him the cave/.test(gt)) { g.cam.yaw = m.yawTo({ x: 0, z: -175 }); g.cam.pitch = 0; stop(); press('point'); return true; } rel('point');
+    if (/Keep the fire alive/.test(gt)) { if (g.asking?.id === 'feed' && g.hearth.fuel < 30) { stop(); press('use'); } else { rel('use'); walk({ x: 1, z: -174.6 }, 0.5); } return true; }
+    if (/hear it drink/.test(gt)) { const t = g.target?.(); if (t) { if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else creep(t, 5); } return true; }
+    if (/Hunt two deer|need meat|four pieces/.test(gt)) return hunt('deer');
+    if (/Find him in the white/.test(gt)) { if (g.warm < 45 && g.save.inv.wood >= 3 && !m.inCave) { stop(); if (g.asking?.id === 'camp') { press('use'); return true; } } rel('use'); if (g.fireNear(m.pos, 5) && !m.inCave && g.warm < 92) { stop(); return true; } if (g.callT <= 0 && S.t % 90 === 0) { press('call'); rel('call'); } const t = g.target?.(); if (t) S.last = t; walk(S.last ?? { x: 0, z: -140 }, 1); return true; }
+    if (/Hide in the gully/.test(gt)) { if (g.me.dist({ x: 40, z: 118 }) > 5) { walk({ x: 40, z: 118 }, 4); return true; } stop(); crouch(true); press('call'); rel('call'); return true; }
+    if (/Here they come/.test(gt)) { const q = g.animals.filter((a) => a.kind === 'horse' && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (q && m.spears && m.dist(q.pos) < 26) shoot(q); else rel('attack'); return true; }
+    if (/see it breathe|Get near her|Bring her meat|Closer, this|From your hand|empty hands \||Go to her/.test(gt) && !/Nobody/.test(gt)) { const t = g.target?.(); if (!t) return false; const an = g.animals.find((a) => ['hurtwolf', 'gentle', 'brute'].includes(a.brain)), hot = an ? Math.max(an.unease, an.brain === 'brute' ? an.alert * 1.6 : 0) : 0; if (g.asking?.story) { stop(); crouch(true); press('use'); return true; } rel('use'); if (m.dist(t) > 24) { crouch(false); walk(t, 20); return true; } if (hot > 0.42) S.wait = 40; if (S.wait > 0) { S.wait--; crouch(true); stop(); return true; } creep(t, /near her/.test(gt) ? 2 : 1); return true; }
+    if (/Go in slowly/.test(gt)) { walk(g.target(), 1, false); return true; }
+    if (/Stay still/.test(gt)) { stop(); return true; }
+    if (/Decide|Let them look/.test(gt)) { stop(); crouch(true); return true; }
+    return false;
+  };
   const think = () => {
     S.t++; const m = g.me, inv = g.save.inv, gt = goalText();
     if (gt !== S.lastGoal) { S.lastGoal = gt; S.goalAt = S.t; if (!/\d of/.test(gt)) S.log.push((S.t / 30).toFixed(0) + 's ' + gt); }
     if (g.wiping && !S.w) S.wipes++; S.w = g.wiping;
     if (g.ui.open === 'coin') { document.querySelector('.coin button').click(); return; }
     if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); press('skip'); rel('skip'); return; }
-    if (window.special?.(g, S, { press, rel, walk, stop, keys, fight, aimAt, gt })) return;
-    const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6) { rel('use'); fight(foe); return; } if (inp.is('attack')) rel('attack'); S.hold = 0;
+    const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
+    if (clever(gt)) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }
     const t = g.target?.(); const a = g.asking;
-    if (a && (a.story || /^(feed|cook|torch|n)/.test(a.id) || a.id === 'up' || (a.id === 'camp' && g.warm < 45))) { const ok = a.story ? 1 : a.id === 'up' || a.id === 'camp' || /torch/.test(gt) && a.id === 'torch' || (/fire/i.test(gt) && a.id === 'feed') || (/Cook/.test(gt) && a.id === 'cook') || (a.id[0] === 'n' && (!t || m.dist(t) < 3 || inv.wood < 4 || inv.berries < 6)) || (/torch|Feed|Light|fire/i.test(gt) && a.id === 'cook'); if (ok) { stop(); press('use'); S.useT = (S.useT ?? 0) + 1; if (S.useT > 110) { rel('use'); S.useT = 0; } return; } }
+    if (a && (a.story || /^(feed|cook|torch|n)/.test(a.id) || a.id === 'up' || (a.id === 'camp' && g.warm < 45))) { const ok = a.story ? 1 : a.id === 'up' || (a.id === 'camp' && g.warm < 45) || /torch/.test(gt) && a.id === 'torch' || (/fire/i.test(gt) && a.id === 'feed') || (/Cook/.test(gt) && a.id === 'cook') || (a.id[0] === 'n' && (!t || m.dist(t) < 3 || inv.wood < 4 || inv.berries < 6)) || (/torch|Feed|Light|fire/i.test(gt) && a.id === 'cook'); if (ok) { stop(); press('use'); S.useT = (S.useT ?? 0) + 1; if (S.useT > 110) { rel('use'); S.useT = 0; } return; } }
     rel('use'); S.useT = 0;
     if (t) walk(t, a ? 0.9 : 0.5); else stop();
   };

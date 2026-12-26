@@ -8,6 +8,8 @@ export const U = {
   uGrassA: { value: new Color('#5d7a34') },
   uGrassB: { value: new Color('#8d9a4a') },
   uEye: { value: new Vector3() },
+  uHor: { value: new Color('#bcd3da') },
+  uTop: { value: new Color('#3f7fb8') },
 };
 export type Season = 'summer' | 'autumn' | 'winter' | 'spring';
 interface Palette { a: string; b: string; birch: string; larch: string; bush: string; snow: number; leaf: number; larchLeaf: number; cold: number }

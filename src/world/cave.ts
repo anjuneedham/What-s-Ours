@@ -11,7 +11,7 @@ const MOUTH = 0.46;
 let rock: Mesh | null = null;
 /** A hollow limestone dome: two displaced shells stitched together around the mouth. */
 export function makeCave() {
-  const A = 72, E = 18;
+  const A = 150, E = 40;
   const pos: number[] = [], idx: number[] = [], col: number[] = [];
   const c1 = new Color('#8d8373'), c2 = new Color('#5c5449'), c3 = new Color('#c2b299'), tmp = new Color();
   const open = (i: number, j: number) => {
@@ -23,18 +23,18 @@ export function makeCave() {
       const a = ((i % A) / A) * Math.PI * 2, e = (j / E) * (Math.PI / 2);
       const dx = Math.sin(a) * Math.cos(e), dz = Math.cos(a) * Math.cos(e), dy = Math.sin(e);
       const n = fbm(dx * 3.1 + dy * 2 + 5, dz * 3.1 - dy * 3 + (inner ? 30 : 0), 4);
-      const k = inner ? 1 + n * 0.16 : 1 + n * 0.42 + (Math.abs(Math.sin(dy * 14 + n * 4)) - 0.5) * 0.05;
+      const f2 = fbm(dx * 11 + dy * 6, dz * 11 - dy * 9, 3); const k = inner ? 1 + n * 0.16 + f2 * 0.035 : 1 + n * 0.42 + f2 * 0.075 + (Math.abs(Math.sin(dy * 14 + n * 4)) - 0.5) * 0.05;
       pos.push(dx * s.x * k, dy * s.y * k - (j === 0 ? 1.5 : 0), dz * s.z * k);
       tmp.copy(c1).lerp(n > 0 ? c3 : c2, clamp(Math.abs(n) * 1.8 + 0.1)); if (inner) tmp.lerp(c3, 0.35);
       col.push(tmp.r, tmp.g, tmp.b);
     }
   }
-  const W = A + 1, off = W * (E + 1);
+  const bridges: number[][] = []; const W = A + 1, off = W * (E + 1);
   const v = (i: number, j: number, inn: boolean) => (inn ? off : 0) + j * W + i;
   for (let j = 0; j < E; j++) for (let i = 0; i < A; i++) {
     if (open(i, j)) {
       // Wherever an open cell touches a solid one, bridge the two shells.
-      const edge = (i0: number, j0: number, i1: number, j1: number) => idx.push(v(i0, j0, false), v(i1, j1, false), v(i0, j0, true), v(i1, j1, false), v(i1, j1, true), v(i0, j0, true));
+      const edge = (i0: number, j0: number, i1: number, j1: number) => bridges.push([v(i0, j0, false), v(i1, j1, false), v(i0, j0, true), v(i1, j1, true)]);
       if (!open((i + 1) % A, j)) edge(i + 1, j, i + 1, j + 1);
       if (!open((i + A - 1) % A, j)) edge(i, j, i, j + 1);
       if (!open(i, j + 1)) edge(i, j + 1, i + 1, j + 1);
@@ -43,6 +43,10 @@ export function makeCave() {
     idx.push(v(i, j, false), v(i + 1, j, false), v(i, j + 1, false), v(i + 1, j, false), v(i + 1, j + 1, false), v(i, j + 1, false));
     idx.push(v(i, j, true), v(i, j + 1, true), v(i + 1, j, true), v(i + 1, j, true), v(i, j + 1, true), v(i + 1, j + 1, true));
   }
+  // The lip between the shells is rough rock, not a clean tunnel.
+  const LIP = 9, lip = (p: number, q: number) => { const at: number[] = []; const a = p * 3, b = q * 3; for (let k = 0; k <= LIP; k++) { const t = k / LIP, x = lerp(pos[a], pos[b], t), y = lerp(pos[a + 1], pos[b + 1], t), z = lerp(pos[a + 2], pos[b + 2], t), w = Math.sin(t * Math.PI); if (k === 0) { at.push(p); continue; } if (k === LIP) { at.push(q); continue; } const n1 = fbm(x * 0.34 + 9, z * 0.34 + y * 0.3, 4), n2 = fbm(z * 0.4 + 3, y * 0.5 + x * 0.2, 3); at.push(pos.length / 3); pos.push(x + n2 * w * 1.1 * Math.sign(x || 1), y + (y > 0.5 ? (n1 * 2.1 + 0.35) * w : 0), z); tmp.copy(c1).lerp(n1 > 0 ? c3 : c2, clamp(Math.abs(n1) * 1.8 + 0.1)); col.push(tmp.r, tmp.g, tmp.b); } return at; };
+  const lips = new Map<string, number[]>(), rib = (p: number, q: number) => { const k = p + ',' + q; if (!lips.has(k)) lips.set(k, lip(p, q)); return lips.get(k)!; };
+  for (const [a, b, c, d] of bridges) { const s = rib(a, c), t = rib(b, d); for (let k = 0; k < LIP; k++) idx.push(s[k], t[k], s[k + 1], t[k], t[k + 1], s[k + 1]); }
   let g: BufferGeometry = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx);
   g = g.toNonIndexed(); g.computeVertexNormals();
@@ -78,8 +82,8 @@ export function rockSnow(mat: MeshStandardMaterial) {
       vW=(modelMatrix*wq).xyz;vUp=normalize(mat3(modelMatrix)*wn).y;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;varying float vUp;uniform float uSnow;${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      float gr=fb(vec2(vW.x+vW.z*.7,vW.y*2.)*1.3);
-      diffuseColor.rgb*=.62+.75*gr;
+      float gr=fb(vec2(vW.x+vW.z*.7,vW.y*2.)*1.3),g2=vn(vec2(vW.x-vW.z,vW.y*1.4)*7.);
+      diffuseColor.rgb*=.5+.7*gr+.28*g2;diffuseColor.rgb*=1.-.35*smoothstep(.62,.7,fb(vec2(vW.x+vW.z,vW.y*.4)*.9+7.));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.23,.1),smoothstep(.55,.8,vn(vW.xz*.8+vW.y))*.45*(1.-uSnow));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.95),smoothstep(.35,.75,vUp+gr*.3-.1)*smoothstep(.2,.9,uSnow));`);
   };

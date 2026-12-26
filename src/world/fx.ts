@@ -46,7 +46,20 @@ export class Fx {
       fragmentShader: 'varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;float q=smoothstep(1.,.3,d)*a*.85;if(q<.01)discard;gl_FragColor=vec4(.93,.95,1.,q);}',
     });
     this.snow = new Points(g, m); this.snow.frustumCulled = false; this.snow.renderOrder = 13; this.group.add(this.soft.pts, this.glow.pts, this.snow);
+    // What hangs in the air: pollen by day, fireflies on summer nights, leaves in autumn.
+    const ag = new BufferGeometry(), ap = new Float32Array(260 * 3); for (let i = 0; i < ap.length; i++) ap[i] = Math.random() * 30; ag.setAttribute('position', new BufferAttribute(ap, 3));
+    this.airU = { uTime: U.uTime, uEye: U.uEye, uWind: U.uWind, leaf: { value: 0 }, night: { value: 0 }, amt: { value: 1 } };
+    this.air = new Points(ag, new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.airU,
+      vertexShader: `uniform float uTime,uWind,leaf,night,amt;uniform vec3 uEye;varying float a,k,sp;void main(){vec3 q=position;k=fract(position.x*7.31+position.z*3.17);
+       q+=mix(vec3(uTime*(.3+uWind*.5),sin(uTime*.5+k*40.)*.6,uTime*.12),vec3(uTime*(.8+uWind),-uTime*(.7+k*.5),uTime*.4),leaf)+vec3(sin(uTime*.9+k*30.),0.,cos(uTime*.7+k*20.))*.7;
+       q=mod(q-uEye+15.,30.)-15.+uEye;vec4 v=viewMatrix*vec4(q,1.);sp=uTime*(2.+k*3.)+k*20.;float tw=mix(.55,pow(.5+.5*sin(uTime*1.7+k*60.),4.),night*(1.-leaf));
+       a=amt*tw*step(k,mix(1.,.4,leaf))*smoothstep(15.,9.,-v.z)*smoothstep(.8,2.2,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=mix(16.+16.*k,85.,leaf)*mix(1.,1.7,night*(1.-leaf))/max(1.,-v.z);}`,
+      fragmentShader: `varying float a,k,sp;uniform float leaf,night;void main(){vec2 u=gl_PointCoord-.5;float c=cos(sp),s=sin(sp);u=mat2(c,-s,s,c)*u;u.x/=mix(1.,.25+.3*abs(sin(sp*.7)),leaf);float d=length(u)*2.;
+       float q=mix(smoothstep(1.,0.,d)*.55,step(d,.85),leaf)*a;if(q<.02)discard;gl_FragColor=vec4(mix(mix(vec3(1.,.95,.72),vec3(.8,1.,.35),night),mix(vec3(.75,.36,.08),vec3(.86,.6,.13),k),leaf),q);}` }));
+    this.air.frustumCulled = false; this.air.renderOrder = 13; this.group.add(this.air);
   }
+  private air: Points; airU: Record<string, { value: unknown }>;
+  mood(leaf: boolean, night: number, amt: number) { this.airU.leaf.value = leaf ? 1 : 0; this.airU.night.value = night; this.airU.amt.value = amt; this.air.visible = amt > 0.01; }
   private col(c: string) { if (!this.cs.has(c)) this.cs.set(c, new Color(c)); return this.cs.get(c)!; }
   puff(p: Vector3, c: string, n: number, v: number) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = v * (0.3 + Math.random()); this.soft.emit(p.x, p.y + 0.08, p.z, Math.sin(a) * s, Math.random() * v * 1.2, Math.cos(a) * s, this.col(c), 0.35 + Math.random() * 0.5, 0.05, 0.16 + v * 0.06, 3.5, 0.65); } }
   flame(x: number, y: number, z: number, k: number) {

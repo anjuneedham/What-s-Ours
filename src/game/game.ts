@@ -41,14 +41,14 @@ export class Game {
   onWipe: (() => void) | null = null; onRestart: (() => void) | null = null; checkpoint = P.caveMouth as { x: number; z: number }; wiping = false;
   target: (() => { x: number; z: number; y?: number } | null) | null = null; targetText = '';
   tally: Record<string, number> = {}; clear = 0; slow = 1; private edge = 0; private birds = new Birds(); private cairns = makeCairns();
-  callT = 0; private pressT = -1; private lastStrike = -9; private lastBy: Animal | null = null; private beam = beacon(); private time = 0; private wildT = 40; private slowFrames = 0;
+  storyTorch = false; callT = 0; private pressT = -1; private lastStrike = -9; private lastBy: Animal | null = null; private beam = beacon(); private time = 0; private wildT = 40; private slowFrames = 0;
   private aimPos = V(); private hot: '' | 'body' | 'head' = ''; private hint = new Set<string>();
 
   constructor(canvas: HTMLCanvasElement) {
     const small = matchMedia('(pointer: coarse)').matches; this.low = small;
     this.gl = new WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' }); this.gl.toneMapping = ACESFilmicToneMapping; this.gl.toneMappingExposure = 1.02;
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFSoftShadowMap;
-    this.sky = new Sky(this.scene, small ? 1024 : 2048); this.flora = new Flora(small ? 5200 : 15000); this.fx = new Fx(small ? 1100 : 2600);
+    this.sky = new Sky(this.scene, small ? 1024 : 2048); this.flora = new Flora(small ? 8000 : 24000); this.fx = new Fx(small ? 1100 : 2600);
     this.scene.add(this.sky.group, makeTerrain(), makeWater(), makeCave(), this.wall.group, this.flora.group, this.fx.group, this.beam, this.birds.mesh, makeWonders(), ...this.cairns, this.denny.model.root, this.neander.model.root);
     this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
     this.makeNodes(); this.ui = new UI(this);
@@ -72,7 +72,7 @@ export class Game {
   /* ---------- bookkeeping ---------- */
   reset(ch: number) {
     kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
-    this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
+    this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.storyTorch = false; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
     this.ui.cine(false); this.ui.fade(0); this.ui.say(''); this.ui.goal('');
     const yr = GROW[yearOf(ch)]; this.denny.grow(yr[0], this); this.neander.grow(yr[1], this);
     for (const h of [this.denny, this.neander]) { h.maxHp = this.vigor(ch); h.hp = h.maxHp; h.torch = 0; h.down = false; h.mode = 'follow'; h.goal = null; h.face = null; h.pose = {}; h.crouch = false; h.aiming = false; h.drawn = false; h.strike = null; }
@@ -131,11 +131,11 @@ export class Game {
     const m = this.me, inv = this.save.inv;
     if (this.duo && this.mate.down && m.dist(this.mate.pos) < 2.2) return { id: 'up', at: () => this.mate.pos, r: 2.2, label: `Help ${this.mate.name} up`, hold: 1.2, run: () => this.mate.revive(60) };
     const f = this.fires.find((q) => m.dist(q) < 2.6);
+    if (f?.lit && inv.wood > 0 && f.fuel > 40 && m.torch < 20 && this.save.chapter >= 5 && inv.meat < 1 && (this.sky.night > 0.4 || this.storyTorch)) return { id: 'torch', at: () => f, r: 2.6, label: 'Light a torch (1 wood)', hold: 0.5, run: () => { inv.wood--; m.torch = 100; this.count('torch'); audio.play('chop'); if (!this.hint.has('torch')) { this.hint.add('torch'); this.ui.tip('Hunters in the dark keep their distance from a torch. It burns out.'); } } };
     if (f && !this.frozen) {
       if (f.lit && inv.meat > 0) return { id: 'cook', at: () => f, r: 2.6, label: `Cook meat (${inv.meat})`, hold: 0.8, run: () => { inv.cooked += inv.meat; inv.meat = 0; this.count('cook'); this.gain('fire', 2); audio.play('pick'); } };
       if (inv.wood > 0 && f.fuel < 150) return { id: 'feed', at: () => f, r: 2.6, label: f.lit ? 'Feed the fire (1 wood)' : 'Light the fire (1 wood)', hold: 0.6, run: () => { inv.wood--; f.fuel += 55; this.count('feed'); this.gain('fire', 1); audio.play('chop'); } };
     }
-    if (f?.lit && inv.wood > 0 && m.torch < 20 && this.save.chapter >= 5) return { id: 'torch', at: () => f, r: 2.6, label: 'Light a torch (1 wood)', hold: 0.5, run: () => { inv.wood--; m.torch = 100; this.count('torch'); audio.play('chop'); if (!this.hint.has('torch')) { this.hint.add('torch'); this.ui.tip('Hunters in the dark keep their distance from a torch. It burns out.'); } } };
     if (inv.wood >= 3 && !f && !m.inCave && !this.frozen && (this.warm < 60 || this.sky.night > 0.5) && !this.fireNear(m.pos, 14) && m.pos.y > 0.6 && !this.foeNear(m.pos, 20)) return { id: 'camp', at: () => m.pos, r: 1, label: 'Make a fire here (3 wood)', hold: 1.1, run: () => { inv.wood -= 3; const old = this.fires.filter((q) => q.temp); if (old.length > 2) this.dropFire(old[0]); const n = this.addFire(m.pos.x + Math.sin(m.yaw) * 1.5, m.pos.z + Math.cos(m.yaw) * 1.5); n.fuel = 110; this.gain('fire', 3); audio.play('chop'); } };
     return null;
   }
@@ -323,13 +323,13 @@ export class Game {
     if (this.running) {
       this.asking = null;
       if (!this.frozen && !this.cam.cut && !this.me.down && !this.ui.open) {
-        let d = 1e9; for (const a of this.asks) { const e = this.me.dist(a.at()); if (e < a.r && (!a.when || a.when()) && e - (a.story ? 1 : 0) < d) { d = e - (a.story ? 1 : 0); this.asking = a; } } this.asking ??= this.standing() ?? this.gatherAsk();
+        let d = 1e9; for (const a of this.asks) { const e = this.me.dist(a.at()); if (e < a.r && (!a.when || a.when()) && e - (a.story ? 1 : 0) < d) { d = e - (a.story ? 1 : 0); this.asking = a; } } if (!this.asking) { const st = this.standing(), ga = this.gatherAsk(); this.asking = st?.id === 'up' ? st : ga ?? st; }
         const a = this.asking; if (a && this.input.is('use')) { if (this.input.hit('use')) this.askT = 0.001; if (this.askT > 0) { this.askT += a.hold ? dt / a.hold : 1; if (this.askT >= 1) { this.askT = 0; a.run(); } } } else this.askT = 0;
         this.me.pose.reach = this.askT > 0 && !!a?.hold;
       } else this.me.pose.reach = false;
       this.live(dt); this.discover(); this.wilds(dt); this.story.update(dt);
     }
-    const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) f.update(dt, this.fx, keep); this.fx.update(dt); this.birds.update(this.time, dt);
+    const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) f.update(dt, this.fx, keep); this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
     this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
     audio.ambient(this.time, this.sky.storm, near(fd, 14), near(Math.abs(e.z - riverZ(e.x)), 42), foe ? 1 : 0); this.ui.update(dt); this.input.flush();

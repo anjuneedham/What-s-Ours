@@ -7,5 +7,5 @@ export const CHAPTERS: [string, string][] = [
 ];
 
 /** Chapters played through and checked so far; a shared build stops after them. */
-export const READY = 1;
+export const READY = 30;
 export const OPEN = import.meta.env.DEV ? 30 : READY;

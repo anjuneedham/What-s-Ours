@@ -63,11 +63,11 @@ export class Sky {
     mix('top', this.u.top.value); mix('hor', this.u.hor.value); mix('sun', this.u.sunC.value);
     const grey = this.a.setScalar(lerp(0.52, 0.085, this.night)); grey.b *= 1.12;
     this.u.top.value.lerp(grey, this.storm * 0.85); this.u.hor.value.lerp(grey, this.storm * 0.8);
-    this.u.night.value = this.night; this.u.storm.value = this.storm; this.u.aur.value = clamp(U.uSnow.value * 1.2);
+    U.uHor.value.copy(this.u.hor.value); U.uTop.value.copy(this.u.top.value); this.u.night.value = this.night; this.u.storm.value = this.storm; this.u.aur.value = clamp(U.uSnow.value * 1.2);
     const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470, 85, this.storm);
     mix('sun', this.sun.color); this.sun.intensity = lerp(lerp(2.5, 3.4, day), 1.05, this.night) * (1 - this.storm * 0.75);
     mix('hemi', this.hemi.color); mix('gnd', this.hemi.groundColor);
-    this.hemi.intensity = lerp(1.55, 1.25, this.night) * lerp(1, 0.5, inCave);
+    this.hemi.intensity = lerp(lerp(2.3, 1.6, day), 2.6, this.night) * lerp(1, 0.55, inCave);
     // Snap the shadow frustum to its texels so edges don't crawl.
     const t = 76 / this.sun.shadow.mapSize.x;
     this.sun.target.position.set(Math.round(focus.x / t) * t, focus.y, Math.round(focus.z / t) * t);
