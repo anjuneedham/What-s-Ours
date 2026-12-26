@@ -1,11 +1,15 @@
 import { loadRelief } from './world/regions';
 import { loadPeople } from './actors/people';
 import { Game } from './game/game';
+import { coop } from './net/coop';
+import { keep } from './net/keep';
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 try {
   await Promise.all([loadPeople(), loadRelief()]);
   const g = new Game(canvas); let last = performance.now();
   (window as unknown as { game: Game }).game = g;
+  keep(g);
+  if (/[?&]coop\b/.test(location.search)) coop(g);
   g.gl.setAnimationLoop((t: number) => { const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; if (!(window as unknown as { hold?: boolean }).hold) g.frame(dt); });
 } catch (e) {
   console.error(e);
