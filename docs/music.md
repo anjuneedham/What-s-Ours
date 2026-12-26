@@ -49,21 +49,33 @@ Invention, plainly: **no music survives from 400,000 years ago**, and none of th
 | A fire with people round it | Short, stamped, sung by everybody slightly differently. |
 | Nothing to gain | Four notes, like a hand held out. They stop one step above the ground, exactly where her mother’s song breaks off, and never go on to a triumph. |
 | Hands busy | Hummed by somebody who does not know they are humming. The real rhythm is in the stone. |
+| The one with the stick | Two soft steps and a knock. Under them, very low, her mother’s song: he is the only other person in the valley who knows it, and he stops before the fourth note every time. |
+| A word for it | The only tune the two of them sing note for note together. |
 | Belly rubs | Quick, lopsided, ends in the air because somebody fell over. |
 | The whole song | Her mother’s song with its last line put back. Kept for the river where she is found, and for the end. |
 
 ## Written scenes
 
-The moments people remember have music of their own. The game asks for none of them by name: the score sees who is standing where, so a new chapter that sets the same table gets the same music.
+The moments people remember have music of their own. The game asks for none of them by name. The score sees who is standing where and hears what is being told, so a new chapter that sets the same table gets the same music. Words are matched in `HEAR` in `src/audio/cues.ts`; if a line there is rewritten, check its match.
+
+Two of them carry clues. The watcher's piece hides her mother's song, and the hidden places that answer who Denny's father was play Neander's theme.
 
 | Scene | When | What happens in it |
 | --- | --- | --- |
 | tend | The hurt wolf is near | Half a howl, a long wait, and the kindness motif held out, sometimes only half of it |
 | choice | She stands between them and her pack | Her pack howls on the left. On the right two voices sing the end of the friendship theme and stop before its last note. Neither side wins inside the music |
 | stays | She comes back to them | Her howl, which her own theme never lets land, comes down on their ground note by Neander's steps |
+| goes | She leaves with them, if nobody calls her | Her howl and theirs, further off each time. The kindness motif is held out and stops before its last note. If she comes back, `stays` plays then |
 | rescue | A calf is stuck | Its call is the mammoth theme, too high and too fast. The answer is a hum and three heavy breaths |
 | little | Walking it home | Two sizes of feet, the small ones always catching up |
 | mirror | The mother comes | Her theme and Denny's at once: one shape and its reflection |
+| finished | The herd stands round an old one | Her theme, with a voice fewer each time, and no drum |
+| truce | Every kind of animal on one bank after the fire | Two notes from each, taking care not to touch, over one ground |
+| watcher | The man with the stick is spoken of | Two soft steps and a knock. Very low, the first three notes of her mother's song: he knows it, long before the story says so |
+| without | Neander is gone (chapter 27, and the snow in 7) | Her half of the friendship theme, then silence exactly as long as his |
+| back | He returns | The missing half |
+| truth | They use their word for the truth | The only tune they sing note for note together |
+| unsaid | Somebody says "Na" and hides something | The friendship theme, stopped halfway |
 | kind | Anything done for nothing | The motif below |
 | hearth | Standing still by a fire, in the cave or at night | Pieces of humming, somebody turning a stick over, and gaps |
 | vigil | Something is circling outside the firelight | The cave theme, cut short each time, over a slow heartbeat. It becomes a fight only when an animal commits |
@@ -208,8 +220,8 @@ From `scripts/music-check.mjs` and `scripts/music_sum.py`, on a desktop-class ma
 
 | What | Result |
 | --- | --- |
-| Clipping | None in 36 renders. Highest peak -5.4 dBFS |
-| Loudness | Fights -19 to -21 LUFS, everything else -22 to -28 |
+| Clipping | None in 44 renders. Highest peak -5.4 dBFS |
+| Loudness | Fights -19 to -21 LUFS, everything else -22 to -29 |
 | Tuning, sung and blown instruments | Within 7 cents, except the top of the group voice, 18 flat |
 | Clicks, by a jump detector | None |
 | One simulated hour of mixed play | 3,327 notes, none missed or dropped; at most 14 at once; half of it silence; 2 of 192 sections identical |
@@ -226,5 +238,6 @@ Weak spot in the numbers: danger and fight music is mostly below 200 Hz, which p
 - Whether the wolf's choice pulls both ways, and whether her staying lands.
 - Whether the kindness motif is noticed without being pushed.
 - Whether the silences feel like quiet or like something broke.
+- Whether the two musical clues can be noticed at all, or give too much away.
 - Animal cries, above all the howl, the calf and the mammoth.
 - Balance on a real phone speaker.
