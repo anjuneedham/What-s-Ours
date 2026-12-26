@@ -33,7 +33,7 @@ export async function chair(T: Trip) {
 
 /* ---------- Kurai, Yenisei, Baikal: what to do about it ---------- */
 export async function oldman(T: Trip) {
-  const g = T.g, s = g.story, m = T.kin()[0] ?? T.people()[0], c = T.camp, a = Math.atan2(g.me.pos.x - c.x, g.me.pos.z - c.z), p = T.dry(side(c, a + 0.5, 12)); m.put(p.x, p.z, a); m.face = null; m.pose.sit = true; await s.wait(1);
+  const g = T.g, s = g.story, m = T.kin()[0] ?? T.people()[0], c = T.camp, a = Math.atan2(g.me.pos.x - c.x, g.me.pos.z - c.z), p = T.dry(side(c, a + 0.5, 12)); await g.people.go(m, p, 2.6); m.face = null; m.pose.sit = true; await s.wait(1);
   const v = await pick(s, 'oldman', 'The old man has gone to sit by himself', 'He has left room on the log. He may not know that he has', [{ v: 'sit', label: 'Sit down', at: side(p, a + 1.5, 1.7) }, { v: 'pass', label: 'Go past him', at: T.dry(side(p, a + 0.2, 11)) }]);
   if (v === 'sit') { g.denny.pose = { sit: true }; await T.tell(['She sits. Not near.', 'He does not look up. After a time he takes his stick, and moves it round to his other side, so that it is not between them.', 'Neither of them does anything else. It gets dark at about the usual speed.'], p); } else await says(T, ['She goes past. She can hear him not saying anything. He is good at it. He has had practice.', 'Neander looks back, once. Then he hurries, to be next to her.']);
   g.denny.pose = {};

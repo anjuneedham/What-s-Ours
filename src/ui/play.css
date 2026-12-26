@@ -14,3 +14,7 @@
 .hands button:hover, .hands button:focus-visible { background: #6b351c; border-color: #e8b45c; } .hands svg { width: 48px; height: 48px; fill: none; stroke: #ffdca6; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .hands kbd { font: 700 13px 'Alegreya Sans', sans-serif; opacity: .7; }
 @media (max-width: 560px) { .hands { gap: 6px; } .hands button { width: 23vw; font-size: 14px; padding: 8px 4px; } }
 @media (max-height: 460px) { .hands { bottom: calc(4px + var(--b)); gap: 4px 8px; } .hands p { font-size: 14px; } .hands button { min-height: 62px; font-size: 14px; } .hands svg { width: 34px; height: 34px; } .hands kbd { display: none; } }
+/* Working in time with somebody */
+.beat { position: absolute; left: 50%; bottom: calc(118px + var(--b)); width: min(320px, 56vw); height: 18px; transform: translateX(-50%); border-radius: 9px; background: rgba(24,17,12,.78); box-shadow: 0 0 0 2px #8d5a34; pointer-events: none; }
+.beat.hide { display: none; } .beat i { position: absolute; top: 2px; bottom: 2px; border-radius: 7px; background: #c4672c; } .beat i.yes { background: #b9d18a; } .beat i.no { background: #6b4a3a; } .beat b { position: absolute; top: -6px; width: 6px; height: 30px; margin-left: -3px; border-radius: 3px; background: #fff0d0; box-shadow: 0 0 4px #000; }
+@media (max-height: 460px) { .beat { bottom: calc(84px + var(--b)); } }

@@ -26,6 +26,8 @@ import { Trip } from './journeys';
 import { Wind } from './wind';
 import { Life } from './life';
 import { Road } from './road';
+import { People } from './people';
+import { Village } from './village';
 import { Talk } from './talk';
 import { NOTES, fresh, kitFor, level, load, store, yearOf, type Save, type Skill } from './state';
 import { Story } from './story';
@@ -41,7 +43,7 @@ const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
   scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
-  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; life = new Life(this); talk = new Talk(this);
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
@@ -71,7 +73,7 @@ export class Game {
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
     const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
     b('bsp', 'attack', true); b('bdo', 'dodge'); b('bju', 'jump'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
-    this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.hurt = new Hurt(this); this.burn = new Burn(this); this.hunts = new Hunts(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
+    this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.hurt = new Hurt(this); this.burn = new Burn(this); this.hunts = new Hunts(this); this.village = new Village(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
     this.dressWall();
     this.scenery(); this.ui.title();
@@ -102,8 +104,8 @@ export class Game {
 
   /* ---------- bookkeeping ---------- */
   reset(ch: number) {
-    this.road.clear(); this.hurt.clear(); this.burn.clear(); this.hunts.clear();
-    kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
+    this.road.clear(); this.hurt.clear(); this.burn.clear(); this.hunts.clear(); this.village.clear();
+    kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.people.clear(); this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
     this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.storyTorch = false; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.body.fresh(); this.raft.clear(); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
     this.ui.cine(false); this.ui.fade(0); this.ui.say(''); this.ui.goal('');
     const yr = GROW[yearOf(ch)]; this.denny.grow(yr[0], this); this.neander.grow(yr[1], this);
@@ -172,7 +174,7 @@ export class Game {
       if (f.lit && inv.meat > 0) return { id: 'cook', at: () => f, r: 2.6, label: `Cook meat (${inv.meat})`, hold: 0.8, run: () => { inv.cooked += inv.meat; inv.meat = 0; this.count('cook'); this.gain('fire', 2); audio.play('pick'); } };
       if (inv.wood > 0 && f.fuel < 150) return { id: 'feed', at: () => f, r: 2.6, label: f.lit ? 'Feed the fire (1 wood)' : 'Light the fire (1 wood)', hold: 0.6, run: () => { inv.wood--; f.fuel += 55; this.count('feed'); this.gain('fire', 1); audio.play('chop'); } };
     }
-    if (inv.wood >= 3 && !f && !m.inCave && !this.frozen && (this.warm < 60 || this.sky.night > 0.5) && !this.fireNear(m.pos, 14) && m.pos.y > 0.6 && !this.foeNear(m.pos, 20)) return { id: 'camp', at: () => m.pos, r: 1, label: 'Make a fire here (3 wood)', hold: 1.1, run: () => { inv.wood -= 3; const old = this.fires.filter((q) => q.temp); if (old.length > 2) this.dropFire(old[0]); const n = this.addFire(m.pos.x + Math.sin(m.yaw) * 1.5, m.pos.z + Math.cos(m.yaw) * 1.5); n.fuel = 110; this.gain('fire', 3); audio.play('chop'); } };
+    if (inv.wood >= 3 && !f && !m.inCave && !this.frozen && (this.warm < 60 || this.sky.night > 0.5) && !this.fireNear(m.pos, 14) && m.pos.y > 0.6 && !this.foeNear(m.pos, 20)) return { id: 'camp', at: () => m.pos, r: 1, label: 'Make a fire here (3 wood)', hold: 1.1, run: () => { inv.wood -= 3; const old = this.fires.filter((q) => q.temp && q.fuel < 5e3); if (old.length > 2) this.dropFire(old[0]); const n = this.addFire(m.pos.x + Math.sin(m.yaw) * 1.5, m.pos.z + Math.cos(m.yaw) * 1.5); n.fuel = 110; this.gain('fire', 3); audio.play('chop'); } };
     return null;
   }
   eat() {
@@ -361,7 +363,7 @@ export class Game {
     this.input.active = this.running && !this.ui.open;
     if (this.clock) this.sky.hour = (this.sky.hour + dt * 0.028 * (this.sky.night > 0.5 ? 1.8 : 1)) % 24;
     this.clear -= dt; this.edge -= dt; if (this.running) this.player(dt);
-    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); for (const a of this.animals.slice()) a.update(dt, this); if (this.running && !this.frozen) this.life.update(dt);
+    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); this.village.update(dt); this.people.update(dt); for (const a of this.animals.slice()) a.update(dt, this); if (this.running && !this.frozen) this.life.update(dt);
     // Big animals shove; nobody stands inside a mammoth.
     for (const a of this.animals) if (!a.dead && a.stats.len > 0.7) for (const h of this.party()) for (const b of a.bodies()) { const dx = h.pos.x - b.x, dz = h.pos.z - b.z, d = Math.hypot(dx, dz), r = a.stats.body + 0.3; if (d < r && d > 0.01) { h.pos.x = b.x + (dx / d) * r; h.pos.z = b.z + (dz / d) * r; } }
     this.raft.update(); this.scene.updateMatrixWorld(); this.fly(dt);

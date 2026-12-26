@@ -115,11 +115,13 @@ export class Trip {
 
   /* ---------- the telling ---------- */
   people(near = true) {
-    const g = this.g, s = g.story, c = this.camp; if (this.folk.length) return this.folk; const L = this.l.people.looks; this.folk = s.crowd(L, (i) => ({ x: c.x + Math.sin(i * (TAU / L.length) + 0.4) * 3.1, z: c.z + Math.cos(i * (TAU / L.length) + 0.4) * 3.1 })); this.folk.forEach((q) => { q.drawn = false; q.spears = 0; q.face = c; q.pose.sit = near; q.yaw = q.yawTo(c); }); if (!this.fire) { this.fire = g.addFire(c.x, c.z); this.fire.fuel = 1e5; } return this.folk;
+    const g = this.g, c = this.camp; if (this.folk.length) return this.folk; const n = this.l.people.looks.length; this.folk = g.people.cast(this.l.people.looks.map((_, i) => this.r.id + i), (i) => ({ x: c.x + Math.sin(i * (TAU / n) + 0.4) * 3.1, z: c.z + Math.cos(i * (TAU / n) + 0.4) * 3.1 }), 0, false); this.folk.forEach((q) => { q.face = c; q.pose.sit = near; q.yaw = q.yawTo(c); }); if (!this.fire) { this.fire = g.addFire(c.x, c.z); this.fire.fuel = 1e5; } if (this.r.id === 'yenisei') this.niko(); return this.folk;
   }
   /** The people stay by their fire once you have met them. */
   settle() { if (this.st.plan ? this.st.met : this.st.step === 4 || this.st.step > 5) this.people(); }
   kin() { return this.folk; }
+  /** The small one with red hands: on the far side of a tall stone until somebody finds him, and at the fire ever after. */
+  niko() { const g = this.g, c = this.camp, h = g.people.get('yenisei5'); if (h) return h; const p = this.pillars()[3], a = Math.atan2(this.place.x - p.x, this.place.z - p.z), [k] = g.people.cast(['yenisei5'], () => (this.st.done ? { x: c.x + 2.4, z: c.z + 1.4 } : this.dry({ x: p.x - Math.sin(a) * 6.5, z: p.z - Math.cos(a) * 6.5 })), 0, false); k.pose.sit = true; if (this.st.done) { k.face = c; this.folk.push(k); } return k; }
   /** How much rock and wood stands between a camera and what it looks at. */
   private hid(from: XZ, to: XZ) { let n = 0; const L = gap(from, to), v = new Vector3(); for (let d = 0; d < L - 0.8; d += 0.5) { const x = lerp(from.x, to.x, d / L), z = lerp(from.z, to.z, d / L); v.set(x, 0, z); this.g.flora.collide(v, 0.45); if (Math.hypot(v.x - x, v.z - z) > 0.03) n += d < 1 ? 4 : 1; } return n; }
   /** The nearest turn round a place, starting from the one we want, that can actually see it. */

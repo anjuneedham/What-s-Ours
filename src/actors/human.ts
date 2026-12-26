@@ -34,7 +34,7 @@ export function makeSpear() {
 }
 
 type J = 'hips' | 'spine' | 'head' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'legL' | 'legR' | 'shinL' | 'shinR';
-export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: number; down?: boolean; sit?: boolean; point?: number | null; crouch?: boolean; reach?: boolean; carry?: boolean; stagger?: boolean; torch?: boolean; pitch?: number; /** 0 leaving the ground, 1 about to land. */ hop?: number; landed?: number; swim?: boolean };
+export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: number; down?: boolean; sit?: boolean; point?: number | null; crouch?: boolean; reach?: boolean; carry?: boolean; stagger?: boolean; torch?: boolean; pitch?: number; /** 0 leaving the ground, 1 about to land. */ hop?: number; landed?: number; swim?: boolean; /** Hands at a job: how many strokes a second, near enough. */ work?: number };
 
 const DOWN = new Vector3(0, -1, 0);
 export class HumanModel {
@@ -108,6 +108,7 @@ export class HumanModel {
     if (p.carry) { aL = [-0.75, 0, -0.15]; aR = [-0.75, 0, 0.15]; fL = fR = -1.05; }
     if (p.torch) { aL = [-1.25 + s * 0.05, 0, 0.35]; fL = -0.8; }
     if (p.sit) { hipY = 0.2; lt = [-1.5, -1.42]; kn = [1.75, 1.6]; lean = 0.24; aL = [-0.75, 0, -0.1]; aR = [-0.75, 0, 0.1]; fL = fR = -0.75; headX = 0.08 + br; }
+    if (p.work && mv < 0.3) { const w = Math.sin(this.t * p.work), o = Math.max(0, w); aR = [-0.75 - o * 0.55, 0, 0.1]; fR = -1.15 + o * 0.35; aL = [-0.72, 0, -0.12]; fL = -0.85; lean += 0.1 - o * 0.05; headX = 0.3 + br; kArm = 22; }
     if (p.hop !== undefined) { const t = p.hop, tuck = Math.sin(Math.min(1, t * 1.15) * Math.PI); hipY = 0.87; lean += 0.12 + tuck * 0.12; lt = [-0.35 - tuck * 0.85, 0.35 - tuck * 0.75]; kn = [0.15 + tuck * 1.25, 0.35 + tuck * 1.15]; if (!p.aim) { aL = [-0.9 + t * 0.5, 0, 0.5 + tuck * 0.35]; fL = -0.7; if (!this.spearHand.visible) { aR = [-0.9 + t * 0.5, 0, -0.5 - tuck * 0.35]; fR = -0.7; } } }
     else if (p.landed !== undefined && p.landed < 0.22) { const o = Math.sin((p.landed / 0.22) * Math.PI); hipY -= 0.17 * o; lean += 0.2 * o; lt = lt.map((v) => v - 0.5 * o); kn = kn.map((v) => v + 0.85 * o); }
     if (p.stagger) { lean = -0.3; aL = [-0.8, 0, 0.9]; aR = [-0.8, 0, -0.9]; }

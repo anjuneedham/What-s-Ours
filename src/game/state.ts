@@ -28,6 +28,10 @@ export interface Save {
   road?: import('./road').Memory;
   /** People they have met on the way, and the gestures they learned from them. */
   ties?: import('./talk').Ties;
+  /** The register: where people are, who has died, and what they remember. */
+  people?: import('./people').Book;
+  /** What the small places have seen, and what is in their stores. */
+  towns?: import('./village').Towns;
   /** How often each of them has been looked after, and whether they want that at all. */
   hurt?: import('./hurt').Hurts;
   /** What they have noticed, and what they did when they could have done something else. Missing from old saves: both start empty. */
@@ -62,6 +66,11 @@ export function kitFor(ch: number, s: Save) {
 
 /** Field notes: what is known, and where the story bends it. */
 export const NOTES: Record<string, { t: string; b: string }> = {
+  camps: { t: 'Eight people by a river', b: 'Invention: nobody at the bend was ever found, and there is no sign of anyone in this valley so early. Evidence: groups were small. Much later, about 54,000 years ago, the Neanderthals of Chagyrskaya Cave seem to have lived ten to twenty together, and it was mostly the women who had moved there from somewhere else.' },
+  round: { t: 'Nobody does one thing all day', b: 'Evidence: tools and bones show that people of this time hunted, cut meat, scraped hides, worked wood and gathered plants. Invention: who did what, and when. In this story women and men and the old all do all of it, because there is nothing to show that they did not.' },
+  tending: { t: 'Putting the small ones back', b: 'Invention. Digging sticks from Gantangqing in China are somewhere between 250,000 and 360,000 years old, so people dug for roots. Whether anybody looked after a wild patch is a guess. The first known try at sowing is about 23,000 years ago, by the Sea of Galilee, and that is nearly all of the way from them to us.' },
+  pounding: { t: 'A stone with a hollow in it', b: 'Evidence: at Gesher Benot Ya’aqov in Israel, about 780,000 years ago, people were cracking and pounding nuts, seeds and roots on stones. Invention: that they did it here.' },
+  moved: { t: 'Poles left standing', b: 'Evidence: people moved about with the seasons and the animals. Invention: the seven stones, and leaving the poles for next time. Even the huts at Terra Amata in France, which are about this old, are still argued over.' },
   swim: { t: 'Could they swim?', b: 'Later Neanderthals in Italy seem to have dived for clams, perhaps 90,000 to 100,000 years ago: some shells they used look as if they were taken alive from the sea floor. A few of their skulls have the bony ear growths that cold-water swimmers get. Nobody can say who swam first.' },
   raft: { t: 'The raft is a guess', b: 'The oldest boat ever found, a dugout log from Pesse in the Netherlands, is only about 10,000 years old. Stone tools about a million years old on the island of Flores mean that somebody got across water long before, perhaps by accident. Nobody has found a raft from this time, in Siberia or anywhere else.' },
   skin: { t: 'How did they carry water?', b: 'Nobody knows. Hide and bladder rot away, so no water skin this old has ever been found. But people cannot go much more than a few days without water, and some of them must have worked out how to bring it along. The water skins in this story are a guess.' },
