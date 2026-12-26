@@ -1,181 +1,95 @@
+import { Ambience } from '../audio/ambience';
+import { Bank } from '../audio/bank';
+import { SUITES, type State } from '../audio/compose';
+import { SOUND } from '../audio/creatures';
+import { Director } from '../audio/director';
+import { INST } from '../audio/instruments';
+import { Mix } from '../audio/mix';
+import { Score } from '../audio/score';
+import { THEMES, pitch, type Note } from '../audio/themes';
+import type { Game } from '../game/game';
 import { clamp, rng } from './math';
 
 /**
- * Everything you hear is synthesised: wind, fire, animals, and the invented
- * words. Voices are a buzz pushed through moving vowel formants, so whatever
- * syllables the player coins can actually be spoken by the characters.
+ * Everything you hear is worked out here in the browser; there are no recordings. The parts live in src/audio, and docs/music.md explains them.
+ *
+ *   audio.play('howl', 0.5)      a sound, 0..1
+ *   audio.speak(word, pitch)     a coined word
+ *   audio.cue('mother')          a theme, from the next beat, until its piece is over
+ *   audio.cue('choice')          a written scene: tend, choice, stays, rescue, little, mirror, kind, hearth, craft, cold
+ *   audio.cue('silence', 12)     no music for twelve seconds
+ *   audio.watch(game)            once a frame; the score reads the rest from the game itself
  */
-const VOWELS: Record<string, [number, number, number]> = {
-  a: [760, 1200, 2500], e: [480, 1800, 2500], i: [300, 2200, 2900], o: [470, 860, 2400], u: [330, 760, 2300],
-};
+const MOODS = new Set<string>(['triumph', 'loss', 'silence']), KEY = 'dn-sound';
+/** Which feet for which ground, how much music gives way, and how much of a sound is echo. */
+const LOUD: Record<string, [number, number]> = { hurt: [0.55, 0.5], lion: [0.45, 1.6], bear: [0.5, 1.2], mammoth: [0.35, 2.2], rhino: [0.5, 1.2], moose: [0.55, 1.2], howl: [0.4, 3.4], rumble: [0.4, 3], head: [0.75, 0.25], stomp: [0.8, 0.3], wolf: [0.7, 0.7], cat: [0.6, 1], whine: [0.65, 0.9], calf: [0.65, 0.9] };
+const COMMON = ['hit', 'head', 'throw', 'ground', 'hurt', 'pick', 'chop', 'pop', 'splash', 'ui'];
+const sound = (k: string) => { const s = SOUND[k]; return s ? `s:${k}:${Math.floor(Math.random() * s.takes)}` : `i:${k}:0:${Math.floor(Math.random() * (INST[k]?.takes ?? 1))}`; };
 
 class Audio {
-  ctx: AudioContext | null = null;
-  private out!: GainNode;
-  private noiseBuf!: AudioBuffer;
-  private windG!: GainNode; private windF!: BiquadFilterNode;
-  private fireG!: GainNode; private waterG!: GainNode; private droneG!: GainNode;
-  private r = rng(7);
-  private nextNote = 0; private step = 0;
-  muted = false;
-  tension = 0;
+  ctx: AudioContext | null = null; muted = false; bank!: Bank; mix!: Mix; score!: Score; air!: Ambience; readonly director = new Director();
+  /** Live one-shot sounds, for the tests. */
+  shots = 0; private hidden = false; private armed = false; private near = { fire: 0, water: 0 }; private ground = 'step'; private inCave = false; private lookT = 0; private asked = new Set<string>(); private r = rng((Date.now() & 0xffff) + 7); private calf = false;
 
+  constructor() { try { this.muted = localStorage.getItem(KEY) === 'off'; } catch { /* no storage here */ } }
+  /** Must be called from a tap or a key: browsers do not allow sound before one. */
   start() {
-    if (this.ctx) { void this.ctx.resume(); return; }
-    try { this.ctx = new AudioContext(); } catch { return; }
-    const c = this.ctx;
-    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.8;
-    const comp = c.createDynamicsCompressor();
-    this.out.connect(comp).connect(c.destination);
-    this.noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
-    const d = this.noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    [this.windG, this.windF] = this.bed('bandpass', 320, 0.7, 0.05);
-    [this.fireG] = this.bed('lowpass', 500, 0.5, 0);
-    [this.waterG] = this.bed('bandpass', 1300, 0.5, 0);
-    this.droneG = c.createGain(); this.droneG.gain.value = 0;
-    for (const f of [55, 82.4, 55.4]) {
-      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
-      o.connect(this.droneG); o.start();
-    }
-    this.droneG.connect(this.out);
-    this.nextNote = c.currentTime + 2;
+    if (this.ctx) { this.wake(); return; } if (this.muted) return; try { this.ctx = new AudioContext({ latencyHint: 'balanced' }); } catch { return; }
+    const small = matchMedia('(pointer: coarse)').matches; this.bank = new Bank(small ? 14e6 : 26e6); this.mix = new Mix(this.ctx); this.mix.out.gain.value = this.muted ? 0 : 1; this.score = new Score(this.ctx, this.bank, this.mix, this.r, small ? 13 : 20); this.air = new Ambience(this.ctx, this.bank, this.mix, this.r);
+    this.mix.echo(this.bank); this.bank.ask('s:gust:0'); for (const k of COMMON) this.ready(k); for (const k of ['drum', 'tom', 'wood', 'stomp']) for (let t = 0; t < INST[k].takes; t++) this.bank.ask(`i:${k}:${k === 'drum' ? 1 : k === 'tom' ? 4 : k === 'wood' ? 7 : 0}:${t}`);
+    setInterval(() => this.tick(), 90); this.wake();
   }
-  setMuted(m: boolean) { this.muted = m; if (this.ctx) this.out.gain.value = m ? 0 : 0.8; }
-  suspend(s: boolean) { if (this.ctx) void (s ? this.ctx.suspend() : this.ctx.resume()); }
+  private ready(k: string) { if (this.asked.has(k) || !SOUND[k]) return; this.asked.add(k); for (let t = 0; t < SOUND[k].takes; t++) this.bank.ask(`s:${k}:${t}`); }
+  private get wanted() { return !this.hidden && !this.muted; }
+  private wake() { if (!this.ctx) return; if (this.wanted) { if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {}); } else if (this.ctx.state === 'running') void this.ctx.suspend(); }
+  private tick() { if (!this.ctx || this.ctx.state !== 'running') return; this.mix.echo(this.bank); this.score.tick(this.ctx.currentTime, 0.32); }
+  /** Off means off: the sound card is let go as well, which a phone battery notices. */
+  setMuted(m: boolean) { this.muted = m; try { localStorage.setItem(KEY, m ? 'off' : 'on'); } catch { /* fine */ } if (!this.ctx) { this.start(); return; } this.mix.out.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.03); if (m) setTimeout(() => this.wake(), 160); else this.wake(); }
+  suspend(s: boolean) { this.hidden = s; this.wake(); }
 
-  private bed(type: BiquadFilterType, f: number, q: number, g: number): [GainNode, BiquadFilterNode] {
-    const c = this.ctx!;
-    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
-    const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-    const gn = c.createGain(); gn.gain.value = g;
-    s.connect(fl).connect(gn).connect(this.out); s.start();
-    return [gn, fl];
+  /** Kept from before: how near the fire and the river are. Weather and danger are read by watch. */
+  ambient(_t: number, _storm: number, fire: number, water: number, _danger: number) { this.near.fire = fire; this.near.water = water; }
+  watch(g: Game) {
+    if (!this.armed) { this.armed = true; const f = () => this.start(); addEventListener('pointerdown', f, { passive: true }); addEventListener('keydown', f); }
+    const c = this.ctx; if (!c || c.state !== 'running') return; const now = performance.now() / 1000, dt = now - this.lookT; if (dt < 0.12) return; this.lookT = now; const l = this.director.look(g, now, Math.min(dt, 0.3), this.near.fire), t = c.currentTime;
+    this.score.set(l.mood); if (l.event === 'win') this.cue('triumph'); if (l.event === 'lost') this.cue('loss'); if (l.event === 'mark') this.sting('mark'); if (l.event === 'kind') { if (l.mood.state === 'scene') this.sting('kind'); else this.cue('kind'); } if (l.event === 'stays') this.cue('stays'); for (const k of l.kinds) this.ready(k === 'calf' ? 'calf' : k); this.calf = l.kinds.includes('calf');
+    const a = l.air; a.fire = this.near.fire; a.water = this.near.water; this.air.update(t, a, (n, v, far, pan) => this.shot(n.startsWith('i:') ? n.slice(2) : n, v, far, pan, this.mix.amb)); if (a.cave !== this.inCave) { this.inCave = a.cave; this.mix.sfxSend.gain.setTargetAtTime(a.cave ? 0.42 : 0.05, t, 0.3); }
+    this.ground = a.cave ? 'rock' : a.place === 'chara' ? 'sand' : a.place === 'baikal' && g.me.pos.y < 0.4 ? 'glaze' : a.season === 'autumn' && a.trees > 0.3 ? 'leaf' : a.high > 0.6 ? 'rock' : 'step'; this.ready(this.ground); this.ready(g.snowy && !a.cave ? 'snow' : 'splash');
   }
+  /** Ask for music by hand. Names: any theme in themes.ts, or 'triumph', 'loss', 'silence'. `sec` is how long it may last. */
+  cue(name: string, sec = 90) { const c = this.ctx; if (!c) return; if (MOODS.has(name)) this.score.cue(name as State, [], c.currentTime, name === 'silence' ? (sec === 90 ? 20 : sec) : 30); else if (SUITES[name]) this.score.cue('scene', [], c.currentTime, sec, name); else if (THEMES[name]) this.score.cue('scene', [name], c.currentTime, sec); }
+  /** The story is telling something: music leans back, and listens for what it is about. */
+  line(text: string) { this.director.heard(text, performance.now() / 1000); if (this.ctx) this.mix.under(1.2 + text.length * 0.05); }
 
-  /** Per-frame ambience: storm strength, distance-attenuated fire and river. */
-  ambient(t: number, storm: number, fire: number, water: number, danger: number) {
-    const c = this.ctx; if (!c) return;
-    const n = c.currentTime;
-    this.windG.gain.setTargetAtTime(0.035 + storm * 0.16 + Math.sin(t * 0.31) * 0.012, n, 0.5);
-    this.windF.frequency.setTargetAtTime(300 + Math.sin(t * 0.23) * 110 + storm * 260, n, 0.5);
-    this.fireG.gain.setTargetAtTime(fire * 0.16, n, 0.2);
-    this.waterG.gain.setTargetAtTime(water * 0.07, n, 0.4);
-    this.tension = danger;
-    this.droneG.gain.setTargetAtTime(danger * 0.075, n, 0.7);
-    if (fire > 0.15 && Math.random() < 0.09) this.burst(0.02, 2400 + Math.random() * 2500, fire * 0.14, 'highpass');
-    if (n > this.nextNote) this.music(n);
+  /** One sound from the bank. Far things are duller and more echo than sound. */
+  private shot(k: string, vol: number, far = 0, pan = 0, out: AudioNode = this.mix.sfx, late = 0) {
+    const c = this.ctx; if (!c || c.state !== 'running' || vol < 0.015 || this.shots > 22) return; const clip = this.bank.get(sound(k)); if (!clip) { if (late < 8) setTimeout(() => this.shot(k, vol, far, pan, out, late + 1), 50); return; }
+    const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), L: AudioNode[] = [s, g, p]; s.buffer = clip.b; s.playbackRate.value = 0.94 + Math.random() * 0.12; g.gain.value = vol; p.pan.value = clamp(pan, -0.9, 0.9); let from: AudioNode = s;
+    if (far > 0.12) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000 * (1 - far) ** 2 + 700; s.connect(f); from = f; L.push(f); const w = c.createGain(); w.gain.value = far * 0.4; p.connect(w).connect(this.mix.room); L.push(w); }
+    from.connect(g).connect(p).connect(out); this.shots++; s.onended = () => { this.shots--; L.forEach((n) => n.disconnect()); }; s.start(t);
   }
-
-  /** A sparse bone flute in calm; a hide drum when something is hunting you. */
-  private music(n: number) {
-    if (this.tension > 0.3) {
-      this.thump(n, this.step % 4 === 0 ? 74 : 58, 0.42);
-      this.nextNote = n + (this.step % 4 === 3 ? 0.18 : 0.36);
-    } else {
-      const scale = [293.7, 349.2, 392, 440, 523.3, 587.3];
-      if (this.step % 7 < 4) this.flute(n, scale[Math.floor(this.r() * 6)], 0.9 + this.r() * 1.4);
-      this.nextNote = n + (this.step % 7 === 6 ? 7 : 0.9 + this.r() * 0.9);
-    }
-    this.step++;
-  }
-  private flute(t: number, f: number, d: number) {
-    const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), v = c.createOscillator(), vg = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.12);
-    v.frequency.value = 4.6; vg.gain.value = 3.5; v.connect(vg).connect(o.frequency);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.045, t + 0.16); g.gain.linearRampToValueAtTime(0, t + d);
-    o.connect(g).connect(this.out); o.start(t); v.start(t); o.stop(t + d); v.stop(t + d);
-    this.burst(d, f * 2, 0.012, 'bandpass', t);
-  }
-  private thump(t: number, f: number, g0: number) {
-    const c = this.ctx!, o = c.createOscillator(), g = c.createGain();
-    o.frequency.setValueAtTime(f * 1.8, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
-    g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-    o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.34);
-  }
-  private burst(d: number, f: number, g0: number, type: BiquadFilterType = 'bandpass', t = this.ctx!.currentTime) {
-    const c = this.ctx!, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.noiseBuf; fl.type = type; fl.frequency.value = f; fl.Q.value = 1;
-    g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
-    s.connect(fl).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + d + 0.02);
-  }
-
-  private growlTone(f0: number, f1: number, d: number, g0: number, formant: number, rough = 28, type: OscillatorType = 'sawtooth') {
-    const c = this.ctx!; const t = c.currentTime;
-    const o = c.createOscillator(), am = c.createOscillator(), amg = c.createGain(), fl = c.createBiquadFilter(), g = c.createGain(), g2 = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
-    am.frequency.value = rough; amg.gain.value = 0.45; am.connect(amg).connect(g2.gain); g2.gain.value = 0.55;
-    fl.type = 'bandpass'; fl.frequency.value = formant; fl.Q.value = 1.4;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + d * 0.15); g.gain.linearRampToValueAtTime(0, t + d);
-    o.connect(fl).connect(g2).connect(g).connect(this.out); o.start(t); am.start(t); o.stop(t + d); am.stop(t + d);
-  }
-
   play(name: string, vol = 1) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    switch (name) {
-      case 'step': this.burst(0.07, 380 + Math.random() * 200, 0.05 * vol, 'lowpass'); break;
-      case 'snow': this.burst(0.12, 1600 + Math.random() * 500, 0.035 * vol); break;
-      case 'splash': this.burst(0.25, 900, 0.12 * vol); break;
-      case 'throw': this.burst(0.22, 1100, 0.2 * vol); break;
-      case 'hit': this.thump(t, 90, 0.4 * vol); this.burst(0.09, 700, 0.3 * vol); break;
-      case 'head': this.thump(t, 120, 0.6 * vol); this.burst(0.05, 2200, 0.4 * vol); this.burst(0.16, 500, 0.35 * vol, 'bandpass', t + 0.03); break;
-      case 'ground': this.burst(0.08, 240, 0.35 * vol, 'lowpass'); break;
-      case 'hurt': this.thump(t, 60, 0.6 * vol); break;
-      case 'pick': this.burst(0.06, 1500, 0.14); this.burst(0.05, 2100, 0.1, 'bandpass', t + 0.07); break;
-      case 'chop': this.burst(0.05, 1900, 0.3); this.thump(t, 170, 0.2); break;
-      case 'ui': this.burst(0.03, 2600, 0.12); break;
-      case 'learn': [293.7, 440, 587.3].forEach((f, i) => this.flute(t + i * 0.16, f, 1.1)); this.thump(t, 65, 0.4); break;
-      case 'chapter': this.thump(t, 52, 0.8); this.thump(t + 0.45, 52, 0.7); this.flute(t + 0.7, 293.7, 2.6); break;
-      case 'cat': this.growlTone(120, 70, 0.9, 0.5 * vol, 520, 34); break;
-      case 'hyena': [0, 0.17, 0.32].forEach((d, i) => setTimeout(() => this.ctx && this.growlTone(420 + i * 90, 600, 0.16, 0.22 * vol, 1100, 18), d * 1000)); break;
-      case 'wolf': this.growlTone(170, 110, 0.6, 0.3 * vol, 600, 40); break;
-      case 'whine': this.growlTone(620, 420, 0.7, 0.14 * vol, 900, 7, 'triangle'); break;
-      case 'bark': this.growlTone(330, 170, 0.16, 0.5 * vol, 800, 50); break;
-      case 'moose': this.growlTone(190, 120, 1.3, 0.45 * vol, 420, 14); break;
-      case 'bear': this.growlTone(95, 60, 1.2, 0.6 * vol, 380, 24); break;
-      case 'lion': this.growlTone(110, 62, 1.5, 0.6 * vol, 440, 27); this.growlTone(55, 40, 1.4, 0.4 * vol, 160, 13); break;
-      case 'horse': this.growlTone(620, 380, 0.8, 0.2 * vol, 1200, 16); break;
-      case 'rhino': this.growlTone(130, 80, 0.9, 0.6 * vol, 300, 20); this.burst(0.5, 500, 0.3 * vol, 'lowpass'); break;
-      case 'howl': this.growlTone(330, 560, 2.2, 0.16 * vol, 700, 5, 'triangle'); break;
-      case 'clear': this.flute(t, 880, 0.5); this.thump(t, 45, 0.6); break;
-      case 'found': [220, 293.7, 440, 587.3, 659.3].forEach((f, i) => this.flute(t + i * 0.2, f, 1.6)); break;
-      case 'deer': this.growlTone(420, 260, 0.4, 0.2 * vol, 900, 20); break;
-      case 'mammoth': this.growlTone(230, 520, 1.5, 0.5 * vol, 950, 46); this.growlTone(48, 38, 1.8, 0.7 * vol, 130, 11); break;
-      case 'rumble': this.growlTone(42, 34, 2.2, 0.8 * vol, 110, 8); break;
-      case 'stomp': this.thump(t, 38, 0.8 * vol); break;
-    }
+    if (!this.ctx) return; if (name === 'learn' || name === 'chapter' || name === 'found' || name === 'clear') { this.sting(name); return; }
+    if (name === 'step') name = this.ground; else if (name === 'snow' && this.inCave) name = 'rock'; else if (name === 'whine' && this.calf) name = 'calf'; const d = LOUD[name]; if (d && vol > 0.25) this.mix.duck(1 - (1 - d[0]) * Math.min(1, vol), d[1]);
+    const beast = !!d && !['hurt', 'head', 'stomp'].includes(name); this.shot(name, Math.min(1.25, vol) * (name === 'howl' || name === 'whine' ? 0.9 : 1), beast ? clamp(0.75 - vol * 0.8) : 0, (Math.random() - 0.5) * (beast ? 0.5 : 0.16)); if (beast && !this.asked.has(name)) this.ready(name);
   }
-
+  /** Small musical signs, always in the key of wherever you are. */
+  private sting(name: string) {
+    const c = this.ctx; if (!c || c.state !== 'running' || !this.score.mood) return; const m = this.score.mood, p = m.place, t = c.currentTime + 0.05, q = 0.42, say = (n: Note[], i: string, oct: number, v: number, at = 0, k = q) => { let b = 0; for (const [s, d] of n) { if (s !== null) this.score.note({ b: 0, d, i, hz: pitch(p, s, oct), v, s: 'colour' }, t + at + b * k + Math.random() * 0.02, k); b += d; } }, hit = (i: string, v: number, at: number, s = 0, oct = 0) => this.score.note({ b: 0, d: 1, i, hz: pitch(p, s, oct), v, s: 'colour' }, t + at, q);
+    const th = THEMES[m.themes[0]] ?? THEMES.friend; if (name === 'clear') { hit('breath', 0.9, 0); hit('drum', 0.7, 0.02); hit('stone', 0.4, 0.05, 7, 2); return; } this.mix.duck(0.6, name === 'chapter' ? 3 : 1.6);
+    if (name === 'learn') { hit('wood', 0.6, 0, 0, 2); hit('wood', 0.6, 0.2, 4, 2); say([[0, 0.6], [4, 2.4]], m.stage ? 'oo' : 'hum', m.stage ? 2 : 1, 0.62, 0.36); if (m.stage) say([[0, 2]], 'low', 1, 0.5, 0.7); }
+    if (name === 'found') { say([[0, 0.5], [2, 0.5], [4, 0.5], [7, 2]], 'stone', 2, 0.52, 0, 0.34); say([[4, 1], [8, 3]], 'flute', 2, 0.42, 0.55); hit('teeth', 0.5, 0.5); }
+    if (name === 'kind') say(THEMES.kind.notes, m.stage ? 'low' : 'hum', 1, 0.5, 0.3, 0.72);
+    if (name === 'mark') { hit('teeth', 0.8, 0); hit('teeth', 0.55, 0.45); say(THEMES.mother.notes.slice(0, 5), 'flute', 2, 0.5, 0.7, 0.5); }
+    if (name === 'chapter') { hit('drum', 0.95, 0); hit('stomp', 0.6, 0.01); hit('drum', 0.8, 0.62); say(th.notes.slice(0, Math.min(th.cut, 4)), m.stage < 2 ? 'hum' : 'kin', 1, 0.6, 1.1, 0.52); hit('teeth', 0.5, 1); }
+  }
   /** Speak a coined word. `pitch` separates the two friends. */
-  speak(word: string, pitch = 170) {
-    const c = this.ctx; if (!c) return;
-    let t = c.currentTime + 0.02;
-    const w = word.toLowerCase();
-    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(pitch * 1.06, t);
-    const env = c.createGain(); env.gain.value = 0;
-    const fs = [0, 1, 2].map((i) => {
-      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 7 + i * 2;
-      const g = c.createGain(); g.gain.value = [1.3, 0.7, 0.25][i];
-      o.connect(f).connect(g).connect(env); return f;
-    });
-    env.connect(this.out); o.start(t);
-    for (const ch of w) {
-      const v = VOWELS[ch];
-      if (v) {
-        fs.forEach((f, i) => f.frequency.setTargetAtTime(v[i], t, 0.025));
-        env.gain.setTargetAtTime(0.55, t, 0.02); t += 0.17; env.gain.setTargetAtTime(0.28, t - 0.03, 0.03);
-      } else if ('mnlrwy'.includes(ch)) {
-        fs[0].frequency.setTargetAtTime(260, t, 0.015); env.gain.setTargetAtTime(0.22, t, 0.02); t += 0.09;
-      } else if (/[a-z]/.test(ch)) {
-        env.gain.setTargetAtTime(0, t, 0.008);
-        this.burst('shf'.includes(ch) ? 0.12 : 0.035, 'ks'.includes(ch) ? 2600 : 1300, 0.14, 'bandpass', t + 0.02);
-        t += 0.075;
-      }
-    }
-    o.frequency.linearRampToValueAtTime(pitch * 0.86, t);
-    env.gain.setTargetAtTime(0, t, 0.05); o.stop(t + 0.4);
+  speak(word: string, pitch = 170, late = 0) {
+    const c = this.ctx, w = word.toLowerCase().replace(/[^a-z ]/g, '').slice(0, 40); if (!c || !w || c.state !== 'running') return; const clip = this.bank.get(`w:${w}:${Math.round(pitch)}`); if (!clip) { if (late < 14) setTimeout(() => this.speak(word, pitch, late + 1), 40); return; }
+    this.mix.duck(0.5, clip.b.duration); const s = c.createBufferSource(), g = c.createGain(); s.buffer = clip.b; s.playbackRate.value = 0.98 + Math.random() * 0.04; s.connect(g).connect(this.mix.voice); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start();
   }
+  /** Numbers for the tests: nothing here should grow with time. */
+  stats() { return this.ctx ? { state: this.ctx.state, mood: this.score.mood?.state, themes: this.score.mood?.themes, now: this.score.playing, rest: +this.score.resting.toFixed(1), notes: this.score.alive, peak: this.score.peak, played: this.score.played, missed: this.score.missed, dropped: this.score.dropped, shots: this.shots, clips: this.bank.size, mb: +(this.bank.bytes / 1e6).toFixed(1) } : null; }
 }
 export const audio = new Audio();
 export const near = (d: number, r: number) => clamp(1 - d / r) ** 1.5;
