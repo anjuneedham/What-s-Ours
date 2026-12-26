@@ -17,7 +17,8 @@ export class Animal {
   slow = 0; hits = 0; charges = 0; unease = 0; alert = 0; quarry: Animal | null = null; sulk = 0;
   onFlee: (() => void) | null = null;
   /** One of the valley's own animals, not part of the story: it hunts, grazes and dies whether or not anyone is watching. */
-  wild = false;
+  wild = false; /** What it is running down, what it is eating, what it is getting away from, and how long it stays full. */
+  game: Animal | null = null; eating: Animal | null = null; fear: { x: number; z: number } | null = null; scare: { x: number; z: number } | null = null; chase: Animal | null = null; killer: Animal | null = null; fed = 0; wait = Math.random() * 6; private fearT = 0; private runT = 0;
   private side = Math.random() < 0.5 ? 1 : -1; private struck = false; private yell = 0; private biteT = 0; private step = 0; private hop = 0;
 
   constructor(readonly kind: Kind, public brain: Brain, x: number, z: number) {
@@ -56,7 +57,29 @@ export class Animal {
     else if (this.brain === 'brute') { this.hostile = true; if (!['charge', 'swipe', 'stun', 'warn', 'blow'].includes(this.mode)) this.set('warn', 0.9); this.voice(1); }
     else if (this.brain === 'mammoth') { this.hostile = true; if (this.mode === 'idle') this.set('warn', 1.3); }
     else if (this.brain === 'gentle') this.unease = 1;
-    else if (this.brain === 'predator') { this.hostile = true; if (head) { this.set('recover', 1.1); this.charging = false; } if (this.kind === 'hyena' && this.hp < this.stats.hp * 0.3) this.set('run', 9); }
+    else if (this.brain === 'predator') { this.hostile = true; if (head) { this.set('recover', 1.1); this.charging = false; } if (this.eating) this.eating = null; if (this.kind === 'hyena' && this.hp < this.stats.hp * 0.3) this.set('run', 9); }
+  }
+  /** Bolt from a place, not from a person. */
+  spook(from: { x: number; z: number }, t: number) { if (this.dead) return; this.scare = { x: from.x, z: from.z }; if (this.mode !== 'flee') { this.set('flee', t); this.onFlee?.(); } }
+  scared(from: { x: number; z: number }, t: number) { this.fear = { x: from.x, z: from.z }; this.fearT = t; this.game = this.eating = null; this.wait = 8; }
+  quarryFood(a: Animal) { this.eating = a; this.game = null; }
+  pose() { return this.model.pose.crouch > 0.3 && this.speed < 3; }
+  /** Dies without a person having had anything to do with it. */
+  private perish(by: Animal, g: Game) { if (this.dead) return; this.dead = true; this.deadT = 0; this.hp = 0; this.killer = by; this.hostile = this.charging = false; this.model.pose = { ...this.model.pose, flop: 1, wag: 0, crouch: 0, jaw: 0.3, headDown: 0, headUp: 0, rear: 0 }; this.voice(0.6); g.fx.puff(this.chest(), '#8d7a58', 9, 1.6); g.carcass(this); g.life.say('kill', this); }
+  /** Its own business: stalk, run something down, eat, sleep it off. False when it has none, and may think about people. */
+  private life(dt: number, g: Game) {
+    const p = this.model.pose; this.fed -= dt; this.wait -= dt; p.crouch = damp(p.crouch, 0, 5, dt); p.headDown = 0;
+    if (this.fear) { this.go(dt, this.yawTo(this.fear) + Math.PI, this.stats.run * 0.8); if ((this.fearT -= dt) < 0) { this.fear = null; this.home.copy(this.pos); } return true; }
+    const e = this.eating; if (e) {
+      if (!g.animals.includes(e) || e.taken >= 1) { this.eating = null; return true; } const d = this.dist(e.pos), r = this.stats.len + e.stats.len + 0.5;
+      if (d > r) this.go(dt, this.yawTo(e.pos), d > 14 ? 4.4 : 2.2); else { this.go(dt, this.yawTo(e.pos), 0); p.headDown = 1; p.jaw = 0.5 + Math.sin(this.fed * 5) * 0.4; e.taken = Math.min(1, e.taken + dt / (26 + e.stats.meat * 7)); if (e.taken >= 1) { this.fed = 150; this.eating = null; this.home.copy(this.pos); } } return true;
+    }
+    const q = this.game; if (q) {
+      if (q.dead || !g.animals.includes(q)) { this.game = null; if (q.dead) this.eating = q; return true; } const d = this.dist(q.pos);
+      if (d > 17 && q.mode !== 'flee') { this.mode = 'stalk'; p.crouch = 0.6; p.headDown = 0.25; this.runT = 0; this.go(dt, this.yawTo(q.pos), 2.6); return true; }
+      this.mode = 'idle'; this.runT += dt; this.go(dt, this.yawTo(q.pos), this.stats.run * (this.runT < 5 ? 1.16 : 0.92), 6); if (d < this.stats.len + q.stats.len + 0.7) { q.perish(this, g); this.game = null; this.eating = q; this.voice(0.6); } else if (this.runT > 9) { this.game = null; this.wait = 16; this.runT = 0; this.home.copy(this.pos); g.life.say('miss', this); } return true;
+    }
+    return false;
   }
   voice(v = 1) { if (this.yell > 0) return; this.yell = 0.9; audio.play({ wolf: 'wolf', hyena: 'hyena', cat: 'cat', deer: 'deer', moose: 'moose', mammoth: 'mammoth', calf: 'whine', bear: 'bear', lion: 'lion', horse: 'horse', rhino: 'rhino' }[this.kind], v); }
 
@@ -98,9 +121,9 @@ export class Animal {
     const p = this.model.pose, h = g.nearest(this.pos);
     if (this.mode === 'flee') {
       p.headDown = 0; p.headUp = 0.4; const worn = this.hp < this.stats.hp * 0.65 ? 0.66 : 1;
-      let a = this.yawTo(h.pos) + Math.PI; if (Math.hypot(this.pos.x, this.pos.z) > LIMIT * 0.82) a = this.yawTo({ x: 0, z: 40 });
+      const from = this.scare ?? h.pos; let a = this.yawTo(from) + Math.PI; if (this.scare && this.dist(h.pos) < 9) a = this.yawTo(h.pos) + Math.PI; if (Math.hypot(this.pos.x, this.pos.z) > LIMIT * 0.82) a = this.yawTo({ x: 0, z: 40 });
       this.go(dt, a + Math.sin(this.t * 1.7) * 0.5, this.stats.run * worn, 4);
-      if (this.t < 0 && this.dist(h.pos) > 24) { this.set('idle', 2); this.alert = 0.3; this.home.copy(this.pos); }
+      if (this.t < 0 && this.dist(from) > 24) { this.scare = null; this.set('idle', 2); this.alert = 0.3; this.home.copy(this.pos); }
       return;
     }
     const a = this.noticed(dt, g, 21);
@@ -112,6 +135,8 @@ export class Animal {
   protected predator(dt: number, g: Game) {
     const p = this.model.pose, st = this.stats, K = PRED[this.kind]!;
     if (this.mode === 'run') { const h = g.nearest(this.pos); this.hostile = false; this.go(dt, this.yawTo(h.pos) + Math.PI, st.run); if (this.t < 0 || this.dist(h.pos) > 70) g.remove(this); return; }
+    if (this.wild && !this.hostile) { const q = g.nearest(this.pos, true), d = this.dist(q.pos), busy = this.life(dt, g), full = this.fed > 0 || !!this.eating, near2 = full ? 5.5 : this.game ? 9 : 18 + clamp(g.wind.scent(q.pos, this.pos) * 0.35, -4, 10) + (g.save.inv.meat > 0 ? 5 : 0);
+      if (d < 13 && full && Math.random() < dt * 0.6) this.voice(0.5); if (d > near2 || this.fear) { if (!busy) this.wander(dt, 16, st.walk); return; } this.hostile = true; this.target = q; this.eating = this.game = null; this.voice(0.8); }
     if (!this.target || this.target.down) this.target = g.nearest(this.pos, true);
     const h = this.target; if (!h || g.frozen) { this.go(dt, this.yaw, 0); return; }
     const d = this.dist(h.pos), a = this.yawTo(h.pos);
@@ -142,6 +167,7 @@ export class Animal {
   /** Heavy charger: warn, commit, and pay for it if there is a tree in the way. */
   protected brute(dt: number, g: Game) {
     const p = this.model.pose, K = BRUTE[this.kind]!, h = this.target && !this.target.down ? this.target : g.nearest(this.pos), d = this.dist(h.pos), a = this.yawTo(h.pos), arm = this.stats.len + 2.1; p.swing = damp(p.swing, 0, 7, dt);
+    if (this.chase && !this.hostile) { const q = this.chase; if (q.dead || q.fear || this.dist(q.pos) > 20) this.chase = null; else { p.headDown = 0.5; this.go(dt, this.yawTo(q.pos), 6.8, 4); if (this.dist(q.pos) < this.stats.len + 1.6) { this.voice(0.8); q.scared(this.pos, 6); g.life.say('shove', this); this.chase = null; this.home.copy(this.pos); } return; } }
     switch (this.mode) {
       case 'warn': this.charging = true; if (this.kind === 'bear') p.rear = 1.3; else p.headDown = 0.55; this.go(dt, a, 0, 6); if (this.t < 0) this.set('charge', K.dur); break;
       case 'charge': {
@@ -166,7 +192,7 @@ export class Animal {
   /** Standing off balance: every hit counts for more. */
   get open() { return ['recover', 'stun', 'blow'].includes(this.mode); }
   /** Back to where the encounter began. */
-  calm() { if (this.dead) return; this.hp = this.stats.hp; this.mode = 'idle'; this.t = 2; this.hostile = this.charging = false; this.alert = this.unease = 0; this.target = null; this.quarry = null; this.speed = 0; this.put(this.home.x, this.home.z); Object.assign(this.model.pose, { crouch: 0, rear: 0, swing: 0, trunk: 0, headDown: 0, headUp: 0 }); }
+  calm() { if (this.dead) return; this.hp = this.stats.hp; this.mode = 'idle'; this.t = 2; this.hostile = this.charging = false; this.alert = this.unease = 0; this.target = null; this.quarry = null; this.game = this.eating = this.chase = null; this.fear = this.scare = null; this.speed = 0; this.put(this.home.x, this.home.z); Object.assign(this.model.pose, { crouch: 0, rear: 0, swing: 0, trunk: 0, headDown: 0, headUp: 0 }); }
 
   protected mammoth(dt: number, g: Game) {
     const p = this.model.pose, h = this.target && !this.target.down ? this.target : g.nearest(this.pos, true) ?? g.me, d = this.dist(h.pos), a = this.yawTo(h.pos);
