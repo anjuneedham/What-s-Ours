@@ -8,6 +8,7 @@ import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import { GROW, makeSpear } from '../actors/human';
 import { Hunter } from '../actors/hunter';
+import { shadeWith } from '../actors/light';
 import { Mold, ball, loft, spike } from '../actors/mold';
 import { audio, near } from '../core/audio';
 import { Input } from '../core/input';
@@ -66,7 +67,7 @@ export class Game {
     this.sky = new Sky(this.scene, small ? 1024 : 2048); this.count0 = small ? 8000 : 24000; this.flora = new Flora(this.count0); this.fx = new Fx(small ? 1100 : 2600);
     this.scene.add(this.sky.group, this.soil, this.lake, this.homeOnly, this.flora.group, this.fx.group, this.beam, this.fill, this.birds.mesh, this.denny.model.root, this.neander.model.root);
     this.homeOnly.add(makeCave(), this.wall.group, makeWonders(), ...this.cairns); this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
-    this.makeNodes(); this.ui = new UI(this);
+    shadeWith(this.scene, this.sky.sun); this.makeNodes(); this.ui = new UI(this);
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
     const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
     b('bsp', 'attack', true); b('bdo', 'dodge'); b('bju', 'jump'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
@@ -330,6 +331,11 @@ export class Game {
   }
   /** Seconds of play so far. */
   get clockwork() { return this.time; }
+  /** What is too far off to see well is drawn simply, or not at all. */
+  private thin(e: Vector3) {
+    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; for (const h of [this.denny, this.neander, ...this.extras]) h.model.detail(h !== this.me && Math.hypot(h.pos.x - e.x, h.pos.z - e.z) > near);
+    for (const n of this.nodes) n.mesh.visible = n.full && (n.x - e.x) ** 2 + (n.z - e.z) ** 2 < reach * reach;
+  }
   screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
   private guide() {
     const t = !this.frozen && !this.cam.cut ? this.target?.() ?? null : null; this.beam.visible = !!t;
@@ -369,7 +375,7 @@ export class Game {
       this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
-    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
+    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
     if (this.time - this.shoreT > 0.5) { this.shoreT = this.time; this.shoreD = shore(e.x, e.z); } audio.ambient(this.time, this.sky.storm, near(fd, 14), REG?.ice ? 0 : near(this.shoreD, 42), foe ? 1 : 0); audio.watch(this); this.ui.update(dt); this.input.flush();
   }

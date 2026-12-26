@@ -3,6 +3,7 @@ import { clamp, damp, lerp, noise, rng, smooth } from '../core/math';
 import { Mold, ball, loft, mix, type Ring } from './mold';
 import { coat, furred, thin } from './fur';
 import { clothe, wear, type Wear } from './wardrobe';
+import { lightGeo, plain, shade } from './light';
 import { H, beardGeo, bodyGeo, clothMat, furMat, hairGeo, hairMat, maneGeo, skinMat, smallMat, type Base } from './people';
 
 export interface Look {
@@ -41,6 +42,7 @@ export class HumanModel {
   /** Set by a scene to hold an expression; left empty, the face follows what the body is doing. */
   mood: Mood | null = null; private brow: SkinnedMesh; private gaze = 0; private seed = Math.random() * 99;
   private x = {} as Record<string, Object3D>; private ph = 0; private t = Math.random() * 9; private k = 1; private face: SkinnedMesh; private blinkT = 2 + Math.random() * 3; private grip: { o: Object3D; ax: Vector3; q: number }[] = []; private curl = 0;
+  private fine: Object3D[] = []; private rough!: SkinnedMesh; private stand!: { o: Object3D; seen: boolean }; private far = false;
 
   constructor(readonly look: Look) {
     const L = look, r = rng(L.seed), base: Base = L.base ?? (L.female ? (L.height > 1.5 ? 'woman' : 'girl') : L.beard || L.height > 1.63 ? 'man' : 'boy'), B = H.bodies[base], x = this.x, j = this.j;
@@ -64,9 +66,11 @@ export class HumanModel {
     const styles = Object.keys(B.hair).filter((h) => !h.startsWith('@')), style = L.style && B.hair[L.style] ? L.style : L.tied ? styles.find((s) => s.startsWith('ponytail')) ?? styles[1] : styles[Math.floor(r() * styles.length)];
     const sx = L.female ? 'f' : 'm'; if (!W0.hood) { put(hairGeo(base, style), hairMat(style, L.hair)); if (L.hairLen) put(maneGeo(base, L.hair, L.tied ? 0.09 : L.hairLen, L.tied ? 0.2 : L.female ? 0.6 : 0.95, L.seed, !L.female), furMat()); }
     put(hairGeo(base, '@eyes'), smallMat('eye_' + sx), false); this.brow = put(hairGeo(base, L.female ? '@browf' : '@brow'), smallMat('brow_' + sx, L.hair), false); if (L.female) put(hairGeo(base, '@lash'), smallMat('lash'), false); if (L.beard && L.height >= 1.68) put(beardGeo(base, L.hair, 0.5), furMat(), false);
+    this.rough = put(lightGeo(base, L.seed + JSON.stringify(W0) + L.height, on.cloth, L.skin, L.hair, W0.hood ? null : style), plain()); this.rough.visible = false; this.stand = shade(this.rough);
     const W = L.width;
     if (L.ochre) { const nk = new Mold(), e = J('neck'); for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.27; nk.add(ball(Math.sin(a) * 0.082, -0.035 - Math.cos(a) * 0.05, Math.cos(a) * 0.088 + 0.028, 0.0085, 0.014, 0.007, 6), i === 4 ? '#a63d1c' : '#e6dcc4'); } const m = nk.build(0.2); m.position.copy(e).sub(J('chest')); chest.add(m); }
-    const pouch = new Mold().add(ball(0, 0, 0, 0.055, 0.07, 0.036), '#5b3f28').add(ball(0, 0.045, 0.012, 0.05, 0.02, 0.034), '#3a2718').build(0.4); pouch.position.set(0.15, 0.03, 0.085); hips.add(pouch);
+    const pouch = new Mold().add(ball(0, 0, 0, 0.055, 0.07, 0.036), '#5b3f28').add(ball(0, 0.045, 0.012, 0.05, 0.02, 0.034), '#3a2718').build(0.4); pouch.position.set(0.15, 0.03, 0.085); pouch.castShadow = false; hips.add(pouch);
+    this.fine = [...body.children.filter((q) => q !== this.rough && (q as Mesh).isMesh), pouch]; for (const q of this.fine) q.castShadow = false;
     // The great moose cloak: only worn once it has been earned.
     const cl = new Mold();
     const key: Ring[] = [[0, 0.42, -0.02, 0.13 * W, 0.11], [0, 0.37, -0.03, 0.225 * W, 0.15], [0, 0.22, -0.055, 0.245 * W, 0.165], [0, -0.05, -0.085, 0.25 * W, 0.16], [0, -0.42, -0.12, 0.27 * W, 0.16], [0, -0.44, -0.12, 0.24 * W, 0.13]];
@@ -132,5 +136,7 @@ export class HumanModel {
     set('legL', lt[0]); set('legR', lt[1]); set('shinL', kn[0]); set('shinR', kn[1]);
     this.spearHand.rotation.x = damp(this.spearHand.rotation.x, spear, 18, dt);
   }
+  /** Far off, the light body; close to, everything. */
+  detail(far: boolean) { if (far === this.far) return; this.far = far; for (const q of this.fine) q.visible = !far; this.rough.visible = this.stand.seen = far; }
   headPos(v = new Vector3()) { return this.j.head.getWorldPosition(v).add(new Vector3(0, 0.1, 0)); }
 }
