@@ -35,7 +35,7 @@ if 'takes' in want:
         x, sr = read(f'{d}/{k}.wav'); L, M, l = lufs(x, sr); m = x.mean(1); dd = np.abs(np.diff(m, 2)); loc = np.convolve(dd, np.ones(2000) / 2000, 'same') + 1e-5; click = int(((dd / loc > 60) & (dd > .02)).sum())
         print('%-18s %6.1f %6.1f %6.1f %6.1f %4.0f%% %5d %5d %5d' % (k, db(np.abs(x).max()), L, M, lufs(phone(x, sr), sr)[0], 100 * np.mean(l < -50), (np.abs(x) > .995).sum(), click, v['peak']), ' '.join('%5.0f' % q for q in bands(x, sr)))
 if 'hour' in want and 'hour' in J:
-    h = J['hour']; r = np.array(h['rms']); print('hour: %d sections, %d notes, peak %d, dropped %d, missed %d, silent seconds %.0f%%' % (len(h['log']), h['played'], h['peak'], h['dropped'], h['missed'], 100 * np.mean(r < .003)))
+    h = J['hour']; r = np.array(h['rms']); print('hour: %d sections, %d notes, peak %d, dropped %d, missed %d, silent %.0f%% of the 15 minutes rendered' % (len(h['log']), h['played'], h['peak'], h['dropped'], h['missed'], 100 * np.mean(r < .003)))
     q = 0; best = 0
     for v in r: q = q + 1 if v < .003 else 0; best = max(best, q)
     print('longest silence %d s' % best); N = sorted(h['notes']); S = h['log'] + [{'t': 3600}]; sig = []
