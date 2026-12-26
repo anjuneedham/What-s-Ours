@@ -17,12 +17,12 @@ export const r2 = (v: number) => Math.round(v * 100) / 100, r3 = (v: number) => 
 export const num = (v: unknown, a = -1e5, b = 1e5) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0);
 export const list = (v: unknown, max = 400): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
 
-/** People: [x, z, yaw, speed, hp, maxHp, flags, aimPitch, throwT, jabT, dodgeT, staggerT, torch, spears, quiver, point, air] */
+/** People: [x, z, yaw, speed, hp, maxHp, flags, aimPitch, throwT, jabT, dodgeT, staggerT, torch, spears, quiver, point, air, hop (-1 on the ground), landed] */
 export type Body = number[];
 export const F = { crouch: 1, aiming: 2, drawn: 4, down: 8, sit: 16, reach: 32, carry: 64, cloak: 128, shown: 256, talk: 512, stone: 1024, spear: 2048, crowd: 4096 };
 export function body(h: Hunter): Body {
   const p = h.pose, m = h.model, f = (h.crouch ? F.crouch : 0) | (h.aiming ? F.aiming : 0) | (h.drawn ? F.drawn : 0) | (h.down ? F.down : 0) | (p.sit ? F.sit : 0) | (p.reach ? F.reach : 0) | (p.carry ? F.carry : 0) | (m.cloak.visible ? F.cloak : 0) | (m.root.visible ? F.shown : 0) | (m.talk > 0 ? F.talk : 0) | (h.armed === 'stone' ? F.stone : 0) | (h.armed === 'spear' ? F.spear : 0) | (h.crowd ? F.crowd : 0);
-  return [r3(h.pos.x), r3(h.pos.z), r3(h.yaw), r2(h.speed), r2(h.hp), r2(h.maxHp), f, r2(h.aimPitch), r2(Math.min(9, h.throwT)), r2(Math.min(9, h.jabT)), r2(Math.min(9, h.dodgeT)), r2(Math.max(0, h.staggerT)), r2(h.torch), h.spears, h.quiver, p.point == null ? 9 : r2(p.point), r2(m.root.position.y - h.pos.y)];
+  return [r3(h.pos.x), r3(h.pos.z), r3(h.yaw), r2(h.speed), r2(h.hp), r2(h.maxHp), f, r2(h.aimPitch), r2(Math.min(9, h.throwT)), r2(Math.min(9, h.jabT)), r2(Math.min(9, h.dodgeT)), r2(Math.max(0, h.staggerT)), r2(h.torch), h.spears, h.quiver, p.point == null ? 9 : r2(p.point), r2(m.root.position.y - h.pos.y), p.hop === undefined ? -1 : r2(p.hop), r2(Math.min(9, p.landed ?? 9))];
 }
 /** Animals: [id, kind, brain, x, z, yaw, speed, hp, mode, flags, hop, size, ...pose] */
 export type Beast = [number, number, number, number, number, number, number, number, string, number, number, number, ...number[]];

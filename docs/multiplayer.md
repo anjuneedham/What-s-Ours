@@ -105,9 +105,9 @@ The leads are minors, 14 to 17, so expect players that age and younger. The fixe
 
 **Two devices, one Wi-Fi.** Open it the same way on both and use the second pair of buttons. Each player gives the other one code of about 120 letters. The code is only for joining, but it can include the device's address on your home network, so give it only to the person you are playing with. This has been tested between two pages on one machine, **not yet between two real phones**.
 
-**It does:** walking, rolling, crouching, aiming, throwing and jabbing as Neander; shared animals, health, food, fires and goals; scenes, new words, helping each other up; all 30 chapters, with their choices and clues, and the places on the long road.
+**It does:** walking, jumping, rolling, crouching, aiming, throwing and jabbing as Neander; shared animals, health, food, fires and goals; scenes, new words, helping each other up; all 30 chapters, with their choices and clues, and the places on the long road.
 
-**It does not:** connect different houses; let players swap characters; give Neander's player anything to do in chapter 1; let Neander's player answer the story's choices; keep progress on Neander's device; carry on if Denny's player leaves.
+**It does not:** have a button in the Android app yet, so for now it is for browsers; connect different houses; let players swap characters; give Neander's player anything to do in chapter 1; let Neander's player answer the story's choices; keep progress on Neander's device; carry on if Denny's player leaves.
 
 **When chapters change,** the two-player test must be run again. A new kind of thing on screen has to be added to what is sent.
 

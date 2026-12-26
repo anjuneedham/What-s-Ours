@@ -51,6 +51,7 @@ export class Guest {
     };
     g['jab'] = () => { const m = g.me; if (m.jabT < 0.45) return; m.jabT = 0; m.drawn = true; audio.play('throw', 0.5); let b: Animal | null = null, d = 3; for (const a of g.animals) if (!a.dead && a.dist(m.pos) - a.stats.len < d) { d = a.dist(m.pos) - a.stats.len; b = a; } if (b) m.yaw = m.yawTo(b.pos); tell('jab'); };
     const P = Hunter.prototype; n.startDodge = (h) => { const ok = P.startDodge.call(n, h); if (ok) tell('dodge', r3(h)); return ok; };
+    n.jump = () => { const ok = P.jump.call(n); if (ok) tell('jump', r3(n.yaw)); return ok; };
     n.move = (dt, h, v, q) => { this.cmd = [h, v]; P.move.call(n, dt, h, v, q); };
     n.update = (dt, q) => { if (this.ctl) P.update.call(n, dt, q); else this.pose(n, dt); }; g.denny.update = (dt) => this.pose(g.denny, dt);
   }
@@ -128,9 +129,9 @@ export class Guest {
     const m = h.model, p = h.pose, now = this.now; if (!now) return; const [A, B, k] = now, g = this.g, i = h === g.denny ? 0 : h === g.neander ? 1 : -1; let id = 0; if (i < 0) for (const [q, w] of this.folk) if (w === h) id = q; const b = i < 0 ? B.e.get(id) : B.s.h[i as 0 | 1], a = (i < 0 ? A.e.get(id) : A.s.h[i as 0 | 1]) ?? b; if (!b || !a) { m.root.visible = false; return; }
     const f = b[6], ago = B.t - this.play, on = (q: number) => !!(f & q); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.yaw = turn(a[2], b[2], k); h.speed = lerp(a[3], b[3], k); h.hp = b[4]; h.maxHp = b[5]; h.crouch = on(F.crouch); h.aiming = on(F.aiming); h.drawn = on(F.drawn); h.down = on(F.down); h.aimPitch = b[7]; h.throwT = Math.max(0, b[8] - ago); h.jabT = Math.max(0, b[9] - ago); h.dodgeT = Math.max(0, b[10] - ago); h.staggerT = b[11]; h.torch = b[12]; h.spears = b[13]; h.quiver = b[14]; h.armed = on(F.spear) ? 'spear' : on(F.stone) ? 'stone' : 'none';
     if (!h.crowd) h.inCave = g.flora.collide(h.pos, 0); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.pos.y = Math.max(ground(h.pos.x, h.pos.z), -0.55);
-    m.root.visible = on(F.shown); m.cloak.visible = on(F.cloak); if (on(F.talk)) m.talk = Math.max(m.talk, 0.15); Object.assign(p, { aim: h.aiming && h.throwT > 0.4, throwT: h.throwT, jabT: h.jabT, dodgeT: h.dodgeT, down: h.down, stagger: h.staggerT > 0, crouch: h.crouch && !h.down, torch: h.torch > 0, pitch: h.aimPitch, sit: on(F.sit), reach: on(F.reach), carry: on(F.carry), point: b[15] === 9 ? null : b[15] });
+    m.root.visible = on(F.shown); m.cloak.visible = on(F.cloak); if (on(F.talk)) m.talk = Math.max(m.talk, 0.15); Object.assign(p, { aim: h.aiming && h.throwT > 0.4, throwT: h.throwT, jabT: h.jabT, dodgeT: h.dodgeT, down: h.down, stagger: h.staggerT > 0, crouch: h.crouch && !h.down, torch: h.torch > 0, pitch: h.aimPitch, hop: b[17] < 0 ? undefined : num(mix(Math.max(0, a[17]), b[17], k), 0, 1), landed: num(b[18], 0, 9), sit: on(F.sit), reach: on(F.reach), carry: on(F.carry), point: b[15] === 9 ? null : b[15] });
     if (h.torch > 0) { const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } const has = h.armed === 'spear' && h.spears > 0; m.spearHand.visible = has && h.drawn && h.throwT > 0.45 && !p.sit; m.spearWrap.visible = has && (!h.drawn || h.spears > 1 || !!p.sit);
-    m.root.position.copy(h.pos); m.root.position.y += b[16]; m.root.rotation.y = h.yaw; m.animate(dt, h.busy ? 0 : h.speed, p);
+    m.root.position.copy(h.pos); m.root.position.y += mix(a[16], b[16], k); m.root.rotation.y = h.yaw; m.animate(dt, h.busy ? 0 : h.speed, p);
   }
   private creature(a: Animal, id: number, dt: number) {
     const now = this.now; if (!now) return; const [A, B, k] = now, b = B.a.get(id) as unknown as (number | string)[] | undefined, o = (A.a.get(id) as unknown as (number | string)[] | undefined) ?? b; if (!b || !o) return; const f = +b[9];

@@ -57,6 +57,7 @@ export class Host {
     const g = this.g, n = g.neander;
     switch (m[0]) {
       case 'dodge': if (this.ctl) { n.crouch = false; this.hush(() => n.startDodge(num(m[1]))); } break;
+      case 'jump': if (this.ctl) { n.yaw = num(m[1]); this.hush(() => n.jump()); } break;
       case 'jab': if (this.ctl && !n.busy) this.as(() => this.hush(() => g['jab']())); break;
       case 'throw': { // Aimed at what they saw, a moment ago: the same spot on the same animal, wherever it is now.
         if (!this.ctl || n.busy || n.throwT < 0.35) break; const a = this.find(m[5]), at = new Vector3(num(m[1]), num(m[2]), num(m[3])); if (a && a.dist(n.pos) < 90) at.set(num(m[6], -4, 4), num(m[7], -4, 5), num(m[8], -4, 4)).applyAxisAngle(new Vector3(0, 1, 0), a.yaw).add(a.pos).addScaledVector(a.vel, (n.dist(a.pos) / 27) * 0.85);
@@ -112,6 +113,7 @@ export class Host {
       this.skipMe -= dt; this.skipYou -= dt; if (g.frozen && E.has('skip')) { E.delete('skip'); this.skipMe = 2.5; } if (g.frozen && this.skipMe > 0 && this.skipYou > 0) { E.add('skip'); this.skipMe = this.skipYou = 0; }
       const race = g.save.day > 0 && n.mode === 'stay' && !!n.goal?.run; this.ctl = g.running && n.model.root.visible && (g.duo || g.duel) && !g.frozen && !g.cam.cut && !n.crowd && (n.mode === 'follow' || race);
       for (const h of this.hits.slice()) if ((h.t -= dt) <= 0) { this.hits.splice(this.hits.indexOf(h), 1); if (n.dodgeT < 0.45) this.as(() => g.clearEye()); else this.hurt(h.d, h.from, h.push); }
+      if (this.ctl) n.hopIn = -1; // He jumps when his own player says so, not when Denny does.
       if (this.ctl && n.dist(g.denny.pos) > 140) { n.put(g.denny.pos.x + 2, g.denny.pos.z + 1); this.panel.note('Neander caught up'); }
     }
     this.step0(dt); this.props.watch(); if (!g.paused) this.clock += dt; this.panel.update(dt);
