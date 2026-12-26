@@ -22,6 +22,7 @@ const I: Record<string, string> = {
   berry: '<svg viewBox="0 0 64 64"><path d="M22 34a9 9 0 1 0 .1 0M42 30a9 9 0 1 0 .1 0M22 32C24 20 32 12 44 8M42 28L42 10"/></svg>',
   flint: '<svg viewBox="0 0 64 64"><path d="M32 6L48 30L36 58L18 42Z M32 6L30 34L36 58"/></svg>',
   willow: '<svg viewBox="0 0 64 64"><path d="M32 58C30 40 34 22 32 6M32 20L20 12M32 28L46 18M32 36L18 28M32 44L46 34"/></svg>',
+  jump: '<svg viewBox="0 0 64 64"><path d="M32 44V12M18 26L32 12L46 26M14 54H50"/></svg>',
   roll: '<svg viewBox="0 0 64 64"><path d="M14 40A20 20 0 1 1 34 54M14 40L6 30M14 40L25 33"/></svg>',
   call: '<svg viewBox="0 0 64 64"><path d="M10 26V40L24 42L42 54V10L24 24Z M50 24C54 28 54 36 50 40"/></svg>',
   low: '<svg viewBox="0 0 64 64"><path d="M46 12a5 5 0 1 0 .1 0M40 24L24 30L16 42L30 44L24 58M40 24L46 36L54 38"/></svg>',
@@ -46,7 +47,7 @@ export class UI {
       <div class="stat"><div class="dial big1" data-k="d0" style="--c:#c4502a">${I.hand}</div><div class="dial" data-k="d1" style="--c:#d8a24a">${I.meat}</div><div class="dial" data-k="d2" style="--c:#f08a3c">${glyphSvg('fire')}</div></div>
       <div class="pack" data-k="pack"></div>
       <div class="touch"><div class="ring" data-k="ring"><b data-k="knob"></b></div>
-        <button class="tb sp" data-k="bsp" aria-label="Hold to aim the spear, let go to throw">${glyphSvg('spear')}</button><button class="tb do" data-k="bdo" aria-label="Roll">${I.roll}</button><button class="tb ca" data-k="bca" aria-label="Call">${I.call}</button><button class="tb cr" data-k="bcr" aria-label="Crouch">${I.low}</button><button class="tb sw" data-k="bsw" aria-label="Swap">${I.swap}</button><button class="tb ea" data-k="bea" aria-label="Eat">${I.meat}</button><button class="tb po hide" data-k="bpo" aria-label="Point">${I.hand}</button></div>
+        <button class="tb sp" data-k="bsp" aria-label="Hold to aim the spear, let go to throw">${glyphSvg('spear')}</button><button class="tb do" data-k="bdo" aria-label="Roll">${I.roll}</button><button class="tb ju" data-k="bju" aria-label="Jump">${I.jump}</button><button class="tb ca" data-k="bca" aria-label="Call">${I.call}</button><button class="tb cr" data-k="bcr" aria-label="Crouch">${I.low}</button><button class="tb sw" data-k="bsw" aria-label="Swap">${I.swap}</button><button class="tb ea" data-k="bea" aria-label="Eat">${I.meat}</button><button class="tb po hide" data-k="bpo" aria-label="Point">${I.hand}</button></div>
       <button class="cog" data-k="cog" aria-label="Open the wall">${I.book}</button>
       <div class="ask hide" data-k="ask"></div>
     </div>
@@ -109,7 +110,7 @@ export class UI {
   title() {
     this.open = 'title'; const g = this.g, s = g.save, cont = s.best > 0 || s.done || !!s.land; const k = this.k.bind(this);
     this.q.over.innerHTML = `<div class="title"><h1>Denny <span>&amp;</span><br>Neander</h1><p>Siberia, 400,000 years ago. Two kinds of human, one cave, and no words yet.</p><div class="menu">${cont ? `<button class="btn p" data-a="go">${s.chapter >= OPEN ? 'Play again' : 'Continue'}: ${esc(s.land && REGIONS[s.land] ? REGIONS[s.land].name : s.day && DAYS[s.day] ? DAYS[s.day].t : s.done ? 'the open valley' : `${Math.min(s.chapter, OPEN - 1) + 1}. ${CHAPTERS[Math.min(s.chapter, OPEN - 1)][0]}`)}</button><button class="btn" data-a="new">Start over</button>` : '<button class="btn p" data-a="go">Begin</button>'}<button class="btn" data-a="sib">The long road</button><button class="btn" data-a="chs">Chapters</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button></div>
-    <div class="keys">${g.input.touch ? 'Left thumb walks. Right thumb looks. Hold the spear button to aim, slide to steer it, let go to throw.' : `${k('W')} ${k('A')} ${k('S')} ${k('D')} walk &nbsp;${k('Shift')} run &nbsp;${k('Space')} roll &nbsp;${k('C')} crouch<br>Hold ${k('Left mouse')} aim, let go to throw. Click to jab.<br>${k('E')} use &nbsp;${k('F')} eat &nbsp;${k('Q')} call &nbsp;${k('Tab')} swap &nbsp;${k('J')} the wall`}</div></div>`;
+    <div class="keys">${g.input.touch ? 'Left thumb walks. Right thumb looks. Hold the spear button to aim, slide to steer it, let go to throw.' : `${k('W')} ${k('A')} ${k('S')} ${k('D')} walk &nbsp;${k('Shift')} run &nbsp;${k('Space')} jump &nbsp;${k('R')} roll &nbsp;${k('C')} crouch<br>Hold ${k('Left mouse')} aim, let go to throw. Click to jab.<br>${k('E')} use &nbsp;${k('F')} eat &nbsp;${k('Q')} call &nbsp;${k('Tab')} swap &nbsp;${k('J')} the wall`}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       audio.start(); audio.play('ui');
       if (b.dataset.a === 'snd') { audio.setMuted(!audio.muted); b.textContent = `Sound: ${audio.muted ? 'off' : 'on'}`; return; }
