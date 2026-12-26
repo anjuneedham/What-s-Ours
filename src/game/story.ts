@@ -45,8 +45,8 @@ export class Story {
 
   update(dt: number) {
     this.time += dt; this.skip = this.g.input.hit('skip'); if (this.barkT > 0 && (this.barkT -= dt) <= 0) this.g.ui.say('');
-    this.ticks = this.ticks.filter((t) => t(dt) !== true);
-    const due = this.waits.filter((w) => w.f()); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); due.forEach((w) => w.res()); }
+    for (const t of this.ticks.slice()) if (this.ticks.includes(t) && t(dt) === true) this.ticks = this.ticks.filter((q) => q !== t); // One of them may start or stop another.
+    const due = this.waits.slice().filter((w) => w.f()); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); due.forEach((w) => w.res()); }
   }
   until(f: () => boolean) { return new Promise<void>((res) => this.waits.push({ f, res })); }
   wait(s: number) { const t = this.time + s; return this.until(() => this.time >= t); }
@@ -84,7 +84,7 @@ export class Story {
   /* ---------- asking ---------- */
   /** What they were last asked to do; a chance meeting puts it back if nothing newer has been asked since. */
   private asked = 0;
-  keepGoal() { const n = this.asked, aim = this.g.target, el = this.g.ui.el('goal'), t = el.querySelector('h3')?.textContent ?? '', sub = el.querySelector('p')?.innerHTML ?? ''; return () => { if (n === this.asked && aim) { this.g.ui.goal(t, sub); this.g.target = aim; } }; }
+  keepGoal() { const n = this.asked, aim = this.g.target, el = this.g.ui.el('goal'), t = el.querySelector('h3')?.textContent ?? '', sub = el.querySelector('p')?.innerHTML ?? ''; return () => { if (n === this.asked && t) { this.g.ui.goal(t, sub); this.g.target = aim; } }; }
   goal(t: string, sub = '', at?: XZ | (() => XZ | null)) { this.asked++; this.g.ui.goal(t, sub); this.g.target = at ? (typeof at === 'function' ? at : () => at) : null; }
   k(key: string, touch: string) { return this.g.input.touch ? touch : `<span class="key">${key}</span>`; }
   tip(h: string, s = 8) { this.g.ui.tip(h, s); }

@@ -57,7 +57,7 @@ window.bot = (() => {
     if (/Its prints are fresh/.test(gt)) { rel('attack'); const q = g.animals.filter((a) => a.floor > 0)[0], l = m.spears < m.quiver && g.spearOf(m); if (l && m.dist(l) < 40) walk(l, 0.6); else if (q) walk(q.pos, 9); return true; }
     if (/or walk away/.test(gt)) { rel('attack'); const q = g.animals.filter((a) => a.brain === 'script' && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (S.kill && q) shoot(q); else if (q) walk({ x: m.pos.x * 2 - q.pos.x, z: m.pos.z * 2 - q.pos.z }, 0.1); return true; }
     if (!tg && /Look around here|Find where it goes|stand where you can|Look for its prints/.test(gt)) { const c = S.seen ?? m.pos; S.sp = (S.sp ?? 0) + 1 / 30; walk({ x: c.x + Math.sin(S.sp * 0.5) * (5 + (S.sp % 18)), z: c.z + Math.cos(S.sp * 0.5) * (5 + (S.sp % 18)) }, 1); return true; }
-    if (/^Crouch, and be nobody|^Lie still and watch/.test(gt)) { stop(); crouch(true); return true; }
+    if (tg && /^Crouch, and be nobody/.test(gt)) { crouch(false); walk(tg, 1); return true; } if (/^Crouch, and be nobody|^Lie still and watch/.test(gt)) { stop(); crouch(true); return true; }
     if (/Wait behind the stones/.test(gt)) { stop(); return true; }
     if (/blowing a horn/.test(gt)) { if (tg) return walk(tg, 3), true; stop(); if (g.callT <= 0 && S.t % 60 === 0) { press('call'); rel('call'); } return true; }
     if (g.trip) {
@@ -83,7 +83,7 @@ window.bot = (() => {
   /** Something met on the way: pick one answer when it starts, and then do that and nothing else. */
   const road = () => {
     const m = g.me, n = g.road?.now; if (!n) { S.opt = null; if (g.road?.card && m.pose.sit) { S.linger ??= Math.random() < 0.8; if (S.linger) { stop(); return true; } } else S.linger = undefined; return false; } if (n !== S.roadNow) { S.roadNow = n; S.roadT = 0; const L = [...n.opts.map((o) => o.id), ...(n.must ? [] : ['leave'])], want = S.choose?.(n.id, L); S.opt = want && L.includes(want) ? want : L[Math.floor(Math.random() * (L.length - (!n.must && Math.random() < 0.7 && L.length > 1 ? 1 : 0)))]; }
-    const o = n.opts.find((q) => q.id === S.opt); S.roadT++; if (!o || S.roadT > 2700) return false; if (o.how === 'fight') return false; const at = o.at?.() ?? n.at, d = m.dist(at);
+    const o = n.opts.find((q) => q.id === S.opt); S.roadT++; if (!o || S.roadT > (n.must ? 9000 : 2700)) return false; if (o.how === 'fight') return false; const at = o.at?.() ?? n.at, d = m.dist(at);
     if (g.asking?.road === o.id) { stop(); crouch(o.how === 'creep'); press('use'); return true; } rel('use');
     if (o.how === 'use') { crouch(false); if (o.when && !o.when()) { d > 2 ? walk(at, 1.2) : stop(); return true; } walk(at, 0.5, n.id !== 'sleeper'); return true; }
     if (o.how === 'call') { if (d > (o.r ?? 1e9)) walk(at, (o.r ?? 4) - 1); else { stop(); if (g.callT <= 0 && S.t % 40 === 0) { press('call'); rel('call'); } } return true; }
