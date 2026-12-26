@@ -2,7 +2,8 @@ import './style.css';
 import { clamp } from '../core/math';
 import { audio } from '../core/audio';
 import type { Game } from '../game/game';
-import { NOTES, SKILLS, TIERS, level, progress, type Skill } from '../game/state';
+import { NOTES, SKILLS, TIERS, level, progress, type Save, type Skill } from '../game/state';
+import { CLUES, QUESTIONS, known } from '../game/threads';
 import { WORDS, glyphSvg } from '../game/words';
 import { P } from '../world/places';
 import { HALF, REG, bed, ground, riverZ } from '../world/terrain';
@@ -29,6 +30,8 @@ const I: Record<string, string> = {
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+/** What she has noticed, under the question it belongs to. Unanswered questions stay on the wall. */
+const noticed = (s: Save) => { const l = Object.entries(QUESTIONS).map(([q, t]) => [t, Object.keys(CLUES).filter((c) => CLUES[c].q === q && known(s, c))] as const).filter((q) => q[1].length); return l.length ? `<div class="nt">${l.map(([t, c]) => `<article><h3>${t}</h3>${c.map((k) => `<p>${CLUES[k].t}</p>`).join('')}</article>`).join('')}</div><h2>What is really known</h2>` : ''; };
 export class UI {
   root = document.getElementById('ui')!; private q: Record<string, HTMLElement> = {};
   private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' | 'talk' = 'title'; private tab = 'words'; private pick = ''; private tipT = 0;
@@ -57,7 +60,9 @@ export class UI {
   private html(k: string, h: string, el = this.q[k]) { if (this.last[k] !== h) { this.last[k] = h; el.innerHTML = h; } }
   private show(k: string, on: boolean) { this.q[k].classList.toggle('hide', !on); }
 
-  goal(t: string, sub = '') { this.html('goal', t ? `<h3>${esc(t)}</h3><p>${sub}</p>` : ''); }
+  /** What is being asked right now, so that a detour can put it back. */
+  asked: [string, string] = ['', ''];
+  goal(t: string, sub = '') { this.asked = [t, sub]; this.html('goal', t ? `<h3>${esc(t)}</h3><p>${sub}</p>` : ''); }
   tip(h: string, sec = 7) { this.html('tip', h); this.show('tip', true); this.tipT = sec; }
   pop(t: string, head = false) { const d = document.createElement('div'); d.textContent = t; if (head) d.className = 'h'; this.q.pops.append(d); setTimeout(() => d.remove(), 1250); }
   say(h: string) { this.html('say', h); }
@@ -132,7 +137,7 @@ export class UI {
     if (tab === 'skills') body = `<div class="sk">${(Object.keys(SKILLS) as Skill[]).map((k) => { const x = s.skills[k], l = level(x), d = SKILLS[k]; return `<div><h3><span>${d.name}</span><span>${l ? l + ' of 5' : 'not learned'}</span></h3><div class="m"><b style="width:${progress(x) * 100}%"></b></div><p>${d.does}. ${d.how}.</p></div>`; }).join('')}</div><h3 class="big sub">${TIERS[s.tier]}, ${s.quiver} carried</h3>${s.gifts.length ? `<h3 class="big sub">Given to you on the road</h3><div class="sk">${ROAD.map((q) => LANDS[q].people.gift).filter((q) => s.gifts.includes(q[0])).map((q) => `<div><h3>${q[1]}</h3><p>${q[2]}</p></div>`).join('')}</div>` : ''}<h3 class="big sub">Wonders found: ${s.wonders.length} of ${Object.keys(WONDERS).length}</h3><div class="sk">${s.wonders.map((w) => `<div><h3>${WONDERS[w].name}</h3><p>${WONDERS[w].perk}</p></div>`).join('')}</div>`;
     if (tab === 'map') body = `<canvas class="map ${REG ? 'sq' : ''}" width="${REG ? 720 : 560}" height="${REG ? 720 : 560}"></canvas>${REG ? `<p class="cap">${esc(REG.modern)}. North is up. ${s.lands[REG.id]?.seen ? 'Question marks are things you have not found yet.' : 'Reach the high place to fill in the rest.'}</p>` : ''}`;
     if (tab === 'road') body = this.siberia();
-    if (tab === 'notes') body = (s.notes.length ? `<div class="nt">${s.notes.map((n) => `<article><h3>${NOTES[n].t}</h3><p>${NOTES[n].b}</p></article>`).join('')}</div>` : '<p>What is really known about this time will collect here as you play.</p>') + '<p class="cred">Relief: AWS Terrain Tiles (SRTM and GMTED2010 courtesy of the U.S. Geological Survey, ETOPO1 from NOAA, ArcticDEM from the Polar Geospatial Center under NSF-OPP awards 1043681, 1559691, 1542736). Map lines: Natural Earth. Base bodies: MakeHuman, CC0. The people and their story are invented.</p>';
+    if (tab === 'notes') body = noticed(s) + (s.notes.length ? `<div class="nt">${s.notes.map((n) => `<article><h3>${NOTES[n].t}</h3><p>${NOTES[n].b}</p></article>`).join('')}</div>` : '<p>What is really known about this time will collect here as you play.</p>') + '<p class="cred">Relief: AWS Terrain Tiles (SRTM and GMTED2010 courtesy of the U.S. Geological Survey, ETOPO1 from NOAA, ArcticDEM from the Polar Geospatial Center under NSF-OPP awards 1043681, 1559691, 1542736). Map lines: Natural Earth. Base bodies: MakeHuman, CC0. The people and their story are invented.</p>';
     if (tab === 'menu') body = `<div class="set"><button class="btn p" data-a="x">${REG ? 'Back to the road' : 'Back to the valley'}</button>${s.day && !REG && g.story.tok ? `<button class="btn" data-a="sleep">Sleep: go on to chapter ${s.day + 2}</button>` : ''}<button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button><button class="btn" data-a="low">Picture: ${g.low ? 'faster' : 'finer'}</button><h3 class="big" style="font-size:27px;margin-top:12px">Return to a chapter</h3><div class="chs">${CHAPTERS.map((c, i) => `<button data-c="${i}" ${i >= OPEN ? 'disabled' : ''}>${esc(i + 1 + '. ' + (i >= OPEN ? 'Not yet' : c[0]))}</button>`).join('')}</div></div>`;
     this.q.over.innerHTML = `<div class="book"><div class="in"><div class="tabs">${[['words', 'Words'], ['skills', 'Skills'], ['map', REG ? 'Map' : 'Valley'], ['road', 'Siberia'], ['notes', 'What is known'], ['menu', 'Menu']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}<button class="x" data-a="x">Close</button></div>${body}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {

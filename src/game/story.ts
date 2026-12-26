@@ -19,6 +19,9 @@ import { Trip } from './journeys';
 import { handBack, lend } from './state';
 import { REGIONS } from '../world/regions';
 import { ACTS } from './acts';
+import { secrets } from './beats';
+import { remember } from './lands';
+import { allowed, clue, stick } from './threads';
 
 type XZ = { x: number; z: number };
 /** Somebody new: one of the four bodies, with their own face, hides, hair and years. */
@@ -34,7 +37,11 @@ export interface Scene0 { season: Season; hour: number; storm?: number; snow?: n
 export class Story {
   tok = 0; time = 0;
   private waits: { f: () => boolean; res: () => void }[] = []; private ticks: ((dt: number) => boolean | void)[] = []; private skip = false; private barkT = 0; private lineT = 0;
+  /** What can be answered right now, for choices and gestures. */
+  options: { x: number; z: number }[] | null = null;
   constructor(readonly g: Game) {}
+  /** Nobody is saying anything. */
+  get quiet() { return this.barkT <= 0; }
 
   update(dt: number) {
     this.time += dt; this.skip = this.g.input.hit('skip'); if (this.barkT > 0 && (this.barkT -= dt) <= 0) this.g.ui.say('');
@@ -106,24 +113,24 @@ export class Story {
 
   async start(i: number) {
     if (OPEN < ACTS.length && i >= OPEN) i = OPEN - 1;
-    const my = ++this.tok, g = this.g; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = [];
+    const my = ++this.tok, g = this.g; this.options = null; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = [];
     if (g.save.land || g.trip) { g.save.land = ''; handBack(g.save); g.land(null); } g.save.day = 0; const end = i >= ACTS.length, s0: Scene0 = end ? { season: 'summer', hour: 9, d: [P.caveMouth.x, P.caveMouth.z, 0], wild: true, clock: true } : ACTS[i].scene; g.save.chapter = Math.min(i, ACTS.length - 1); g.reset(i); g.ui.fade(1); g.setSeason(s0.season); g.wind.fresh(i); g.sky.hour = s0.hour; g.sky.stormTo = g.sky.storm = s0.storm ?? 0; g.fx.snowing = s0.snow ?? 0; g.wild = !!s0.wild; g.clock = !!s0.clock; g.duo = i >= 2;
     const [x, z, yaw] = s0.d; g.denny.put(x, z, yaw); g.neander.put(s0.n?.[0] ?? x + 1.8, s0.n?.[1] ?? z + 0.8, yaw); g.neander.model.root.visible = i >= 1; g.cam.yaw = yaw; g.cam.pitch = 0.12; g.checkpoint = { x, z };
     if (g.save.wolf && i >= 18) { g.wolf = g.spawn('wolf', 'pal', x - 2, z + 1.5); }
-    if (end) { g.save.done = true; g.keep(); await this.fade(0, 1.4); this.goal('The valley is yours', 'Follow the birds. Find the cairns. Visit her.'); this.free(); return; }
+    if (end) { g.save.done = true; g.keep(); await this.fade(0, 1.4); this.goal('The valley is yours', g.save.lands.charysh ? 'Follow the birds. Find the cairns. Visit her.' : 'Her mother’s mark points down the river. Open the wall, then Siberia, when you are ready to follow it'); this.free(); return; }
     if (i > 0 && i % 8 === 0) { g.frozen = true; g.ui.card(CHAPTERS[i][1], ['', 'Year two', 'Year three', 'Year four'][i / 8], true); audio.play('chapter'); await this.wait(3.2); g.ui.card(CHAPTERS[i][1], ['', 'Year two', 'Year three', 'Year four'][i / 8], false); await this.wait(0.9); g.frozen = false; }
     void this.fade(0, 1.6); void this.card(CHAPTERS[i][0], i % 8 === 0 && i ? `Chapter ${i + 1}` : `Chapter ${i + 1}. ${CHAPTERS[i][1]}`);
-    await ACTS[i].run(this, g); if (this.tok !== my) return;
+    if (s0.wild) secrets(this, i); await ACTS[i].run(this, g); if (this.tok !== my) return;
     this.goal(''); g.ui.say(''); g.frozen = true; await this.fade(1, 1.2); g.save.chapter = Math.min(i + 1, ACTS.length - 1); if (i + 1 >= ACTS.length) g.save.done = true; g.keep();
     if (i + 1 === OPEN && OPEN < ACTS.length) { g.ui.card('More is coming', `Chapter ${OPEN + 1} is next. Your progress is kept.`, true); audio.play('chapter'); await this.wait(5); g.ui.card('', '', false); this.tok++; g.reset(0); g.running = false; g.setSeason('summer'); g.neander.model.root.visible = true; g.scenery(); g.save.chapter = i + 1; g.keep(); g.ui.title(); return; }
     if (DAYS[i]) void this.day(i); else void this.start(i + 1);
   }
   /** A free day between two chapters: small things worth doing, all of them optional. */
   async day(i: number) {
-    const my = ++this.tok, g = this.g, D = DAYS[i]; if (!D) { void this.start(i + 1); return; } this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = []; if (g.trip || g.save.land) { g.save.land = ''; handBack(g.save); g.land(null); }
+    const my = ++this.tok, g = this.g, D = DAYS[i]; if (!D) { void this.start(i + 1); return; } this.options = null; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = []; if (g.trip || g.save.land) { g.save.land = ''; handBack(g.save); g.land(null); }
     g.save.chapter = i + 1; g.reset(i + 1); g.save.day = i; g.keep(); g.ui.fade(1); g.setSeason(D.season); g.wind.fresh(i + 5); g.sky.hour = D.hour; g.sky.storm = g.sky.stormTo = 0; g.fx.snowing = D.season === 'winter' ? 0.12 : 0; g.wild = true; g.clock = true; g.duo = true; const [x, z] = [P.caveMouth.x, P.caveMouth.z]; g.denny.put(x, z, 0); g.neander.put(x + 1.8, z + 0.8, 0); g.neander.model.root.visible = true; g.cam.yaw = 0; g.cam.pitch = 0.1; g.checkpoint = { x, z }; g.hearth.fuel = 60; if (g.save.wolf && i >= 17) g.wolf = g.spawn('wolf', 'pal', x - 2, z + 1.5);
-    void this.fade(0, 1.6); await this.card(D.t, ['The first year', 'The second year', 'The third year', 'The fourth year'][Math.floor((i + 1) / 8)]); this.bark(D.open); if (!g.hint.has('day')) { g.hint.add('day'); this.tip('A day of your own. Do as much of it as you like, wander where you like, and go to sleep in the cave when you want the story to go on. <b>The wall</b> also has a button for that.', 12); } await this.wait(6);
-    for (const j of D.jobs) { await this.job(j, i); if (this.tok !== my) return; g.checkpoint = { x: g.me.pos.x, z: g.me.pos.z }; g.keep(); await this.wait(4.5); }
+    secrets(this, i + 1); void this.fade(0, 1.6); await this.card(D.t, ['The first year', 'The second year', 'The third year', 'The fourth year'][Math.floor((i + 1) / 8)]); this.bark(D.open); if (!g.hint.has('day')) { g.hint.add('day'); this.tip('A day of your own. Do as much of it as you like, wander where you like, and go to sleep in the cave when you want the story to go on. <b>The wall</b> also has a button for that.', 12); } await this.wait(6);
+    for (const j of D.jobs) { if (!allowed(g.save, j.if)) continue; await this.job(j, i); if (this.tok !== my) return; g.checkpoint = { x: g.me.pos.x, z: g.me.pos.z }; g.keep(); await this.wait(4.5); }
     const left = Object.keys(WONDERS).length - g.save.wonders.length; await this.act('Sleep, when you are ready', 'Sleep', { x: -2.4, z: -175.4 }, 2.8, 1, left ? `Or go wandering. The valley still has ${left} thing${left > 1 ? 's' : ''} you have not seen` : 'You know this whole valley now'); this.cine(); await this.fade(1, 1); await this.line(D.end); if (this.tok === my) void this.start(i + 1);
   }
   /** The next chapter, without waiting for the day to end. */
@@ -132,7 +139,7 @@ export class Story {
     const g = this.g, area = (p: XZ, k = 30) => { const r = rng(Math.round(p.x * 7 + p.z)), o = { x: p.x + (r() - 0.5) * k, z: p.z + (r() - 0.5) * k }; let t = 0; const off = this.every((dt) => { if (!g.frozen && g.me.dist(p) < 45) t += dt; }); return { off, at: () => (t > 16 || g.me.dist(p) < 9 ? p : g.me.dist(o) < 22 ? null : o) }; };
     switch (j.k) {
       case 'find': { const w = WONDERS[j.w]; this.goal(j.t, j.sub, { x: w.x, z: w.z }); await this.until(() => g.me.dist(w) < 8.4 && !g.me.down); this.goal(''); await this.wait(5); this.bark(j.say); break; }
-      case 'go': await this.act(j.t, j.act, j.at, 3.6, 0.9, j.sub ?? ''); this.bark(j.say); break;
+      case 'go': if (j.stick) stick(this, j.stick, j.at); await this.act(j.t, j.act, j.at, 3.6, 0.9, j.sub ?? ''); this.bark(j.say); if (j.clue) clue(this, j.clue); break;
       case 'more': { const inv = g.save.inv; if (j.key === 'cook' && inv.meat < j.n) { inv.meat = j.n; g.ui.pop('Meat from the store'); } if ((j.key === 'cook' || j.key === 'feed') && inv.wood < 3) { inv.wood = 3; g.ui.pop('Wood from the pile'); } if (j.key === 'willow') for (const n of g.nodes) if (n.kind === 'willow' && !n.full) { n.full = true; g.dress(n); }
         const fire = () => ((j.key === 'cook' && !inv.meat ? this.node('meat')() : null) ?? (inv.wood < 1 && !g.hearth.lit ? this.node('wood')() : null) ?? P.hearth); const top = this.every(() => { if (j.key === 'cook' && inv.meat < 1) { inv.meat = 1; g.ui.pop('Meat from the store'); } }); await this.more(j.key, j.n, j.t, j.sub ?? '', j.key === 'cook' || j.key === 'feed' ? fire : this.node(j.key)); top(); } this.bark(j.say); break;
       case 'hunt': { const top = () => { while (g.animals.filter((a) => a.kind === j.kind && !a.dead).length < 4) g.spawn(j.kind, 'prey', P.deer.x + (Math.random() - 0.5) * 50, P.deer.z + (Math.random() - 0.5) * 40); }; top(); const n0 = g.tally['kill:' + j.kind] ?? 0, off = this.every(() => { if (Math.random() < 0.005) top(); }); this.goal(j.t, 'Crouch, come from downwind, aim for the head', () => g.animals.filter((a) => a.kind === j.kind && !a.dead).sort((a, b) => a.dist(g.me.pos) - b.dist(g.me.pos))[0]?.pos ?? P.deer); await this.until(() => (g.tally['kill:' + j.kind] ?? 0) - n0 >= j.n); off(); await this.more('meat', j.n, 'Take the meat'); this.bark(j.say); break; }
@@ -148,13 +155,13 @@ export class Story {
   }
   /** Out on the long road: a real place, picked up wherever they left it. */
   async travel(id: string) {
-    const my = ++this.tok, g = this.g, r = REGIONS[id]; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = []; g.frozen = true; g.wiping = false; g.trip?.leave(); g.trip = null; g.ui.fade(1); g.ui.goal(''); g.ui.card(r.name, `${r.modern}, today`, true); await this.wait(0.35); if (this.tok !== my) return;
-    lend(g.save); g.land(id); g.reset(30); g.save.land = id; g.frozen = true; const t = (g.trip = new Trip(g, id)); g.setSeason(r.season); g.wind.fresh(Math.round(r.lon)); g.sky.hour = r.hour; g.sky.storm = g.sky.stormTo = 0; g.fx.snowing = 0; g.ui.fade(1); g.food = Math.max(g.food, 80); g.warm = 100; const inv = g.save.inv; inv.wood = Math.max(inv.wood, 4); inv.cooked = Math.max(inv.cooked, 3);
+    const my = ++this.tok, g = this.g, r = REGIONS[id]; this.options = null; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = []; g.frozen = true; g.wiping = false; g.trip?.leave(); g.trip = null; g.ui.fade(1); g.ui.goal(''); g.ui.card(r.name, `${r.modern}, today`, true); await this.wait(0.35); if (this.tok !== my) return;
+    lend(g.save); remember(g.save); g.land(id); g.reset(30); g.save.land = id; g.frozen = true; const t = (g.trip = new Trip(g, id)); g.setSeason(r.season); g.wind.fresh(Math.round(r.lon)); g.sky.hour = r.hour; g.sky.storm = g.sky.stormTo = 0; g.fx.snowing = 0; g.ui.fade(1); g.food = Math.max(g.food, 80); g.warm = 100; const inv = g.save.inv; inv.wood = Math.max(inv.wood, 4); inv.cooked = Math.max(inv.cooked, 3);
     const p = t.entry(), yaw = Math.atan2(-p.x, -p.z); g.denny.put(p.x, p.z, yaw); g.neander.put(p.x + 1.8, p.z + 0.8, yaw); g.neander.model.root.visible = true; g.cam.yaw = yaw; g.cam.pitch = 0.1; g.checkpoint = p; g.wolf = g.spawn('wolf', 'pal', p.x - 2, p.z + 1.5); g.wild = true; g.clock = true; g.keep(); audio.play('chapter'); await this.wait(2.6); g.ui.card('', '', false); g.frozen = false; void this.fade(0, 1.8); if (t.st.done) { t.roam(); return; } t.settle(); await t.run();
   }
   /** After the last chapter: an open valley with the herd still in it. */
   private free() {
-    const g = this.g; const m = g.spawn('mammoth', 'gentle', P.mammoth.x, P.mammoth.z); g.spawn('calf', 'script', P.mammoth.x + 5, P.mammoth.z + 3);
+    const g = this.g; secrets(this, 30); const m = g.spawn('mammoth', 'gentle', P.mammoth.x, P.mammoth.z); g.spawn('calf', 'script', P.mammoth.x + 5, P.mammoth.z + 3);
     this.every(() => { if (m.unease < 0.5 && g.me.dist(m.pos) < 6 && !g.asks.some((a) => a.id === 'touch')) g.asks.push({ id: 'touch', at: () => m.pos, r: 6.5, label: 'Hold out your hand', hold: 1.4, story: true, run: () => { g.asks = g.asks.filter((a) => a.id !== 'touch'); audio.play('rumble'); g.save.trust++; g.keep(); this.bark(['She breathes on your hand. It is like opening a cave.', 'The trunk finds your hair and stays there a while.', 'She leans. Only a little. You nearly fall over.'][g.save.trust % 3]); } }); });
   }
   cairn(i: number) { return CAIRNS[i]; }
