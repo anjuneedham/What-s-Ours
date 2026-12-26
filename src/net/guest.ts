@@ -15,6 +15,7 @@ import type { Link, Msg } from './link';
 import { PropsIn } from './props';
 import { BRAINS, F, KINDS, POSE, clean, cleanLook, cleanSave, list, num, plain, r2, r3, type Body, type Snap } from './pack';
 import type { Panel } from './panel';
+import { lamp } from './two';
 
 type Spear = Game['spears'][number];
 interface Shot { t: number; at: number; s: Snap; a: Map<number, number[]>; e: Map<number, Body>; p: Map<number, (number | string)[]> }
@@ -35,7 +36,7 @@ export class Guest {
     this.step0 = g.step.bind(g); g.save = fresh(); g.ui.el('over').innerHTML = ''; g.ui.open = ''; g.story.tok = 1; g.duo = false;
     link.onJoin = () => { this.shots = []; this.first = true; this.cmds = []; this.hist = []; this.q = 0; this.ctl = false; panel.note('You are Neander'); };
     link.onLost = () => { this.ctl = false; panel.note(link.reason === 'bye' ? 'Denny has stopped playing' : 'Lost sight of Denny. Looking'); }; link.onFast = (f) => this.snap(f as Snap); link.onTell = (m) => this.hear(m);
-    this.props = new PropsIn(g); this.wrap(); g.step = (dt) => this.step(dt);
+    this.props = new PropsIn(g); this.wrap(); lamp(g); g.step = (dt) => this.step(dt);
   }
 
   /* ---------- the ordinary game, with its deciding taken out ---------- */
@@ -44,7 +45,7 @@ export class Guest {
     g.keep = () => {}; g['live'] = () => {}; g['wilds'] = () => {}; g['discover'] = () => {}; g['fly'] = () => {}; g.gain = () => {}; g.note = () => {}; g.story.update = () => {}; Object.defineProperty(g, 'paused', { get: () => false });
     g.jump = g.go = g.again = g.home = g.begin = no; g.story.sleep = no; g.swap = () => this.panel.note('Somebody else is Denny'); g.eat = () => tell('eat'); g.call = () => this.say();
     const gather = g['gatherAsk'].bind(g), stand = g['standing'].bind(g), send = <T extends { id: string; run: () => void } | null>(a: T): T => { if (a) { const id = a.id; a.run = () => tell('use', id); } return a; }; g['gatherAsk'] = () => send(gather()); g['standing'] = () => send(stand());
-    const float = g.raft.ask.bind(g.raft), sip = g.body.ask.bind(g.body); g.raft.ask = () => send(float()); g.body.ask = () => send(sip()); g.raft.steer = () => {}; g.raft.update = () => {}; // Denny's player pushes the raft; both can build it, get on and step off.
+    const float = g.raft.ask.bind(g.raft), sip = g.body.ask.bind(g.body); g.raft.ask = () => send(float()); g.body.ask = () => send(sip()); g.raft.steer = (_dt, h, push) => { this.cmd = [h, push]; }; g.raft.update = () => {}; // Denny's player steers and Neander's has the pole; both can build it, get on and step off.
     g.launch = (h, at, power) => { // Say which part of which animal it was meant for: by the time this arrives, it will have moved.
       const stone = h.armed !== 'spear'; if (!stone && h.spears < 1) return; if (!stone) h.spears--; this.spent = 0.35 + this.link.rtt * 1.6; h.throwT = 0; h.aiming = false; audio.play('throw');
       let b: Animal | null = null, bd = 2.6, o = new Vector3(), head = 0; for (const a of g.animals) { if (a.dead) continue; const lead = a.vel.clone().multiplyScalar((h.dist(a.pos) / 27) * 0.85), hp = a.model.headPos().add(lead).distanceTo(at), d = Math.min(hp, ...a.bodies().map((q) => q.add(lead).distanceTo(at))); if (d < bd) { bd = d; b = a; head = g['hot'] === 'head' && hp < a.stats.head * 1.8 + 0.2 ? 1 : 0; o = at.clone().sub(lead).sub(a.pos).applyAxisAngle(new Vector3(0, 1, 0), -a.yaw); } }
@@ -67,6 +68,7 @@ export class Guest {
       case 'pop': u.pop(plain(m[1], 60), m[2] === true); break; case 'tip': u.tip(clean(m[1]), num(m[2], 1, 30)); break; case 'found': u.found(plain(m[1]), plain(m[2], 400), plain(m[3], 300)); break;
       case 'prints': g.story.prints({ x: num(m[1]), z: num(m[2]) }, { x: num(m[3]), z: num(m[4]) }, Math.floor(num(m[5], 0, 60)), num(m[6], 0.2, 6)); break;
       case 'who': if (!this.folk.has(num(m[1]))) { const h = new Hunter('Walker', cleanLook(m[2]), 150); h.crowd = true; h.model.root.visible = false; h.update = (dt) => this.pose(h, dt); this.folk.set(num(m[1]), h); g.extras.push(h); g.scene.add(h.model.root); } break;
+      case 'note': this.panel.note(plain(m[1], 120)); break;
       case 'nodes': { const s = plain(m[1], 600), k = s.indexOf(':'); if (s.slice(0, k) !== (REG?.id ?? '')) break; g.nodes.forEach((n, i) => { const f = s[k + 1 + i] === '1'; if (n.full !== f) { n.full = f; g.dress(n); } }); break; }
       case 'world': this.world(m[1] as { save: unknown; season: unknown }); break;
       case 'say': this.panel.heard(g.denny, m, (q) => this.beasts.get(num(q))); break;
@@ -95,8 +97,8 @@ export class Guest {
   /** Neander himself: compare where they say he was after our command number q with where we thought he was. */
   private mine(s: Snap, first: boolean) {
     const g = this.g, n = g.neander, b = s.h[1], f = b[6], was = this.ctl; this.ctl = s.u[5] === 1; if (this.hp >= 0 && b[4] < this.hp - 1 && this.ctl) { n.staggerT = Math.max(n.staggerT, b[11], 0.2); n.aiming = false; g.jolt(0.5 + (this.hp - b[4]) / 60); } this.hp = b[4];
-    n.hp = b[4]; n.maxHp = b[5]; n.torch = b[12]; n.quiver = b[14]; n.armed = f & F.spear ? 'spear' : f & F.stone ? 'stone' : 'none'; if (this.spent <= 0) n.spears = b[13]; n.down = !!(f & F.down); n.model.cloak.visible = !!(f & F.cloak); n.model.root.visible = !!(f & F.shown); const afloat = n.deck; n.deck = !!(f & F.deck);
-    if (!this.ctl) return; if (n.deck) { this.hist = []; this.err = { x: 0, z: 0 }; return; } if (!was || first || afloat) { const y = g.cam.yaw; n.put(b[0], b[1], b[2]); n.pose = {}; n.mode = 'none'; n.goal = null; this.hist = []; this.err = { x: 0, z: 0 }; g.cam.yaw = afloat && was ? y : b[2]; return; }
+    n.hp = b[4]; n.maxHp = b[5]; n.torch = b[12]; n.quiver = b[14]; n.armed = f & F.spear ? 'spear' : f & F.stone ? 'stone' : 'none'; if (this.spent <= 0) n.spears = b[13]; n.down = !!(f & F.down); n.model.cloak.visible = !!(f & F.cloak); n.model.root.visible = !!(f & F.shown); n.lame = num(b[19], 0.2, 1) || 1; n.crowd = !!(f & F.crowd); const afloat = n.deck; n.deck = !!(f & F.deck);
+    if (!this.ctl) return; n.pose.carry = !!(f & F.carry); if (n.deck) { this.hist = []; this.err = { x: 0, z: 0 }; return; } if (!was || first || afloat) { const y = g.cam.yaw; n.put(b[0], b[1], b[2]); n.pose = {}; n.mode = 'none'; n.goal = null; this.hist = []; this.err = { x: 0, z: 0 }; g.cam.yaw = afloat && was ? y : b[2]; return; }
     const h = this.hist.find((q) => q.q === num(s.q, 0, 1e9)); if (!h) { if (Math.hypot(b[0] - n.pos.x, b[1] - n.pos.z) > 8) n.put(b[0], b[1]); return; } this.hist = this.hist.filter((q) => q.q >= h.q);
     this.err = { x: b[0] - h.x, z: b[1] - h.z }; const e = Math.hypot(this.err.x, this.err.z); if (e > 3.5) this.ease(1); else if (e < 0.02) this.err = { x: 0, z: 0 };
   }
@@ -114,8 +116,8 @@ export class Guest {
     g.running = u[4] === 1; g.frozen = u[0] === 1 || u[3] === 1 || !this.ctl; g.duo = u[6] === 1; g.duel = u[7] === 1; g.storyTorch = u[9] === 1; g.pointing = u[10] === 1; g.clock = false; g.wild = false; if (this.ctl && !g.frozen) g.body.live(dt, g['sprinting']); g['sprinting'] = false; g.food = w[3]; g.warm = w[4]; g.body.water = num(w[5], 0, 100); { const r = last.s.r; g.raft['mesh'] = r ? this.log : null; g.raft.on = !!r && r[3] === 1; if (r) g.raft['pos'].set(r[0], 0, r[1]); } g.sky.hour = w[0]; g.sky.storm = g.sky.stormTo = w[1]; g.fx.snowing = w[2]; g.ui.fade(u[2]); if (this.was.cine !== (u[1] === 1)) g.ui.cine((this.was.cine = u[1] === 1));
     Object.keys(g.save.inv).forEach((q, i) => ((g.save.inv as Record<string, number>)[q] = last.s.i[i] ?? 0)); const t = last.s.g; g.target = t ? () => ({ x: t[0], z: t[1] }) : null;
     // Before they have met, or while he is lost in the snow, walk with Denny and look around.
-    const me = g.neander.model.root.visible && (g.duo || g.duel) ? g.neander : g.denny; if (g.me !== me) { g.me = me; g.mate = me === g.denny ? g.neander : g.denny; }
-    this.panel.watch = g.running && me === g.denny; this.panel.led = g.running && !this.ctl && me === g.neander && !u[0] && !last.s.c; this.panel.halt = u[3] === 1; if (u[8] !== this.was.coin) { this.was.coin = u[8]; this.panel.coin(Object.keys(WORDS)[u[8]] ?? '', (i) => this.link.tell('hint', i)); }
+    const me = g.neander.model.root.visible && (g.duo || g.duel || u[11] === 1) ? g.neander : g.denny; if (g.me !== me) { g.me = me; g.mate = me === g.denny ? g.neander : g.denny; }
+    this.panel.apart = u[11] === 1; this.panel.marks = list(last.s.o, 4).map((q) => { const r = list(q, 4); return { x: num(r[0]), z: num(r[1]), label: plain(r[2], 80), who: num(r[3], 0, 3) }; }); this.panel.watch = g.running && me === g.denny; this.panel.led = g.running && !this.ctl && me === g.neander && !u[0] && !last.s.c; this.panel.halt = u[3] === 1; if (u[8] !== this.was.coin) { this.was.coin = u[8]; this.panel.coin(Object.keys(WORDS)[u[8]] ?? '', (i) => this.link.tell('hint', i)); }
     const c = last.s.c; if (c) { const la = new Vector3(c[7], c[8], c[9]), lb = new Vector3(c[10], c[11], c[12]); if (c[0] !== this.cutId || !g.cam.cut) { this.cutId = c[0]; this.la.copy(la); this.lb.copy(lb); g.cam.cut = { a: new Vector3(c[1], c[2], c[3]), b: new Vector3(c[4], c[5], c[6]), la: () => this.la, lb: () => this.lb, t: c[13], d: Math.max(0.1, c[14]), fov: num(c[15], 15, 90) }; } else { const q = 1 - Math.exp(-9 * dt); this.la.lerp(la, q); this.lb.lerp(lb, q); } } else g.cam.cut = null;
     for (const [id, r] of B.a) { let a = this.beasts.get(id); const kind = KINDS[r[1]]; if (!kind) continue; if (!a || a.kind !== kind) { if (a) g.remove(a); const b = (a = g.spawn(kind, BRAINS[r[2]] ?? 'script', r[3], r[4])); this.beasts.set(id, b); b.update = (q) => this.creature(b, id, q); } }
     for (const [id, a] of this.beasts) if (!B.a.has(id)) { this.beasts.delete(id); g.remove(a); } g.wolf = g.animals.find((a) => a.brain === 'pal' || a.brain === 'hurtwolf') ?? null;

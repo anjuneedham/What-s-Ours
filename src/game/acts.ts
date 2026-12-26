@@ -13,7 +13,7 @@ import { chose } from './threads';
 interface Act { scene: Scene0; run: (s: Story, g: Game) => Promise<void> }
 const M = P.caveMouth, HOME: [number, number, number] = [M.x, M.z, 0], H = P.hearth;
 const TALL = { height: 1.86, width: 0.94, skin: '#6e452d', hair: '#1a100b', hairLen: 0.1, beard: false, brow: 0.12, hide: '#8d6a45', hide2: '#5a3f28', female: false, tied: false, ochre: true };
-const KIN = [{ height: 1.7, beard: true }, { height: 1.58, female: true, hairLen: 0.4 }, { height: 1.66, beard: true, hair: '#6b5a48' }, { height: 1.2, female: true, hairLen: 0.3 }, { height: 1.62, female: true, hair: '#a65a2a', hairLen: 0.35 }, { height: 1.68, beard: true, hair: '#4a2413' }];
+export const KIN = [{ height: 1.7, beard: true }, { height: 1.58, female: true, hairLen: 0.4 }, { height: 1.66, beard: true, hair: '#6b5a48' }, { height: 1.2, female: true, hairLen: 0.3 }, { height: 1.62, female: true, hair: '#a65a2a', hairLen: 0.35 }, { height: 1.68, beard: true, hair: '#4a2413' }];
 
 export const ACTS: Act[] = [
   /* ================= YEAR ONE: fourteen ================= */
@@ -108,7 +108,7 @@ export const ACTS: Act[] = [
     async run(s, g) {
       const n = g.neander, d = g.denny; g.duo = false; n.mode = 'none'; n.down = true; n.crowd = true; g.hearth.fuel = 150; g.food = 45; g.save.inv.wood = Math.max(g.save.inv.wood, 4); g.save.inv.cooked = Math.max(1, g.save.inv.cooked);
       s.bark('He went to look for food when it was only snowing.'); await s.wait(4.2); s.bark('It is not only snowing now.'); s.tip(`You will freeze out there. Watch the flame dial. With 3 wood you can make a fire anywhere outside.`, 10); await s.reach({ x: 0, z: -146 }, 5, 'Go to the mouth of the cave');
-      const own = n.pos.clone(); lostSpear(s, own); let seen = 0, wasCall = 0; s.every((dt) => { seen -= dt; if (g.callT > 0 && wasCall <= 0) { const di = d.dist(own); setTimeout(() => audio.speak(g.word('friend'), n.pitch), 900); seen = 5; g.ui.pop(di > 80 ? 'Very faint' : di > 35 ? 'An answer' : 'Close!'); } wasCall = g.callT; });
+      const own = n.pos.clone().set(82, n.pos.y, -96); lostSpear(s, own); let seen = 0, wasCall = 0; s.every((dt) => { seen -= dt; if (g.callT > 0 && wasCall <= 0) { const di = d.dist(own); setTimeout(() => audio.speak(g.word('friend'), n.pitch), 900); seen = 5; g.ui.pop(di > 80 ? 'Very faint' : di > 35 ? 'An answer' : 'Close!'); } wasCall = g.callT; });
       s.tip(`Call with ${s.k('Q', 'the call button')}. Listen for him. The mark only shows while his voice hangs in the air.`, 12); s.goal('Find him in the white', 'Call, and follow the answer', () => (seen > 0 ? own : null)); g.save.words.friend ??= 'Aya'; const orig = g.duo; g.wolf = null;
       const realCall = s.every(() => { if (g.input.hit('call') && g.callT <= 0) { audio.speak(g.word('friend'), d.pitch); g.ui.pop(g.word('friend') + '!'); g.callT = 1.8; } }); await s.until(() => d.dist(own) < 4.5); realCall(); void orig; n.crowd = false; s.goal('');
       s.cine(); s.shot({ x: own.x + 2.4, z: own.z + 2, up: 1.3 }, { x: own.x + 2, z: own.z + 1.6, up: 1.1 }, { x: own.x, z: own.z, up: 0.35 }, undefined, 8, 40); await s.line('He is lying down. He looks comfortable. That is the bad sign.'); s.play(); n.mode = 'none'; n.down = true; n.crowd = true; g.save.inv.wood = Math.max(3, g.save.inv.wood); g.warm = Math.min(g.warm, 55);
