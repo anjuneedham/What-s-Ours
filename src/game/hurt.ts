@@ -46,7 +46,7 @@ export class Hurt {
   private heal() { const n = this.now; if (!n) return; n.who.lame = 1; n.band?.removeFromParent(); this.g.asks = this.g.asks.filter((a) => a.id !== 'hurt'); this.now = null; this.ask0 = false; }
   /** How much an arm or cold fingers spoil an aim. Never while something is actually coming at you. */
   get shaky() { const n = this.now; return n && n.who === this.g.me && n.k !== 'ankle' && !this.g.foeNear(this.g.me.pos, 30) ? (n.cared ? 1.15 : 1.4) : 1; }
-  private get free() { const g = this.g; return !g.frozen && !g.cam.cut && !g.ui.open && !g.wiping && !g.onRestart && !g.pointing && !g.me.down && !g.mate.down && !g.road.card && !g.road.hush && !g.me.inCave && !g.storyTorch; }
+  private get free() { const g = this.g; return !g.frozen && !g.cam.cut && !g.ui.open && !g.wiping && !g.onRestart && !g.pointing && !g.me.down && !g.mate.down && !g.road.card && !g.road.hush && !g.me.inCave && !g.storyTorch && !g.me.swim && !g.me.deck && !g.mate.swim; }
   update(dt: number) {
     const g = this.g; this.rest -= dt; if (this.now) return this.mend(dt); if (this.mem.off || !g.duo || (!REG && g.save.chapter < 5) || !g.wild) { this.fought = false; return; }
     const foe = g.foeNear(g.me.pos, 45); if (foe) { this.fought = true; this.calm = 0; for (const [k, h] of [['d', g.denny], ['n', g.neander]] as const) { this.low[k] = Math.min(this.low[k], h.hp / h.maxHp); if (h.down) this.fell[k] = true; } } else if (this.fought) this.calm += dt;

@@ -1,6 +1,6 @@
 import { WORDS } from './words';
 
-export type Skill = 'aim' | 'head' | 'tongue' | 'track' | 'fire' | 'bond';
+export type Skill = 'aim' | 'head' | 'tongue' | 'track' | 'fire' | 'bond' | 'wind';
 export const SKILLS: Record<Skill, { name: string; how: string; does: string }> = {
   aim: { name: 'Spear arm', how: 'Land throws and jabs', does: 'Steadier aim, harder throws' },
   head: { name: 'Head strike', how: 'Hit the head', does: 'Head hits do even more' },
@@ -8,6 +8,7 @@ export const SKILLS: Record<Skill, { name: string; how: string; does: string }> 
   track: { name: 'Tracking', how: 'Follow prints, stalk prey', does: 'Prey notices you later' },
   fire: { name: 'Fire keeping', how: 'Feed the fire, cook', does: 'Wood burns longer, fire warms further' },
   bond: { name: 'Bond', how: 'Feed the wolf, rub her belly', does: 'She bites harder and holds prey longer' },
+  wind: { name: 'Long wind', how: 'Sprint in a hunt or a fight', does: 'You sprint for longer, and get your breath back sooner' },
 };
 const STEPS = [0, 1, 12, 34, 70, 120];
 export const level = (xp: number) => { let l = 0; while (l < 5 && xp >= STEPS[l + 1]) l++; return l; };
@@ -17,7 +18,7 @@ export interface Land { step: number; done: boolean; seen: boolean; finds: numbe
 export interface Save {
   v: 1; chapter: number; best: number;
   words: Record<string, string>; skills: Record<Skill, number>; notes: string[]; places: string[];
-  inv: { wood: number; meat: number; cooked: number; berries: number; stone: number; willow: number };
+  inv: { wood: number; meat: number; cooked: number; berries: number; stone: number; willow: number; water: number };
   dennySpear: boolean; tier: number; quiver: number; wonders: string[]; cairns: number[]; painted: boolean; cloak: boolean; wolf: boolean; trust: number; attempts: number; done: boolean;
   /** Where they are on the long road ('' = home), and what each place has given up so far. */
   land: string; lands: Record<string, Land>; gifts: string[];
@@ -36,14 +37,14 @@ export interface Save {
 }
 export const ROADWORDS = ['kin', 'wait', 'look', 'far', 'stand', 'ice', 'follow', 'mother', 'old', 'song'];
 export function lend(s: Save) { if (!s.done && !s.kept) s.kept = structuredClone({ words: s.words, dennySpear: s.dennySpear, tier: s.tier, quiver: s.quiver, painted: s.painted, cloak: s.cloak, wolf: s.wolf, skills: s.skills }); }
-export function handBack(s: Save) { const k = s.kept; if (!k) return; s.kept = null; const road = Object.fromEntries(ROADWORDS.filter((w) => s.words[w]).map((w) => [w, s.words[w]])); const sk = { ...s.skills }; Object.assign(s, k, { words: { ...k.words, ...road } }); if (s.gifts.includes('uncle')) s.quiver = Math.max(s.quiver, k.quiver + 1); for (const q of Object.keys(sk) as Skill[]) if (k.skills[q] > 0) s.skills[q] = Math.max(k.skills[q], sk[q]); }
+export function handBack(s: Save) { const k = s.kept; if (!k) return; s.kept = null; k.skills = { ...fresh().skills, ...k.skills }; const road = Object.fromEntries(ROADWORDS.filter((w) => s.words[w]).map((w) => [w, s.words[w]])); const sk = { ...s.skills }; Object.assign(s, k, { words: { ...k.words, ...road } }); if (s.gifts.includes('uncle')) s.quiver = Math.max(s.quiver, k.quiver + 1); for (const q of Object.keys(sk) as Skill[]) if (k.skills[q] > 0) s.skills[q] = Math.max(k.skills[q], sk[q]); }
 export const fresh = (): Save => ({
-  v: 1, chapter: 0, best: 0, words: {}, skills: { aim: 0, head: 0, tongue: 0, track: 0, fire: 0, bond: 0 }, notes: [], places: [],
-  inv: { wood: 0, meat: 0, cooked: 0, berries: 0, stone: 0, willow: 0 }, dennySpear: false, tier: 1, quiver: 1, wonders: [], cairns: [], painted: false, cloak: false, wolf: false, trust: 0, attempts: 0, done: false, land: '', lands: {}, gifts: [], kept: null, day: 0, clues: [], chose: {},
+  v: 1, chapter: 0, best: 0, words: {}, skills: { aim: 0, head: 0, tongue: 0, track: 0, fire: 0, bond: 0, wind: 0 }, notes: [], places: [],
+  inv: { wood: 0, meat: 0, cooked: 0, berries: 0, stone: 0, willow: 0, water: 1 }, dennySpear: false, tier: 1, quiver: 1, wonders: [], cairns: [], painted: false, cloak: false, wolf: false, trust: 0, attempts: 0, done: false, land: '', lands: {}, gifts: [], kept: null, day: 0, clues: [], chose: {},
 });
 const KEY = 'denny-neander-30';
 export function load(): Save | null {
-  try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null; return s?.v === 1 ? { ...fresh(), ...s } : null; } catch { return null; }
+  try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null; if (s?.v !== 1) return null; const f = fresh(), sk = (q: Save['skills']) => ({ ...f.skills, ...q }); return { ...f, ...s, inv: { ...f.inv, ...s.inv }, skills: sk(s.skills), kept: s.kept ? { ...s.kept, skills: sk(s.kept.skills) } : null }; } catch { return null; }
 }
 export function store(s: Save) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: play on without saving */ } }
 
@@ -61,6 +62,9 @@ export function kitFor(ch: number, s: Save) {
 
 /** Field notes: what is known, and where the story bends it. */
 export const NOTES: Record<string, { t: string; b: string }> = {
+  swim: { t: 'Could they swim?', b: 'Later Neanderthals in Italy seem to have dived for clams, perhaps 90,000 to 100,000 years ago: some shells they used look as if they were taken alive from the sea floor. A few of their skulls have the bony ear growths that cold-water swimmers get. Nobody can say who swam first.' },
+  raft: { t: 'The raft is a guess', b: 'The oldest boat ever found, a dugout log from Pesse in the Netherlands, is only about 10,000 years old. Stone tools about a million years old on the island of Flores mean that somebody got across water long before, perhaps by accident. Nobody has found a raft from this time, in Siberia or anywhere else.' },
+  skin: { t: 'How did they carry water?', b: 'Nobody knows. Hide and bladder rot away, so no water skin this old has ever been found. But people cannot go much more than a few days without water, and some of them must have worked out how to bring it along. The water skins in this story are a guess.' },
   denny: { t: 'Denny was real', b: 'In 2018 a bone splinter from Denisova Cave was shown to belong to a girl with a Neanderthal mother and a Denisovan father, who lived roughly 90,000 years ago. Researchers call her Denny. This story turns her parents around and sets her far earlier.' },
   cave: { t: 'Was anybody home?', b: 'There is no evidence of anyone in Denisova Cave as early as 400,000 years ago. The oldest tools found there are about 250,000 to 300,000 years old. A family living there in this story is our invention.' },
   spear: { t: 'A pointed stick, 400,000 years old', b: 'The Clacton spear point, found in England in 1911, is about 400,000 years old and made of yew. The famous Schöningen spears were re-dated in 2025 to around 200,000 years.' },
