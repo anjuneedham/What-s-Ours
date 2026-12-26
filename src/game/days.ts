@@ -1,13 +1,14 @@
 import type { Kind } from '../actors/beast';
 import { P } from '../world/places';
 import type { Season } from '../world/season';
+import { riverZ } from '../world/terrain';
 import { WONDERS } from '../world/wonders';
 
 /** What fills the time between two chapters. Nothing here is needed for the story; all of it is why the story matters. */
 type XZ = { x: number; z: number };
-export type Job =
+export type Job = { if?: [string, string] } & (
   | { k: 'find'; w: keyof typeof WONDERS; t: string; sub: string; say: string }
-  | { k: 'go'; at: XZ; t: string; sub?: string; act: string; say: string }
+  | { k: 'go'; at: XZ; t: string; sub?: string; act: string; say: string; stick?: XZ; clue?: string }
   | { k: 'more'; key: 'wood' | 'berries' | 'flint' | 'willow' | 'cook' | 'feed'; n: number; t: string; sub?: string; say: string }
   | { k: 'hunt'; kind: Kind; n: number; t: string; say: string }
   | { k: 'seek'; at: XZ[]; t: string; says: string[] }
@@ -17,8 +18,9 @@ export type Job =
   | { k: 'words'; ask: [string, XZ][]; t: string; say: string }
   | { k: 'trail'; way: XZ[]; t: string; act: string; says: string[] }
   | { k: 'talk'; at?: XZ; lines: [string, 0 | 1 | 2][] }
-  | { k: 'cairn'; t: string; say: string };
+  | { k: 'cairn'; t: string; say: string });
 export interface Day { t: string; season: Season; hour: number; open: string; jobs: Job[]; end: string }
+const SEAT = { x: 40, z: -116 }, ROCK = { x: 5, z: -141 }, CROSS = { x: 13, z: riverZ(13) - 11 };
 const { river, birches, flint, lookout, marsh, deer, ford, hearth, tall, meet, wolf } = P as Record<string, XZ>;
 
 /** Keyed by the chapter just finished, counted from nought. */
@@ -27,6 +29,7 @@ export const DAYS: Record<number, Day> = {
     { k: 'words', ask: [['water', river], ['tree', birches], ['cave', hearth], ['water', river]], t: 'He says it. Show him where', say: 'Four out of four. He looks at her as if she had caught four fish with one hand.' },
     { k: 'find', w: 'otter', t: 'Something is chewing down trees', sub: 'West along the river, where the bank is all stumps', say: 'It slaps the water with its tail, like a wet hand on a rock. Neander tries to do it back. It goes on for the entire morning.' },
     { k: 'race', to: { x: -60, z: -40 }, t: 'He has started running. So it is a race', win: 'She won. He looks behind himself for whoever pushed him.', lose: 'He won. He lies on his back, very pleased, and cannot breathe.' },
+    { k: 'go', at: SEAT, t: 'See if the long feet have been back', sub: 'The flat place in the moss', act: 'Leave a berry on the rock', say: 'Nobody. He leaves a berry there anyway. When they go past again in the evening there is no berry. It was probably a bird.' },
     { k: 'talk', lines: [['He is looking at the hills where his people went.', 2], ['She breaks the last fish down the middle, and gives him the bigger half. He notices which half it is.', 2]] } ], end: 'Nobody has decided anything. He has simply put his things next to the fire.' },
   4: { t: 'What There Is to Eat', season: 'autumn', hour: 9, open: 'There is too much meat. It is a wonderful sort of trouble.', jobs: [
     { k: 'seek', at: [{ x: 44, z: -100 }, { x: 78, z: -70 }, { x: 40, z: -34 }], t: 'He is hiding. He is enormous. He thinks that he is hidden', says: ['His feet are sticking out. She walks past twice, to be polite.', 'Better. She only heard him because he laughed.', 'She truly cannot find him. And then a bush says {friend}.'] },
@@ -36,11 +39,13 @@ export const DAYS: Record<number, Day> = {
   5: { t: 'Every Stick There Is', season: 'autumn', hour: 9.5, open: 'There is ice on the edge of the river. It was not there yesterday.', jobs: [
     { k: 'more', key: 'wood', n: 8, t: 'Fill the cave with wood', sub: 'More than you think. Then more', say: 'The pile is up to her chest. Neander looks at it, and shakes his head, and holds his hand up over his own.' },
     { k: 'hunt', kind: 'deer', n: 2, t: 'Two deer, for the dark part', say: 'Fat ones. He pats the belly and says a word that is probably {friend}.' },
-    { k: 'guard', kind: 'hyena', n: 3, at: { x: -34, z: -96 }, t: 'Somebody has smelled the store', say: 'They know the way now. They will be back, every winter, for as long as there is something to come for.' },
+    { k: 'guard', kind: 'hyena', n: 3, at: { x: -34, z: -96 }, t: 'Somebody has smelled the store', say: 'Torn Ear did not come any closer than that tree. She sat down under it and watched. It was not the meat she was looking at. She was looking at how many of them there were.' },
     { k: 'more', key: 'cook', n: 2, t: 'Smoke the meat', sub: 'Over the fire, slowly', say: 'The whole cave smells of it. Her hair will smell of it until spring.' } ], end: 'The first flake comes down and sits on his nose. He crosses his eyes to look at it. After that there are a great many.' },
   6: { t: 'The Warm Place', season: 'winter', hour: 11, open: 'The snow has stopped, and it is so quiet that they can hear each other blink.', jobs: [
+    { k: 'trail', way: [{ x: 104, z: -112 }, { x: 78, z: -124 }, { x: 44, z: -118 }], t: 'Whoever pulled him out of the wind went this way', act: 'Look at the snow', says: ['Two feet and a hole. The feet are deep. Whoever it is was tired as well.', 'They stopped here, and turned round, and looked back at him. Then a fire was lit. Hers. After that they went on.', 'And here, at the flat place in the moss, there is a dent the shape of somebody sitting down. They stayed until there was smoke from the cave.'] },
     { k: 'trail', way: [{ x: 24, z: -118 }, { x: 62, z: -128 }, { x: 98, z: -132 }, { x: 128, z: -136 }], t: 'Something small went this way', act: 'Look at the prints', says: ['A hare. It stood up here, and looked at the cave, and thought better of it.', 'It is not cold. Look, it stops to play.', 'The snow is thinner here. That is not right. There is grass.', 'The hare has gone to where it is warm. They have never been so interested in a hare.'] },
     { k: 'find', w: 'spring', t: 'Where the snow stops', sub: 'North-east, close under the wall', say: 'Every hair on his head has ice on it, and he is too hot. He begins to laugh, and it is catching.' },
+    
     { k: 'talk', at: { x: 144, z: -132 }, lines: [['She lies with only her nose out. It is snowing on her nose.', 2], ['He draws a line of people on a wet stone with his finger. The line dries up and goes. He draws it again.', 2], ['She puts one more person in the line, at the end, and then a dog. No. She does not know why she did that. It isn’t anything yet.', 2]] },
     { k: 'more', key: 'feed', n: 1, t: 'Home, and feed the fire', sub: 'Before your hair freezes', say: 'It is out by the time they get back, almost. Almost is all right.' } ], end: 'That was a good day. In the middle of the worst part there was one whole good day.' },
   7: { t: 'Fifteen', season: 'summer', hour: 8, open: 'It is the day the white flowers open on the bank. She was born on that day. She does not have a way to say so.', jobs: [
@@ -64,6 +69,8 @@ export const DAYS: Record<number, Day> = {
     { k: 'guard', kind: 'cat', n: 1, at: { x: -84, z: 104 }, t: 'Somebody else lies still here too', say: 'It has a scar over one eye, from somebody’s stone. She was fourteen, then. She threw like a child.' },
     { k: 'more', key: 'willow', n: 2, t: 'Willow bark, for his arm', sub: 'By the water', say: 'It is horrible. He makes the face. But after a time he puts the arm down, and forgets that he is holding it.' } ], end: 'Salt horse, it turns out, is an entirely different animal.' },
   11: { t: 'The New Bed', season: 'autumn', hour: 9, open: 'She wakes up under a bear, and has to remember that it is all right.', jobs: [
+    { if: ['feed', 'leave'], k: 'go', at: ROCK, stick: { x: 24, z: -122 }, t: 'Look at the flat rock', sub: 'Outside the door', act: 'Look', say: 'The meat has gone. The stone that was on top of it has been put back, in the middle, very neatly. Foxes do not do that.' },
+    { if: ['feed', 'hide'], k: 'go', at: ROCK, stick: { x: 24, z: -122 }, t: 'Somebody has been at the door', sub: 'The long feet. They come up to the flat rock', act: 'Look', say: 'They came up to the rock and stopped. There was not anything on it. She finds that she would rather they had been angry.' },
     { k: 'words', ask: [['bear', { x: hearth.x, z: hearth.z - 3 }], ['stone', flint], ['tree', birches], ['water', river]], t: 'More words now, and faster', say: 'She says {bear} and points at him. He thinks about it. He is not offended.' },
     { k: 'find', w: 'crag', t: 'Someone is dropping fish', sub: 'East, under the high rock. Look up', say: 'It looks down on them the way you would look at two beetles. Then it drops half a fish. It may not have been a present. They are taking it as a present.' },
     { k: 'more', key: 'flint', n: 2, t: 'Good stones, while you are here', sub: 'The grey ones that ring', say: 'He knocks two together by his ear, like somebody choosing a melon. She does not know what a melon is. Nobody does yet.' },
@@ -72,6 +79,7 @@ export const DAYS: Record<number, Day> = {
     { k: 'go', at: { x: 30, z: 160 }, t: 'Go back to where it happened', sub: 'The yellow grass is all trodden flat', act: 'Pick up the broken spear', say: 'It is a good spear. It is a better spear than theirs, longer, with a stone in the end. It did not matter at all.' },
     { k: 'find', w: 'bones', t: 'Where the big prints go', sub: 'South-east. A path worn as deep as her knee', say: 'They pick up the bones and hold them, one after another, and put them down. It is what I would do, Denny thinks. It is what we did with his sister’s tooth.' },
     { k: 'talk', at: { x: 140, z: 160 }, lines: [['He holds up the broken spear, and looks along the path at the prints.', 2], ['He is not thinking about meat. She knows what he looks like when he thinks about meat.', 2], ['{mammoth}, he says. {friend}? And then he laughs, because it’s a stupid idea.', 1], ['She does not laugh. That is how it starts.', 2]] },
+    { k: 'talk', at: { x: 90, z: 120 }, lines: [['She turns the pebble over, and over again. Two red lines.', 2], ['She drags two fingers down the inside of her own arm. It is the same width. It is exactly the same width.', 2], ['He takes it from her, and looks, and gives it back. {friend}? he says, very carefully.', 1], ['She does not know. She puts it in with the things that she does not know.', 2]] },
     { k: 'more', key: 'wood', n: 6, t: 'Wood. It is still going to be winter', say: 'They do not talk about it on the way. They talk about it all the way.' } ], end: 'He sleeps with the broken spear next to him. In the morning he has drawn something, and rubbed it out, and drawn it again.' },
   15: { t: 'Bruises', season: 'winter', hour: 10, open: 'Everything hurts. He has gone a new colour all down one side. He is quite proud of it.', jobs: [
     { k: 'more', key: 'willow', n: 1, t: 'Willow bark, before the snow covers it', sub: 'Any that is left, near the water', say: 'They chew it, and pull faces at each other, and the hill goes round and round a little less.' },
@@ -89,6 +97,7 @@ export const DAYS: Record<number, Day> = {
     { k: 'cairn', t: 'Show her a stone pile', say: 'She does not understand what it’s for. She leaves a message on it anyway, in her own way. Neander is delighted.' } ], end: 'She has slept against every wall of the cave now, one after another. Tonight she sleeps against them.' },
   19: { t: 'After the Howling', season: 'spring', hour: 9, open: 'She came back. They keep looking at her, to check.', jobs: [
     { k: 'go', at: birches, t: 'The sap is up', sub: 'At the white trees', act: 'Taste it', say: 'It is only water. It is only water that a tree has thought about. They drink until they slosh.' },
+    { k: 'go', at: CROSS, t: 'He wants to see where they crossed', sub: 'By the river, where she found the teeth', act: 'Show him', say: 'The river is up, and the flat stone is under it. You can see it moving a bit, down there, when the big water goes over. He walks up and down the bank for a long time, as if he could still help.' },
     { k: 'race', to: { x: -30, z: -60 }, t: 'It is warm. Run!', win: 'She has beaten him. She has not beaten the wolf. Nobody has ever beaten the wolf.', lose: 'The wolf, then him, and then her. She blames the sap.' },
     { k: 'creep', kind: 'deer', at: deer, t: 'Tell the wolf to wait. See if she does', say: 'The wolf lies with her chin on the ground, shaking all over, and waits. She actually waits. That is worth more than the deer.', gone: 'Well. She waited for a bit.' },
     { k: 'talk', lines: [['Neander has black stuff all over his hands from the white bark. It came out of the fire. It will not come off.', 2], ['He has stuck to a stone. He shakes it. He is still stuck to it.', 2], ['He stops shaking it. He looks at it. He looks at his spear.', 2]] } ], end: 'He goes to bed stuck to the stone. He is thinking, she can tell, because he has forgotten to be annoyed.' },
@@ -106,6 +115,8 @@ export const DAYS: Record<number, Day> = {
     { k: 'go', at: marsh, t: 'Go swimming. It is too hot for anything', sub: 'West, at the moose marsh', act: 'Jump in', say: 'He jumps in with everything on. So it was not planned, then.' },
     { k: 'seek', at: [{ x: -132, z: 40 }, { x: -100, z: 70 }, { x: -70, z: 30 }], t: 'She has got the other boot now', says: ['She has it. She has always had it. It’s hers.', 'He offers her a stick for it. She thinks that is very funny.', 'She brings it to Denny, and sits down on her feet. Neander says something to both of them that is not a word.'] },
     { k: 'guard', kind: 'hyena', n: 4, at: { x: -40, z: 20 }, t: 'Between you and home', say: 'It used to be a night she thought she would not get to the end of. It was four hyenas. She is a little sorry for that girl, and a little proud of her.' },
+    { if: ['smoke', 'tell'], k: 'go', at: { x: 58, z: 72 }, t: 'Look for smoke in the east', sub: 'From the lone hill. He has asked every morning', act: 'Look with him', say: 'There is none. But he has started leaving a stone on top of another stone, everywhere they go. All of them point the same way: home.' },
+    { if: ['smoke', 'hide'], k: 'go', at: { x: -22, z: -78 }, t: 'Wash your hands', sub: 'In the river. Again', act: 'Scrub', say: 'They have been clean since yesterday. He holds his up next to hers, to be washed too, because he thinks that it is a game.' },
     { k: 'cairn', t: 'One more stone pile', say: 'He tells it all about the one-horn.' } ], end: 'There is smoke in the west again. It’s quite small, and it is not moving.' },
   23: { t: 'Empty Hands', season: 'autumn', hour: 9, open: 'They practise it, on each other. Put down the spear. Put down the knife. Hold up your hands. It is much harder than fighting.', jobs: [
     { k: 'creep', kind: 'deer', at: deer, t: 'Try it on somebody who does not mind much', say: 'She holds out her empty hand. It has a look at the hand. It looks at her. It goes back to the grass. That is an answer.', gone: 'She still had her spear on her back. Of course she did.' },
@@ -121,7 +132,9 @@ export const DAYS: Record<number, Day> = {
     { k: 'more', key: 'wood', n: 10, t: 'All of it', sub: 'You remember the first year', say: 'Up to the roof. He still shakes his head, and holds his hand up higher. It’s a joke now. It is a very old joke. It is three years old.' },
     { k: 'hunt', kind: 'deer', n: 3, t: 'And meat', say: 'One for him, one for her, one for the wolf. The wolf would like it noted that hers was the smallest.' },
     { k: 'more', key: 'cook', n: 3, t: 'Dry it, all of it', sub: 'Over the fire at home', say: 'He puts honey on. She has stopped staring.' },
-    { k: 'talk', lines: [['He could have gone with them. They had asked him. She was there, she saw them ask him.', 2], ['She has been trying to work out how to say it for days.', 2], ['He looks up. {cave}, he says, as if she had asked him something silly, and goes on scraping.', 1]] } ], end: 'There is a sound from the pass that night that they have not heard before. The wolf gets up, and stands across the door.' },
+    { if: ['smoke', 'hide'], k: 'talk', lines: [['He has not said anything about the ash. He is polite. It is terrible.', 2], ['She goes outside, and takes three stones, and stands them one on top of another, and puts a stick by them. It points east, to where his people went.', 2], ['So that you can find them, she shows him. Whenever you like. She does not say the other thing.', 2], ['He looks at it. He turns the stick round, so it points at the door.', 2]] },
+    { if: ['feed', 'leave'], k: 'go', at: ROCK, t: 'Something for the flat rock', sub: 'It is going to be a bad winter for everybody', act: 'Put it down', say: 'Dried meat, and a piece of the honey. They do not talk about who it is for any more. It’s just something that you do before the snow.' },
+    { if: ['smoke', '!hide'], k: 'talk', lines: [['He could have gone with them. They had asked him. She was there, she saw them ask him.', 2], ['She has been trying to work out how to say it for days.', 2], ['He looks up. {cave}, he says, as if she had asked him something silly, and goes on scraping.', 1]] } ], end: 'There is a sound from the pass that night that they have not heard before. The wolf gets up, and stands across the door.' },
   27: { t: 'The Light Comes Back', season: 'spring', hour: 9, open: 'She has got a scar. He has got two. They have shown each other. They have shown the wolf.', jobs: [
     { k: 'go', at: { x: 0, z: -100 }, t: 'Go and lie in the sun', sub: 'There is some. Just there', act: 'Lie down', say: 'It weighs almost nothing, but you can feel it, all along one side, like a cat.' },
     { k: 'more', key: 'flint', n: 1, t: 'A stone for the last wall', sub: 'At the grey stones, or wherever it rings', say: 'There’s room for one more thing on the wall, up high. Neither of them says what.' },

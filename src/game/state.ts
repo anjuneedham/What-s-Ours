@@ -23,6 +23,8 @@ export interface Save {
   land: string; lands: Record<string, Land>; gifts: string[];
   /** The free day being lived between chapters (0 = none). */
   day: number;
+  /** What they have noticed, and what they did when they could have done something else. Missing from old saves: both start empty. */
+  clues: string[]; chose: Record<string, string>;
   /** Travelling before chapter 30 borrows the later kit; this is what to hand back. */
   kept: Pick<Save, 'words' | 'dennySpear' | 'tier' | 'quiver' | 'painted' | 'cloak' | 'wolf' | 'skills'> | null;
 }
@@ -31,7 +33,7 @@ export function lend(s: Save) { if (!s.done && !s.kept) s.kept = structuredClone
 export function handBack(s: Save) { const k = s.kept; if (!k) return; s.kept = null; const road = Object.fromEntries(ROADWORDS.filter((w) => s.words[w]).map((w) => [w, s.words[w]])); const sk = { ...s.skills }; Object.assign(s, k, { words: { ...k.words, ...road } }); if (s.gifts.includes('uncle')) s.quiver = Math.max(s.quiver, k.quiver + 1); for (const q of Object.keys(sk) as Skill[]) if (k.skills[q] > 0) s.skills[q] = Math.max(k.skills[q], sk[q]); }
 export const fresh = (): Save => ({
   v: 1, chapter: 0, best: 0, words: {}, skills: { aim: 0, head: 0, tongue: 0, track: 0, fire: 0, bond: 0 }, notes: [], places: [],
-  inv: { wood: 0, meat: 0, cooked: 0, berries: 0, stone: 0, willow: 0 }, dennySpear: false, tier: 1, quiver: 1, wonders: [], cairns: [], painted: false, cloak: false, wolf: false, trust: 0, attempts: 0, done: false, land: '', lands: {}, gifts: [], kept: null, day: 0,
+  inv: { wood: 0, meat: 0, cooked: 0, berries: 0, stone: 0, willow: 0 }, dennySpear: false, tier: 1, quiver: 1, wonders: [], cairns: [], painted: false, cloak: false, wolf: false, trust: 0, attempts: 0, done: false, land: '', lands: {}, gifts: [], kept: null, day: 0, clues: [], chose: {},
 });
 const KEY = 'denny-neander-30';
 export function load(): Save | null {
@@ -45,7 +47,7 @@ export const yearOf = (ch: number) => (ch < 8 ? 0 : ch < 16 ? 1 : ch < 24 ? 2 : 
 /** What must already be true on entering a chapter (0-based), however the player got there. */
 export function kitFor(ch: number, s: Save) {
   const w = (from: number, ...ids: string[]) => { if (ch >= from) ids.forEach((id) => (s.words[id] ??= WORDS[id].sounds[0])); };
-  w(3, 'cave', 'friend'); w(4, 'water', 'tree'); w(5, 'stone', 'spear'); w(6, 'fire'); w(10, 'red'); w(11, 'horse'); w(12, 'bear'); w(13, 'moose'); w(15, 'mammoth'); w(16, 'again'); w(18, 'wolf'); w(22, 'calf'); w(24, 'give'); w(27, 'people'); w(29, 'gentle');
+  w(3, 'cave', 'friend'); w(4, 'water', 'tree'); w(5, 'stone', 'spear'); w(6, 'fire'); w(10, 'red'); w(11, 'horse'); w(12, 'bear'); w(13, 'moose'); w(15, 'mammoth'); w(16, 'again'); w(18, 'wolf'); w(20, 'true'); w(22, 'calf'); w(24, 'give'); w(27, 'people'); w(29, 'gentle');
   const sk = (k: Skill, from: number, n: number) => { if (ch >= from) s.skills[k] = Math.max(s.skills[k], n); };
   sk('fire', 1, 1); sk('head', 2, 1); sk('tongue', 3, 1); sk('aim', 5, 1); sk('track', 13, 1); sk('bond', 18, 1);
   if (ch >= 5) { s.dennySpear = true; s.quiver = Math.max(s.quiver, 2); } if (ch >= 6) s.tier = Math.max(s.tier, 2); if (ch >= 11) { s.quiver = Math.max(s.quiver, 3); s.painted = true; } if (ch >= 14) s.cloak = true; if (ch >= 18) s.wolf = true; if (ch >= 21) s.tier = Math.max(s.tier, 3); if (ch >= 27) { s.tier = 4; s.quiver = Math.max(s.quiver, 4); }
