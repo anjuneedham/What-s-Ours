@@ -1,3 +1,4 @@
+import { Hurt } from './hurt';
 import { ACESFilmicToneMapping, Group, Mesh, PCFSoftShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer } from 'three';
 import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
@@ -35,7 +36,7 @@ const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
   scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
-  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; life = new Life(this); talk = new Talk(this);
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; life = new Life(this); talk = new Talk(this);
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
@@ -64,7 +65,7 @@ export class Game {
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
     const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
     b('bsp', 'attack', true); b('bdo', 'dodge'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
-    this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
+    this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.hurt = new Hurt(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
     this.dressWall();
     this.scenery(); this.ui.title();
@@ -95,7 +96,7 @@ export class Game {
 
   /* ---------- bookkeeping ---------- */
   reset(ch: number) {
-    this.road.clear();
+    this.road.clear(); this.hurt.clear();
     kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
     this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.storyTorch = false; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
     this.ui.cine(false); this.ui.fade(0); this.ui.say(''); this.ui.goal('');
@@ -250,7 +251,7 @@ export class Game {
   }
   private get steady() { return clamp((this.me.aimT - 0.1) / 0.75); }
   private aim() {
-    const m = this.me, lv = level(this.save.skills.aim), sway = (0.0095 - lv * 0.0014) * (m.speed > 0.3 ? 1.9 : 1) * lerp(2.1, 0.7, this.steady) * (this.warm < 25 ? 1.8 : 1) * (this.has('song') ? 0.55 : 1), t = this.time;
+    const m = this.me, lv = level(this.save.skills.aim), sway = (0.0095 - lv * 0.0014) * (m.speed > 0.3 ? 1.9 : 1) * lerp(2.1, 0.7, this.steady) * (this.warm < 25 ? 1.8 : 1) * this.hurt.shaky * (this.has('song') ? 0.55 : 1), t = this.time;
     const ax = noise(t * 1.1, 3) * sway, ay = noise(9, t * 1.2) * sway;
     const q = this.cam3.quaternion, dir = V().set(0, 0, -1).applyQuaternion(q), rt = V().set(1, 0, 0).applyQuaternion(q), up = V().set(0, 1, 0).applyQuaternion(q); dir.addScaledVector(rt, ax * 2).addScaledVector(up, ay * 2).normalize();
     const o = this.cam3.position, h = this.hitTest(o, dir, 75, this.input.touch ? 0.16 : 0.04); let d = 60;
@@ -358,7 +359,7 @@ export class Game {
         const a = this.asking; if (a && this.input.is('use')) { if (this.input.hit('use')) this.askT = 0.001; if (this.askT > 0) { this.askT += a.hold ? dt / a.hold : 1; if (this.askT >= 1) { this.askT = 0; a.run(); } } } else this.askT = 0;
         this.me.pose.reach = this.askT > 0 && !!a?.hold;
       } else this.me.pose.reach = false;
-      this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.story.update(dt);
+      this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
     this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();

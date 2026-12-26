@@ -71,7 +71,7 @@ export async function answer(s: Story, id: string, t: string, sub: string, opts:
 
 /* ---------- looking closely ---------- */
 /** How much stands between a camera and what it looks at. */
-function hid(g: Game, from: XZ, to: XZ) { let n = 0; const L = Math.hypot(from.x - to.x, from.z - to.z), v = new Vector3(); for (let d = 0; d < L - 0.6; d += 0.4) { const x = from.x + ((to.x - from.x) * d) / L, z = from.z + ((to.z - from.z) * d) / L; v.set(x, 0, z); g.flora.collide(v, 0.4); if (Math.hypot(v.x - x, v.z - z) > 0.03) n += d < 1 ? 4 : 1; } return n; }
+export function hid(g: Game, from: XZ, to: XZ) { let n = 0; const L = Math.hypot(from.x - to.x, from.z - to.z), v = new Vector3(); for (let d = 0; d < L - 0.6; d += 0.4) { const x = from.x + ((to.x - from.x) * d) / L, z = from.z + ((to.z - from.z) * d) / L; v.set(x, 0, z); g.flora.collide(v, 0.4); if (Math.hypot(v.x - x, v.z - z) > 0.03) n += d < 1 ? 4 : 1; } return n; }
 /** The turn nearest the one we want that has open air and level ground. */
 export function open(g: Game, at: XZ, a: number, d: number) {
   let best = a, low = 1e9; for (const o of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI]) { const q = { x: at.x + Math.sin(a + o) * d, z: at.z + Math.cos(a + o) * d }, w = hid(g, q, at) + Math.abs(ground(at.x, at.z) - ground(q.x, q.z)) * 1.5 + Math.abs(o) * 0.25; if (w < low) { low = w; best = a + o; } } return best;

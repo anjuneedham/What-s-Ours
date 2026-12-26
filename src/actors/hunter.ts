@@ -18,7 +18,7 @@ export class Hunter {
   mode: 'follow' | 'stay' | 'none' = 'none';
   goal: { x: number; z: number; run?: boolean; r?: number } | null = null; face: { x: number; z: number } | null = null;
   strike: Animal | null = null; private aiT = 2; private side = 1; private windT = -1; private windAt: Animal | null = null; private windHead = false;
-  inCave = false; crowd = false;
+  inCave = false; crowd = false; /** Under 1 while a foot is sore. */ lame = 1;
 
   constructor(readonly name: string, public look: Look, readonly pitch: number) { this.model = new HumanModel(look); }
   put(x: number, z: number, yaw = this.yaw) { this.pos.set(x, ground(x, z), z); this.yaw = yaw; this.goal = null; this.speed = 0; this.knock.set(0, 0, 0); this.sync(); return this; }
@@ -30,7 +30,7 @@ export class Hunter {
 
   /** Steer: desired world velocity as heading + speed. */
   move(dt: number, heading: number, want: number, g: Game) {
-    if (this.pos.y < 0.05 && !this.crowd && !g.has('otter')) want *= 0.62;
+    if (this.pos.y < 0.05 && !this.crowd && !g.has('otter')) want *= 0.62; if (want > 1.6) want *= this.lame;
     this.speed = damp(this.speed, want, want > this.speed ? 7 : 11, dt);
     if (want > 0.05 && !this.aiming) this.yaw = turnTo(this.yaw, heading, 11, dt);
     this.pos.x += Math.sin(heading) * this.speed * dt; this.pos.z += Math.cos(heading) * this.speed * dt;
