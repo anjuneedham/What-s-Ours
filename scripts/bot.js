@@ -69,6 +69,20 @@ window.bot = (() => {
     if (/Decide|Let them look/.test(gt)) { stop(); crouch(true); return true; }
     return false;
   };
+  /** Something met on the way: pick one answer when it starts, and then do that and nothing else. */
+  const road = () => {
+    const m = g.me, n = g.road?.now; if (!n) { S.opt = null; if (g.road?.card && m.pose.sit) { S.linger ??= Math.random() < 0.8; if (S.linger) { stop(); return true; } } else S.linger = undefined; return false; } if (n !== S.roadNow) { S.roadNow = n; S.roadT = 0; const L = [...n.opts.map((o) => o.id), 'leave'], want = S.choose?.(n.id, L); S.opt = want && L.includes(want) ? want : L[Math.floor(Math.random() * (L.length - (Math.random() < 0.7 && L.length > 1 ? 1 : 0)))]; }
+    const o = n.opts.find((q) => q.id === S.opt); S.roadT++; if (!o || S.roadT > 2700) return false; if (o.how === 'fight') return false; const at = o.at?.() ?? n.at, d = m.dist(at);
+    if (g.asking?.road === o.id) { stop(); crouch(o.how === 'creep'); press('use'); return true; } rel('use');
+    if (o.how === 'use') { crouch(false); if (o.when && !o.when()) { d > 2 ? walk(at, 1.2) : stop(); return true; } walk(at, 0.5); return true; }
+    if (o.how === 'call') { if (d > (o.r ?? 1e9)) walk(at, (o.r ?? 4) - 1); else { stop(); if (g.callT <= 0 && S.t % 40 === 0) { press('call'); rel('call'); } } return true; }
+    if (o.how === 'go' || o.how === 'run') { if (o.id === 'true' && g.callT <= 0 && S.t % 120 === 0) { press('call'); rel('call'); } crouch(false); walk(at, 0.4); return true; }
+    if (o.how === 'creep') { if (d > 24) { crouch(false); walk(at, 20); } else creep(at, 0.6); return true; }
+    if (o.how === 'still') { if (d > (o.r ?? 26)) { crouch(false); walk(at, (o.r ?? 26) - 3); } else { stop(); crouch(true); } return true; }
+    if (o.how === 'back') { g.cam.yaw = m.yawTo(at); g.cam.pitch = 0.05; stop(); crouch(false); keys.add('KeyS'); return true; }
+    if (o.how === 'throw') { crouch(false); if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; } if (d > (o.r ?? 15)) { rel('attack'); S.hold = 0; walk(at, (o.r ?? 15) - 2); return true; } if (o.on) shoot(o.on); else { stop(); aimAt({ x: at.x, y: at.y ?? 0, z: at.z }); S.hold += 1 / 30; if (S.hold > 0) { if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.6; } } } return true; }
+    return false;
+  };
   const think = () => {
     S.t++; const m = g.me, inv = g.save.inv, gt = goalText();
     if (gt !== S.lastGoal) { S.lastGoal = gt; S.goalAt = S.t; if (!/\d of/.test(gt)) S.log.push((S.t / 30).toFixed(0) + 's ' + gt); }
@@ -76,10 +90,11 @@ window.bot = (() => {
     if (g.ui.open === 'coin') { document.querySelector('.coin button').click(); return; }
     if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); if (!S.patient) { press('skip'); rel('skip'); } return; }
     const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
+    if (road()) return;
     if (S.curious && g.trip && g.wild && !/Drive|Carry|Climb|torch|Follow the prints|without a fuss|Cross|Walk it home|Keep up|Point|Stand back/.test(gt)) { const st = g.trip.st, c = [...(st.seen ? g.trip.finds.map((p, i) => [p, st.finds.includes(i)]) : []), ...g.trip.stones.map((p, i) => [p, st.stones.includes(i)])]; S.bad ??= new Set(); const left = c.filter((q) => !q[1] && !S.bad.has(q[0])); if (!left.some((q) => q[0] === S.det)) { S.det = left.filter((q) => m.dist(q[0]) < S.curious).sort((a, b) => m.dist(a[0]) - m.dist(b[0]))[0]?.[0]; S.detT = S.t; } if (S.det) { if (S.t - S.detT > 3600) { S.bad.add(S.det); S.det = null; } else { walk(S.det, 0.4); return; } } }
     if (clever(gt)) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }
-    const t = g.target?.(); const a = g.asking;
+    const t = g.target?.(); const a = g.asking?.road ? null : g.asking;
     if (a && (a.story || /^(feed|cook|torch|n)/.test(a.id) || a.id === 'up' || (a.id === 'camp' && g.warm < 45))) { const ok = a.story ? 1 : a.id === 'up' || (a.id === 'camp' && g.warm < 45) || /torch/.test(gt) && a.id === 'torch' || (/fire/i.test(gt) && a.id === 'feed') || (/Cook/.test(gt) && a.id === 'cook') || (a.id[0] === 'n' && (!t || m.dist(t) < 3 || inv.wood < 4 || inv.berries < 6)) || (/torch|Feed|Light|fire/i.test(gt) && a.id === 'cook'); if (ok) { stop(); press('use'); S.useT = (S.useT ?? 0) + 1; if (S.useT > 110) { rel('use'); S.useT = 0; } return; } }
     rel('use'); S.useT = 0;
     if (t) walk(t, a ? 0.9 : 0.5); else stop();

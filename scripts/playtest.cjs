@@ -9,7 +9,7 @@ window.chunk=async n=>{for(let f=0;f<n;f++){T++;bot.think();game.step(1/30);for(
  const c=where(),q=R.parts[c]??=zero(),m=game.me;q.t++;if(c!==R.cur){R.cur=c;pend=0;lastEv=T}
  const g=bot.goalText().replace(/[\d]+/g,''),say=document.querySelector('.say').textContent,scene=game.frozen||!!game.cam.cut||game.ui.open==='coin',foe=!scene&&!!game.foeNear(m.pos,30);
  const d=Math.hypot(m.pos.x-px,m.pos.z-pz);px=m.pos.x;pz=m.pos.z;if(d<2&&!scene)q.dist+=d;if(S.wipes>w0){q.wipes+=S.wipes-w0;w0=S.wipes}
- if(g!==lastGoal||(say&&say!==lastSay)||scene||foe||game.asking){lastEv=T;pend=0}lastGoal=g;lastSay=say;
+ const rd=document.querySelector('.road')?.textContent??'';if(rd&&rd!==window.rd0){lastEv=T;pend=0}window.rd0=rd;if(g!==lastGoal||(say&&say!==lastSay)||scene||foe||game.asking){lastEv=T;pend=0}lastGoal=g;lastSay=say;
  if(scene)q.scene++;else if(foe)q.fight++;else if(d>.02){q.walk++;pend++;if(pend===900)q.empty+=900;else if(pend>900)q.empty++}else q.still++;
  const st=game.save.lands[R.road],pr=[c,bot.goalText(),st?.step,st?.finds.length,st?.stones.length].join();if(pr!==prog){prog=pr;lastProg=T}
  if(T-lastProg>30*900){R.stuck.push([c,bot.goalText(),m.pos.x|0,m.pos.z|0]);lastProg=T;R.lost+=900;if(R.phase==='story'){const s=game.save;s.day?void game.story.start(s.day+1):game.jump(s.chapter+1)}else if(!st.done){game.save.lands[R.road]={...st,step:9,done:true};game.go(R.road)}else st.old='spared'}

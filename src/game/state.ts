@@ -23,6 +23,8 @@ export interface Save {
   land: string; lands: Record<string, Land>; gifts: string[];
   /** The free day being lived between chapters (0 = none). */
   day: number;
+  /** What has happened on the road, and what is still owed. */
+  road?: import('./road').Memory;
   /** Travelling before chapter 30 borrows the later kit; this is what to hand back. */
   kept: Pick<Save, 'words' | 'dennySpear' | 'tier' | 'quiver' | 'painted' | 'cloak' | 'wolf' | 'skills'> | null;
 }

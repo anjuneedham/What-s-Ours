@@ -65,7 +65,7 @@ export class Animal {
   quarryFood(a: Animal) { this.eating = a; this.game = null; }
   pose() { return this.model.pose.crouch > 0.3 && this.speed < 3; }
   /** Dies without a person having had anything to do with it. */
-  private perish(by: Animal, g: Game) { if (this.dead) return; this.dead = true; this.deadT = 0; this.hp = 0; this.killer = by; this.hostile = this.charging = false; this.model.pose = { ...this.model.pose, flop: 1, wag: 0, crouch: 0, jaw: 0.3, headDown: 0, headUp: 0, rear: 0 }; this.voice(0.6); g.fx.puff(this.chest(), '#8d7a58', 9, 1.6); g.carcass(this); g.life.say('kill', this); }
+  perish(by: Animal, g: Game) { if (this.dead) return; this.dead = true; this.deadT = 0; this.hp = 0; this.killer = by; this.hostile = this.charging = false; this.model.pose = { ...this.model.pose, flop: 1, wag: 0, crouch: 0, jaw: 0.3, headDown: 0, headUp: 0, rear: 0 }; this.voice(0.6); g.fx.puff(this.chest(), '#8d7a58', 9, 1.6); g.carcass(this); g.life.say('kill', this); }
   /** Its own business: stalk, run something down, eat, sleep it off. False when it has none, and may think about people. */
   private life(dt: number, g: Game) {
     const p = this.model.pose; this.fed -= dt; this.wait -= dt; p.crouch = damp(p.crouch, 0, 5, dt); p.headDown = 0;
