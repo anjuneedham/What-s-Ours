@@ -9,6 +9,7 @@ import type { Link, Msg } from './link';
 import { F, beast, body, list, num, r2, r3, type Cmds, type Snap } from './pack';
 import type { Panel } from './panel';
 import { PropsOut } from './props';
+import { RoadOut } from './roads';
 import { Council } from './council';
 import { Own } from './own';
 import { Trunks, lamp } from './two';
@@ -24,15 +25,15 @@ export class Host {
   /** Neander is in the other player's hands right now (not in a scene, not being led by the story). */
   ctl = false; clock = 0;
   private sendT = 0; private worldT = 0; private last = { world: '', nodes: '', place: '', ui: '' }; private ids = new WeakMap<object, number>(); private n = 1; private known = new Set<number>();
-  readonly props: PropsOut; readonly own: Own; readonly council: Council; readonly trunks: Trunks; private errand: { t: string; sub: string; at: { x: number; z: number } } | null = null; private set: object | null = null; private errandT = 0; private lazy = false; private pole = 0; private poleT = 0; private his = false; private goal0: (t: string, sub?: string) => void = () => {}; private signed = '';
+  readonly props: PropsOut; readonly road: RoadOut; readonly own: Own; readonly council: Council; readonly trunks: Trunks; private errand: { t: string; sub: string; at: { x: number; z: number }; still?: boolean } | null = null; private set: object | null = null; private errandT = 0; private lazy = false; private pole = 0; private poleT = 0; private his = false; private goal0: (t: string, sub?: string) => void = () => {}; private signed = '';
   private queue: { q: number; dt: number; h: number; v: number }[] = []; private got = 0; private did = 0; private credit = 0; private idle = 0; private now: Cmds | null = null;
   private ui = { goal: '', sub: '', say: '', card: ['', '', false] as [string, string, boolean] }; private uiNew = false; private cine = false; private fade = 0; private coin = -1; private cut: object | null = null; private cutId = 0;
   private sounds: [string, number][] = []; private puffs: (number | string)[][] = []; private mute = false; private hits: { t: number; d: number; from: Vector3; push: number }[] = []; private downT = 0; private skipMe = 0; private skipYou = 0;
   private think: (dt: number) => void; private hurt: (d: number, from: Vector3, push: number) => boolean; private step0: (dt: number) => void;
 
   constructor(private g: Game, private link: Link, private panel: Panel) {
-    const n = g.neander; this.props = new PropsOut(g, link); this.step0 = g.step.bind(g); this.think = (dt) => Hunter.prototype['think'].call(n, dt, g); this.hurt = (d, f, p) => Hunter.prototype.hurt.call(n, d, f, p, g);
-    link.onJoin = () => { this.known.clear(); this.props.reset(); this.last = { world: '', nodes: '', place: '', ui: '' }; this.uiNew = true; this.queue = []; this.got = this.did = 0; this.now = null; this.worldT = 0; panel.note('Neander is with you'); };
+    const n = g.neander; this.props = new PropsOut(g, link); this.road = new RoadOut(g, link); this.step0 = g.step.bind(g); this.think = (dt) => Hunter.prototype['think'].call(n, dt, g); this.hurt = (d, f, p) => Hunter.prototype.hurt.call(n, d, f, p, g);
+    link.onJoin = () => { this.known.clear(); this.props.reset(); this.road.reset(); this.last = { world: '', nodes: '', place: '', ui: '' }; this.uiNew = true; this.queue = []; this.got = this.did = 0; this.now = null; this.worldT = 0; panel.note('Neander is with you'); };
     link.onLost = () => { this.ctl = false; this.hits = []; n.aiming = false; n.pose.reach = false; n.pose.point = null; panel.note('Neander walks on his own for now'); };
     link.onFast = (f) => this.cmds(f); link.onTell = (m) => this.hear(m);
     const tell = (t: string) => { panel.note(t); link.tell('note', t); };
@@ -57,7 +58,7 @@ export class Host {
   private drive(dt: number) {
     const g = this.g, n = g.neander; if (!this.on || !this.ctl) { this.queue = []; this.did = this.got; if (this.own.on) n.move(dt, n.yaw, 0, g); else this.think(dt); return; }
     if (this.errand && n.goal) { if (n.dist(n.goal) < (n.goal.r ?? 0.5) + 0.7) { n.goal = null; if (n.face) n.yaw = n.yawTo(n.face); } } else n.goal = null; n.strike = null; if (!this.errand) n.face = null; const c = this.now, busy = n.busy; this.credit = Math.min(0.5, this.credit + dt * 1.2); this.idle += dt;
-    while (this.queue.length && this.credit > 0) { const q = this.queue.shift()!; this.credit -= q.dt; this.did = q.q; this.idle = 0; if (!busy) this.as(() => n.move(q.dt, q.h, q.v, g)); if (n.deck) { this.pole = q.v; this.poleT = 0.5; } }
+    while (this.queue.length && this.credit > 0) { const q = this.queue.shift()!; this.credit -= q.dt; this.did = q.q; this.idle = 0; if (!busy) this.as(() => n.move(q.dt, q.h, this.errand?.still ? 0 : q.v, g)); if (n.deck) { this.pole = q.v; this.poleT = 0.5; } }
     if (this.idle > 0.3 || busy) n.move(dt, n.yaw, 0, g); if (!c || busy) { n.aiming = false; return; }
     n.crouch = !!(c.f & 1); n.aiming = !!(c.f & 2) && (n.armed !== 'spear' || n.spears > 0); if (c.f & 4) n.drawn = true; if (n.aiming || c.f & 16) n.yaw = c.y; n.aimPitch = c.p; n.pose.reach = !!(c.f & 8); n.pose.point = c.f & 16 ? c.o : null;
   }
@@ -74,11 +75,12 @@ export class Host {
       case 'use': if (this.ctl) this.as(() => { const a = [...this.asks(), g['gatherAsk'](), g['standing'](), g.raft.ask(), g.body.ask()].find((q) => q && q.id === m[1]); if (!a) return; a.run(); }); break;
       case 'skip': this.skipYou = 2.5; if (g.frozen && this.skipMe <= 0) this.panel.note('Neander is ready to go on'); break;
       case 'hint': if (this.coin >= 0) document.querySelectorAll<HTMLElement>('.coin .c button').forEach((b, i) => (b.style.outline = i === m[1] ? '4px solid #d8a24a' : '')); break;
-      case 'say': { let id = ''; this.hush(() => (id = this.panel.heard(n, m, (q) => this.find(q)))); if (id === 'spear') { const a = this.find(m[4]); if (a && g.wolf?.brain === 'pal') g.wolf.quarry = a; } this.own.heard(id); break; }
+      case 'say': { let id = ''; this.hush(() => (id = this.panel.heard(n, m, (q) => this.find(q)))); if (id === 'spear') { const a = this.find(m[4]); if (a && g.wolf?.brain === 'pal') g.wolf.quarry = a; } this.own.heard(id); if (id === 'friend') this.road.called(); break; }
+      case 'lean': this.road.lean(m[1]); break;
     }
   }
   /** What the story is offering that the other player may do too. Denny has to be there: most scenes start from where she stands. */
-  private asks() { const g = this.g, n = g.neander, near = (a: Ask) => (!a.when || a.when()) && n.dist(a.at()) < a.r + 1; if (this.own.on) return [...this.own.asks, ...g.asks.filter((a) => a.id.startsWith('meat'))].filter(near); return g.asks.filter((a) => near(a) && (/^(meat|pick|heave)/.test(a.id) || g.denny.dist(a.at()) < a.r + 12)); }
+  private asks() { const g = this.g, n = g.neander, near = (a: Ask) => (!a.when || a.when()) && n.dist(a.at()) < a.r + 1; if (this.own.on) return [...this.own.asks, ...g.asks.filter((a) => a.id.startsWith('meat'))].filter(near); return g.asks.filter((a) => near(a) && (/^(meat|pick|heave)/.test(a.id) || g.denny.dist(a.at()) < a.r + (a.road ? 25 : 12))); }
   /** The other player's game has already made this sound for itself. */
   private hush<T>(f: () => T): T { this.mute = true; try { return f(); } finally { this.mute = false; } }
 
@@ -115,7 +117,7 @@ export class Host {
     g.story.prints = (a, b, k, s = 1.5) => { this.props.leave(() => prints(a, b, k, s)); this.link.tell('prints', a.x, a.z, b.x, b.z, k, s); };
   }
   /** Q, or a word button: heard by the other player, and the wolf. */
-  say(id?: string) { const m = this.hush(() => this.panel.say(this.g.denny, id, (a) => this.id(a))); if (!m) return; this.link.tell(...m.msg); if (m.id === 'spear' && m.on && this.g.wolf?.brain === 'pal') this.g.wolf.quarry = m.on as Animal; if (m.id === 'friend' && this.g.wolf) this.g.wolf.quarry = null; }
+  say(id?: string) { const m = this.hush(() => this.panel.say(this.g.denny, id, (a) => this.id(a))); if (!m) return; this.g.count('call'); this.link.tell(...m.msg); if (m.id === 'spear' && m.on && this.g.wolf?.brain === 'pal') this.g.wolf.quarry = m.on as Animal; if (m.id === 'friend' && this.g.wolf) this.g.wolf.quarry = null; }
 
   step(dt: number) {
     const g = this.g, n = g.neander, L = this.link, E = g.input['edge']; L.tick(dt);
@@ -131,13 +133,13 @@ export class Host {
       if (this.ctl && !E2.on && n.dist(g.denny.pos) > 140) { n.put(g.denny.pos.x + 2, g.denny.pos.z + 1); this.panel.note('Neander caught up'); }
     }
     else { this.own.step(dt, false); this.errand = null; g.hunts.two = false; }
-    this.council.step(dt, this.on && this.ctl && !this.own.on && g.duo && n.model.root.visible); this.trunks.step(dt, this.on && g.duo && !this.own.on); this.signs(); this.step0(dt); this.props.watch(); if (!g.paused) this.clock += dt; this.panel.update(dt);
+    this.council.step(dt, this.on && this.ctl && !this.own.on && g.duo && n.model.root.visible); this.trunks.step(dt, this.on && g.duo && !this.own.on); this.signs(); if (this.on) this.road.step(dt, this.ctl && !this.own.on); this.step0(dt); this.props.watch(); if (!g.paused) this.clock += dt; this.panel.update(dt);
     if (this.on && (this.sendT -= dt) <= 0) { this.sendT = Math.max(0, this.sendT + RATE); this.world(RATE); this.props.step(RATE); L.fast(this.snap()); this.sounds = []; this.puffs = []; }
   }
 
   /** The story sends Neander somewhere by himself. His player is told where, and goes; if nobody moves him, he walks there on his own. */
   private lead(dt: number, open: boolean, wait: boolean) {
-    const g = this.g, n = g.neander, H = g.hunts.now; if (wait && H?.spot) { const far = n.dist(H.spot) > (this.set === H.spot ? 14 : 3); if (!far && this.set !== H.spot) { this.set = H.spot; this.panel.note('Neander is down, and waiting'); } this.errand = { t: far ? 'Get down where she pointed' : 'Wait. Let them come to you', sub: far ? 'Round the outside. Stay low, or they will see you' : 'Crouch. Throw when one is close, and not before', at: H.spot }; return; }
+    const g = this.g, n = g.neander, H = g.hunts.now; if (open && g.road.card?.id === 'fog' && n.mode === 'stay') { this.errand = { t: 'Stand exactly where you are', sub: 'That is the rule, in fog. Say her word, so that she can hear where', at: { x: n.pos.x, z: n.pos.z }, still: true }; return; } if (wait && H?.spot) { const far = n.dist(H.spot) > (this.set === H.spot ? 14 : 3); if (!far && this.set !== H.spot) { this.set = H.spot; this.panel.note('Neander is down, and waiting'); } this.errand = { t: far ? 'Get down where she pointed' : 'Wait. Let them come to you', sub: far ? 'Round the outside. Stay low, or they will see you' : 'Crouch. Throw when one is close, and not before', at: H.spot }; return; }
     const trade = open && g.save.chapter === 1 && !g.save.day && !g.save.land && !g.duo && n.mode === 'stay'; if (!open || (!n.goal && !trade) || (n.mode !== 'stay' && n.mode !== 'none')) { this.errand = null; this.errandT = 0; this.lazy = false; return; }
     if (!n.goal) { this.errandT = 0; this.lazy = false; this.errand = { t: 'Stay where you are', sub: 'See what she does', at: { x: n.pos.x, z: n.pos.z } }; return; }
     if (g.wolf && g.save.day && n.crouch) { this.errand = null; return; } this.errandT += dt; if (this.errandT > 16 || n.dist(n.goal) > 60) this.lazy = true; if (this.lazy) { this.errand = null; return; }
@@ -150,7 +152,7 @@ export class Host {
   /** Things that change now and then: always arrive, only sent when different. */
   private world(dt: number) {
     const g = this.g, L = this.link, place = `${g.save.chapter}/${g.save.day}/${g.save.land}/${g.season}/${g.running}`;
-    const o = this.council.sign.n ?? this.errand, sheet = this.own.on ? this.own.sheet : o ? { ...this.ui, goal: o.t, sub: o.sub } : this.ui, key = JSON.stringify(sheet); if (this.uiNew || key !== this.last.ui) { this.uiNew = false; this.last.ui = key; L.tell('ui', sheet); }
+    const o = this.council.sign.n ?? this.errand ?? (g.pointing && g.hunts.now && !g.hunts.now.spot ? { t: 'Watch her arm', sub: 'She is choosing where you will wait' } : null), sheet = this.own.on ? this.own.sheet : o ? { ...this.ui, goal: o.t, sub: o.sub } : this.ui, key = JSON.stringify(sheet); if (this.uiNew || key !== this.last.ui) { this.uiNew = false; this.last.ui = key; L.tell('ui', sheet); }
     if ((this.worldT -= dt) <= 0 || place !== this.last.place) { this.worldT = 1; if (place !== this.last.place) { this.props.reset(); this.known.clear(); } this.last.place = place; const { inv: _i, kept: _k, ...save } = g.save, w = { save, season: g.season }, s = JSON.stringify(w); if (s !== this.last.world) { this.last.world = s; L.tell('world', w); } }
     const bits = g.save.land + ':' + g.nodes.map((q) => (q.full ? 1 : 0)).join(''); if (bits !== this.last.nodes) { this.last.nodes = bits; L.tell('nodes', bits); }
     for (const e of g.extras) { const i = this.id(e); if (!this.known.has(i)) { this.known.add(i); L.tell('who', i, e.look); } }
@@ -162,9 +164,9 @@ export class Host {
       t: r3(this.clock), q: this.did, h: [pack(d), pack(n)], a: g.animals.filter((a) => seen(a.pos)).map((a) => beast(this.id(a), a)),
       s: g.spears.map((s) => [this.id(s), s.owner === d ? 0 : 1, s.kind === 'stone' ? 1 : 0, s.state, ...v3(s.mesh.position), ...v3(up.set(0, 1, 0).applyQuaternion(s.mesh.quaternion))]),
       e: g.extras.filter((e) => seen(e.pos)).slice(0, 30).map((e) => [this.id(e), pack(e)]), f: g.fires.map((f) => [r2(f.x), r2(f.z), r2(f.fuel)]),
-      w: [r3(g.sky.hour), r2(g.sky.storm), r2(g.fx.snowing), r2(I ? I.food : g.food), r2(I ? I.warm : g.warm), r2(I ? I.water : g.body.water)], k: this.ctl ? this.asks().map((a) => { const p = a.at(); return [a.id, r2(p.x), r2(p.z), a.r, typeof a.label === 'string' ? a.label : a.label(), a.hold ?? 0]; }) : [],
+      w: [r3(g.sky.hour), r2(g.sky.storm), r2(g.fx.snowing), r2(I ? I.food : g.food), r2(I ? I.warm : g.warm), r2(I ? I.water : g.body.water), r3(g.wind.a), r2(g.wind.k)], k: this.ctl ? this.asks().map((a) => { const p = a.at(); return [a.id, r2(p.x), r2(p.z), a.r, typeof a.label === 'string' ? a.label : a.label(), a.hold ?? 0]; }) : [],
       g: t ? [r2(t.x), r2(t.z)] : null, c: c ? [this.cutId, ...v3(c.a), ...v3(c.b), ...v3(c.la()), ...v3(c.lb()), r2(c.t), r2(c.d), c.fov] : null,
-      u: [+(g.frozen && !I), +(this.cine && !I), I ? I.fade : r2(this.fade), +g.paused, +g.running, +this.ctl, +g.duo, +g.duel, this.coin, +g.storyTorch, +g.pointing, +(!!I || !!this.errand)], i: Object.values(I ? I.inv : g.save.inv), o: this.council.marks.map((m) => [r2(m.x), r2(m.z), m.label, m.who]), z: this.sounds, p: this.puffs, m: this.props.moved(), r: g.raft['mesh'] ? [r2(g.raft['pos'].x), r2(g.raft['pos'].z), r2(g.raft['yaw']), +g.raft.on] : null,
+      u: [+(g.frozen && !I), +(this.cine && !I), I ? I.fade : r2(this.fade), +g.paused, +g.running, +this.ctl, +g.duo, +g.duel, this.coin, +g.storyTorch, +g.pointing, +(!!I || !!this.errand), +!!this.errand?.still], d: I ? null : this.road.place, b: this.road.fire, v: this.road.birds, i: Object.values(I ? I.inv : g.save.inv), o: this.council.marks.map((m) => [r2(m.x), r2(m.z), m.label, m.who]), z: this.sounds, p: this.puffs, m: this.props.moved(), r: g.raft['mesh'] ? [r2(g.raft['pos'].x), r2(g.raft['pos'].z), r2(g.raft['yaw']), +g.raft.on] : null,
     };
   }
 }

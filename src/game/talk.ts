@@ -9,11 +9,11 @@ export interface Tie { n: number; did: string[]; at: number }
 export interface Ties { signs: Sign[]; who: Record<string, Tie> }
 
 const I = (d: string) => `<svg viewBox="0 0 64 64" aria-hidden="true">${d}</svg>`, HAND = '<path d="M20 58C16 46 14 40 9 34c-2-4 3-6 6-3l6 7V14c0-5 6-5 6 0v16V9c0-5 7-5 7 0v21V12c0-5 6-5 6 0v20V19c0-5 6-5 6 0v21c0 9-3 13-5 18Z"/>';
-const PIC: Record<Act, string> = {
+export const PIC: Record<Act, string> = {
   open: I(HAND), point: I('<path d="M6 40c8-2 12-8 20-8h28c5 0 5 7 0 7H36c4 1 4 6 0 7 3 2 2 6-2 6H20c-6 0-9-3-14-4Z"/><path d="M58 20l-8-6M60 30h-8M50 24"/>'), give: I('<path d="M6 44c8 10 44 10 52 0-6-3-10 0-14 2-6-6-18-6-24 0-4-2-8-5-14-2Z"/><path d="M22 34c0-14 20-14 20 0-4 5-16 5-20 0ZM32 12v8"/>'),
   copy: I('<circle cx="20" cy="16" r="7"/><circle cx="44" cy="16" r="7"/><path d="M20 23v18M8 20l12 10M20 41l-7 16M20 41l7 16M44 23v18M56 20L44 30M44 41l-7 16M44 41l7 16"/>'), sit: I('<circle cx="30" cy="16" r="8"/><path d="M29 24l-4 20h20l4 14M27 32l14 6M10 58h46"/>'), word: I('<path d="M8 12h48v28H32L20 54V40H8Z"/><path d="M20 26h24"/>'),
 };
-const NAME: Record<Act, string> = { open: 'Show empty hands', point: 'Point', give: 'Hold out food', copy: 'Do what they did', sit: 'Sit down', word: 'Say a word' };
+export const NAME: Record<Act, string> = { open: 'Show empty hands', point: 'Point', give: 'Hold out food', copy: 'Do what they did', sit: 'Sit down', word: 'Say a word' };
 const POSE: Record<Act, Hunter['pose']> = { open: { reach: true }, point: { point: 0.05 }, give: { reach: true }, copy: {}, sit: { sit: true }, word: {} };
 
 /** People who do not share a word with them. You answer with your body, they answer back, and next time they remember which. */

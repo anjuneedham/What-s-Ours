@@ -1,7 +1,7 @@
 import type { Transport } from './transport';
 
 /** Raise this whenever the two sides would no longer understand each other. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export type Msg = [string, ...unknown[]];
 interface Packet { v: number; h: 0 | 1; s: string; r: string; p?: string; hi?: 1; no?: 'busy' | 'version' | 'who' | 'bye'; k: number; a: number; t: number; e?: [number, number]; x?: [number, Msg][]; f?: unknown }
 

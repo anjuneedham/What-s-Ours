@@ -63,7 +63,7 @@ export function cleanLook(v: unknown): Look {
 export interface Ask1 { id: string; x: number; z: number; r: number; label: string; hold: number }
 export interface Snap {
   /** Host's game time, last command carried out. */ t: number; q: number;
-  h: [Body, Body]; a: Beast[]; s: (number | string)[][]; e: (number | Body)[][]; f: number[][]; w: number[]; k: unknown[][]; g: number[] | null; c: number[] | null; u: number[]; i: number[]; z: [string, number][]; p: (number | string)[][]; m: (number | string)[][]; /** The raft: where, which way, and whether they are on it. */ r: number[] | null; /** Answers both can see: x, z, name, who wants it. */ o: [number, number, string, number][];
+  h: [Body, Body]; a: Beast[]; s: (number | string)[][]; e: (number | Body)[][]; f: number[][]; w: number[]; k: unknown[][]; g: number[] | null; c: number[] | null; u: number[]; i: number[]; z: [string, number][]; p: (number | string)[][]; m: (number | string)[][]; /** The raft: where, which way, and whether they are on it. */ r: number[] | null; /** Answers both can see: x, z, name, who wants it. */ o: [number, number, string, number][]; /** Something met on the road, grass on fire, birds. */ d: number[] | null; b: number[]; v: number[] | null;
 }
 export interface Cmds { c: [number, number, number, number][]; y: number; f: number; p: number; o: number }
 /** Words that can be said at any time once they have been invented: this is the whole of the talking. */

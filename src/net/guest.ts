@@ -13,6 +13,7 @@ import { SEASONS, type Season } from '../world/season';
 import { REG, ground } from '../world/terrain';
 import type { Link, Msg } from './link';
 import { PropsIn } from './props';
+import { RoadIn } from './roads';
 import { BRAINS, F, KINDS, POSE, clean, cleanLook, cleanSave, list, num, plain, r2, r3, type Body, type Snap } from './pack';
 import type { Panel } from './panel';
 import { lamp } from './two';
@@ -29,14 +30,14 @@ const mix = (a: number, b: number, k: number) => (Math.abs(b - a) > 9 ? b : lerp
 export class Guest {
   ctl = false; private shots: Shot[] = []; private play = 0; private late = 0.03; private off = 0; private first = true;
   private q = 0; private cmds: [number, number, number, number][] = []; private hist: { q: number; x: number; z: number }[] = []; private err = { x: 0, z: 0 }; private cmd: [number, number] | null = null; private sendT = 0; private spent = 0; private hp = -1;
-  readonly props: PropsIn; private told = ''; private log = new Object3D();
+  readonly props: PropsIn; readonly road: RoadIn; private still = false; private told = ''; private log = new Object3D();
   private beasts = new Map<number, Animal>(); private folk = new Map<number, Hunter>(); private spears = new Map<number, Spear>(); private step0: (dt: number) => void; private busyT = 0; private cutId = -1; private la = new Vector3(); private lb = new Vector3(); private was = { cine: false, coin: -1, place: '', word: 0 };
 
   constructor(private g: Game, private link: Link, private panel: Panel) {
     this.step0 = g.step.bind(g); g.save = fresh(); g.ui.el('over').innerHTML = ''; g.ui.open = ''; g.story.tok = 1; g.duo = false;
     link.onJoin = () => { this.shots = []; this.first = true; this.cmds = []; this.hist = []; this.q = 0; this.ctl = false; panel.note('You are Neander'); };
     link.onLost = () => { this.ctl = false; panel.note(link.reason === 'bye' ? 'Denny has stopped playing' : 'Lost sight of Denny. Looking'); }; link.onFast = (f) => this.snap(f as Snap); link.onTell = (m) => this.hear(m);
-    this.props = new PropsIn(g); this.wrap(); lamp(g); g.step = (dt) => this.step(dt);
+    this.props = new PropsIn(g); this.road = new RoadIn(g, panel, link); this.wrap(); lamp(g); g.step = (dt) => this.step(dt);
   }
 
   /* ---------- the ordinary game, with its deciding taken out ---------- */
@@ -54,7 +55,7 @@ export class Guest {
     g['jab'] = () => { const m = g.me; if (m.jabT < 0.45) return; m.jabT = 0; m.drawn = true; audio.play('throw', 0.5); let b: Animal | null = null, d = 3; for (const a of g.animals) if (!a.dead && a.dist(m.pos) - a.stats.len < d) { d = a.dist(m.pos) - a.stats.len; b = a; } if (b) m.yaw = m.yawTo(b.pos); tell('jab'); };
     const P = Hunter.prototype; n.startDodge = (h) => { const ok = P.startDodge.call(n, h); if (ok) tell('dodge', r3(h)); return ok; };
     n.jump = () => { const ok = P.jump.call(n); if (ok) tell('jump', r3(n.yaw)); return ok; };
-    n.move = (dt, h, v, q) => { this.cmd = [h, v]; P.move.call(n, dt, h, v, q); };
+    n.move = (dt, h, v, q) => { if (this.still) v = 0; this.cmd = [h, v]; P.move.call(n, dt, h, v, q); };
     n.update = (dt, q) => { if (this.ctl && !n.deck) P.update.call(n, dt, q); else this.pose(n, dt); }; g.denny.update = (dt) => this.pose(g.denny, dt);
   }
   private idOf(a: Animal) { for (const [i, b] of this.beasts) if (b === a) return i; return 0; }
@@ -62,7 +63,7 @@ export class Guest {
 
   private hear(m: Msg) {
     const g = this.g, u = g.ui;
-    if (this.props.hear(m)) return;
+    if (this.props.hear(m) || this.road.hear(m)) return;
     switch (m[0]) {
       case 'ui': { const o = m[1] as Record<string, unknown>, c = list(o.card, 3); u.goal(plain(o.goal), clean(o.sub)); { const t = plain(String(o.say).replace(/<[^>]*>/g, ''), 400); if (t && t !== this.told) audio.line(t); this.told = t; } u.say(clean(o.say)); u.card(plain(c[0]), plain(c[1]), c[2] === true); break; }
       case 'pop': u.pop(plain(m[1], 60), m[2] === true); break; case 'tip': u.tip(clean(m[1]), num(m[2], 1, 30)); break; case 'found': u.found(plain(m[1]), plain(m[2], 400), plain(m[3], 300)); break;
@@ -76,7 +77,7 @@ export class Guest {
   }
   private world(w: { save: unknown; season: unknown }) {
     const g = this.g, inv = g.save.inv, s: Save = cleanSave(w.save), se = (typeof w.season === 'string' && Object.hasOwn(SEASONS, w.season) ? w.season : 'summer') as Season; s.inv = inv; g.save = s;
-    const place = `${s.chapter}/${s.day}/${s.land}`; if (place !== this.was.place) { this.was.place = place; for (const k of g.story.marks) g.scene.remove(k); g.story.marks = []; this.props.clear(); const y = GROW[yearOf(s.land ? 30 : s.day ? s.day + 1 : s.chapter)]; g.denny.grow(y[0], g); g.neander.grow(y[1], g); for (const h of this.folk.values()) g.scene.remove(h.model.root); this.folk.clear(); g.extras = []; }
+    const place = `${s.chapter}/${s.day}/${s.land}`; if (place !== this.was.place) { this.was.place = place; for (const k of g.story.marks) g.scene.remove(k); g.story.marks = []; this.props.clear(); this.road.clear(); const y = GROW[yearOf(s.land ? 30 : s.day ? s.day + 1 : s.chapter)]; g.denny.grow(y[0], g); g.neander.grow(y[1], g); for (const h of this.folk.values()) g.scene.remove(h.model.root); this.folk.clear(); g.extras = []; }
     if ((REG?.id ?? '') !== s.land) { g.land(s.land || null); if (s.land) g.trip = new Trip(g, s.land); g.setSeason(se); } else if (g.season !== se) g.setSeason(se);
     if (Object.keys(s.words).length !== this.was.word) { this.was.word = Object.keys(s.words).length; g.dressWall(); }
   }
@@ -87,7 +88,7 @@ export class Guest {
     const d = now - t; if (this.first) { this.off = d; this.play = t - 0.12; } this.off += (d - this.off) * 0.05; this.late += (Math.min(0.3, Math.abs(d - this.off)) - this.late) * 0.05;
     const nums = (r: unknown) => list(r, 40).map((v) => (typeof v === 'number' ? num(v, -1e9, 1e9) : typeof v === 'string' ? plain(v, 20) : 0)); s.h = s.h.map((b) => nums(b) as number[]) as [Body, Body];
     const rows = (v: unknown, max: number) => list(v, max).map(nums), A = new Map(rows(s.a, 80).map((r) => [r[0] as number, r as number[]])), S = new Map(rows(s.s, 60).map((r) => [r[0] as number, r])), E = new Map(list(s.e, 40).map((r) => { const q = list(r, 2); return [num(q[0]), nums(q[1]) as number[]] as [number, number[]]; }));
-    s.u = nums(s.u) as number[]; s.w = nums(s.w) as number[]; s.i = nums(s.i) as number[]; s.f = rows(s.f, 20) as number[][]; s.r = s.r ? (nums(s.r) as number[]) : null; s.g = s.g ? (nums(s.g) as number[]) : null; s.c = s.c ? (nums(s.c) as number[]) : null;
+    s.u = nums(s.u) as number[]; s.w = nums(s.w) as number[]; s.i = nums(s.i) as number[]; s.f = rows(s.f, 20) as number[][]; s.r = s.r ? (nums(s.r) as number[]) : null; s.d = s.d ? (nums(s.d) as number[]) : null; s.b = list(s.b, 80).map((v) => Math.round(num(v))); s.v = s.v ? (nums(s.v) as number[]) : null; s.g = s.g ? (nums(s.g) as number[]) : null; s.c = s.c ? (nums(s.c) as number[]) : null;
     this.shots.push({ t, at: now, s, a: A, e: E, p: S }); if (this.shots.length > 24) this.shots.shift(); this.mine(s, this.first); this.first = false;
     for (const z of list(s.z, 14)) { const [k, v] = list(z, 2); if (typeof k !== 'string') continue; if (k[0] === '~') { if (/^~[a-z' -]{1,60}$/i.test(k)) audio.speak(k.slice(1), num(v, 60, 400)); } else if (/^\w{1,20}$/.test(k)) audio.play(k, num(v, 0, 1.5)); }
     for (const p of rows(s.p, 10)) if (/^#[0-9a-f]{6}$/i.test(String(p[3]))) this.g.fx.puff(new Vector3(+p[0], +p[1], +p[2]), String(p[3]), num(p[4], 0, 20), num(p[5], 0, 4));
@@ -112,7 +113,7 @@ export class Guest {
   private apply(dt: number) {
     const g = this.g, last = this.shots[this.shots.length - 1]; if (!last || !this.link.on) { if (g.running) g.frozen = true; return; } const u = last.s.u, w = last.s.w;
     const want = last.t + (this.link.clock - last.at) - clamp(0.075 + this.late * 2.5, 0.09, 0.35), e = want - this.play; if (Math.abs(e) > 0.7) this.play = want; else this.play += dt * (1 + clamp(e * 2, -0.4, 0.4)); this.play = Math.min(this.play, last.t);
-    const pr = this.pair()!, [A, B, k] = pr; this.now = pr;
+    this.still = u[12] === 1; this.road.apply(last.s.d, last.s.b, last.s.v, [num(w[6], -100, 100), num(w[7], 0, 3)]); const pr = this.pair()!, [A, B, k] = pr; this.now = pr;
     g.running = u[4] === 1; g.frozen = u[0] === 1 || u[3] === 1 || !this.ctl; g.duo = u[6] === 1; g.duel = u[7] === 1; g.storyTorch = u[9] === 1; g.pointing = u[10] === 1; g.clock = false; g.wild = false; if (this.ctl && !g.frozen) g.body.live(dt, g['sprinting']); g['sprinting'] = false; g.food = w[3]; g.warm = w[4]; g.body.water = num(w[5], 0, 100); { const r = last.s.r; g.raft['mesh'] = r ? this.log : null; g.raft.on = !!r && r[3] === 1; if (r) g.raft['pos'].set(r[0], 0, r[1]); } g.sky.hour = w[0]; g.sky.storm = g.sky.stormTo = w[1]; g.fx.snowing = w[2]; g.ui.fade(u[2]); if (this.was.cine !== (u[1] === 1)) g.ui.cine((this.was.cine = u[1] === 1));
     Object.keys(g.save.inv).forEach((q, i) => ((g.save.inv as Record<string, number>)[q] = last.s.i[i] ?? 0)); const t = last.s.g; g.target = t ? () => ({ x: t[0], z: t[1] }) : null;
     // Before they have met, or while he is lost in the snow, walk with Denny and look around.
