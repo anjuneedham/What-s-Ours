@@ -9,7 +9,7 @@ ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogDepth=-mvPosition.z;vFogV=mvPositi
 ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nuniform vec3 fogColor;varying float vFogDepth;varying vec3 vFogV;uniform float fogNear;uniform float fogFar;\n#endif';
 ShaderChunk.fog_fragment = `#ifdef USE_FOG
 {float cl=smoothstep(110.,400.,fogFar),dd=length(vFogV),hy=cameraPosition.y+vFogV.y;
- float thin=exp(-max(hy-12.,0.)/170.),fa=(1.-exp(-pow(dd/(fogFar*1.55),1.15)*mix(.62,1.25,thin)))*.93,fb0=smoothstep(fogNear,fogFar,vFogDepth);
+ float thin=exp(-max(hy-12.,0.)/170.),fa=(1.-exp(-pow(dd/(fogFar*1.55),1.15)*mix(.55,1.25,thin)))*mix(.8,.93,thin),fb0=smoothstep(fogNear,fogFar,vFogDepth);
  vec3 fc=fogColor,fd=vFogV/max(dd,.001);
  #ifdef RE_Direct
   #if NUM_DIR_LIGHTS > 0

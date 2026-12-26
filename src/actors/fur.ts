@@ -29,14 +29,16 @@ export function coat() {
       transformed+=max(aF.x,0.)*(normal*vH*(1.-.3*vH)+dn*vH*vH*.62+vec3(sin(uTime*2.3+position.y*9.),0.,cos(uTime*1.9+position.x*8.))*vH*vH*uWind*.12);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vF;varying vec2 vT;varying float vH;uniform sampler2D tH;uniform float uSnow;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-      vec4 h=texture2D(tH,vT*3.1);if(vF.x<.0015||h.r<vH*1.02)discard;
+      vec4 h=texture2D(tH,vT*3.1);float lk=texture2D(tH,vT*vec2(1.35,.42)+.02*vH).r,lk2=texture2D(tH,vT*vec2(.55,.2)+.6).r,lg=smoothstep(.012,.05,vF.x);
+      if(vF.x<.0015||h.r*mix(1.,.62+.75*lk,lg)<vH*1.02)discard;
       vec4 b=texture2D(tH,vT*.83+.3);float g=h.g;
       // 1 grizzled, 2 rosettes, 3 pale rings (seal), 4 dark mantle hairs.
       if(vF.y>.5&&vF.y<1.5)diffuseColor.rgb=mix(diffuseColor.rgb,g>.6?vec3(.6,.55,.48):vec3(.035,.03,.027),step(.35,abs(g-.5)*2.)*.6*smoothstep(.2,.7,vH));
       else if(vF.y>1.5&&vF.y<2.5)diffuseColor.rgb*=mix(1.,.24,smoothstep(.56,.66,texture2D(tH,vT*1.9).b*.65+b.b*.4));
       else if(vF.y>2.5&&vF.y<3.5){float q=abs(texture2D(tH,vT*1.6).b-.52);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.49,.45),smoothstep(.13,.04,q)*.65);}
+      else if(vF.y>4.5)diffuseColor.rgb*=.2;
       else if(vF.y>3.5)diffuseColor.rgb*=mix(1.,.45,smoothstep(.5,.8,b.b)*vH);
-      diffuseColor.rgb*=(.3+.95*vH)*(.72+.5*g);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.5+.05,vF.z*smoothstep(.45,1.,vH));`)
+      float far=clamp(length(fwidth(vT))*340.-.35,0.,1.);diffuseColor.rgb*=mix((.3+.95*vH)*(.72+.5*g),.72+.25*vH,far*.85)*mix(1.,.42+.72*lk+.55*lk2,lg*.9);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.5+.05,vF.z*smoothstep(.45,1.,vH));`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal+(texture2D(tH,vT*3.1+.004).r-texture2D(tH,vT*3.1-.004).r)*.5);vec3 nonPerturbedNormal=normal;')
       .replace('#include <opaque_fragment>', `float rm=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);outgoingLight+=diffuseColor.rgb*rm*vH*.8*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)/max(diffuseColor.rgb,vec3(.03));
       #include <opaque_fragment>`);
@@ -46,8 +48,8 @@ export function coat() {
 export const SHELLS = 16;
 const eye = new Vector3(), here = new Vector3();
 /** Fewer shells with distance. */
-export function thin(o: Mesh) {
-  o.onBeforeRender = (_r, _s, cam: Object3D) => { const g = o.geometry as InstancedBufferGeometry; const d = eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(here.setFromMatrixPosition(o.matrixWorld)); g.instanceCount = d < 7 ? 16 : d < 16 ? 8 : d < 45 ? 4 : 2; };
+export function thin(o: Mesh, big = 1) {
+  o.onBeforeRender = (_r, _s, cam: Object3D) => { const g = o.geometry as InstancedBufferGeometry; const d = eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(here.setFromMatrixPosition(o.matrixWorld)) / big; g.instanceCount = d < 7 ? 16 : d < 16 ? 8 : d < 45 ? 4 : 2; };
   o.castShadow = false; o.receiveShadow = true; return o;
 }
 /** Give an existing surface a coat. `f` returns the hair at each point: length, marking, pale tips, and colour. */

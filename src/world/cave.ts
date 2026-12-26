@@ -93,7 +93,7 @@ export function rockSnow(mat: MeshStandardMaterial, scale = 7, land = false) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;varying vec3 vWN;uniform float uSnow,uSun,uTime;uniform vec3 uRockA,uRockB;${GLSL_ROCK}${GLSL_CLOUD}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 gn=normalize(vWN);if(!gl_FrontFacing)gn=-gn;vec3 rn=gn;vec2 k1=stone(vW,rn,${scale.toFixed(1)},1.25),k2=stone(vW+7.3,rn,${(scale * 4.3).toFixed(1)},.8);
-      ${land ? 'diffuseColor.rgb*=mix(uRockA,uRockB*1.1,smoothstep(.2,.8,k1.x*.5+k2.x*.5))*1.05;' : 'diffuseColor.rgb*=mix(vec3(.86,.9,.98),vec3(1.08,1.,.88),k2.x);'}
+      ${land ? 'diffuseColor.rgb*=mix(uRockA,uRockB*1.1,smoothstep(.2,.8,k1.x*.5+k2.x*.5))*.66;' : 'diffuseColor.rgb*=mix(vec3(.86,.9,.98),vec3(1.08,1.,.88),k2.x);'}
       diffuseColor.rgb*=(.42+.95*k1.x)*(.8+.4*k1.y);
       float moss=smoothstep(.35,.85,gn.y+.5*(k2.y-.5))*smoothstep(.45,.62,texture2D(uSoil,vW.xz*.13+vW.y*.05).r);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.135,.055)*(.6+.8*k1.y),moss*.75*(1.-uSnow));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.83),smoothstep(.35,.7,gn.y+(k1.x-.5)*.45-.05)*smoothstep(.15,.9,uSnow));diffuseColor.rgb*=cloudy(vW.xz,uSoil,uTime,uSun);`)
