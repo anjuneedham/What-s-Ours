@@ -1,3 +1,4 @@
+import { Murmur } from './murmur';
 import { Group } from 'three';
 import type { Animal, Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
@@ -14,7 +15,7 @@ import type { Game } from './game';
 export type XZ = { x: number; z: number };
 /** One thing you can do about it. `how` is what it takes; the test player reads it too. */
 export interface Opt { id: string; t: string; how: 'use' | 'go' | 'creep' | 'still' | 'throw' | 'call' | 'leave' | 'back' | 'run' | 'fight'; at?: () => XZ & { y?: number }; r?: number; hold?: number; when?: () => boolean; done?: () => boolean; on?: Animal }
-export interface Memory { seen: Record<string, number>; owed: Record<string, number>; n: number; last?: string }
+export interface Memory { seen: Record<string, number>; owed: Record<string, number>; n: number; last?: string; /** What they have already remarked on. */ said?: string[] }
 class Off extends Error {}
 
 /**
@@ -25,8 +26,8 @@ export class Road {
   /** What is going on, for the panel and for the test player. */
   now: { id: string; t: string; sub: string; at: XZ; opts: Opt[]; must?: boolean } | null = null; card: Card | null = null;
   /** Places and scenes that fill themselves ask it to be quiet. */
-  hush = false; force = ''; quiet = 0; rest = 22; private since = 0; private lastSay = ''; private run = 0; private litter: { o?: Group; p: XZ; h?: Hunter }[] = []; private marks: HTMLElement[] = []; private panel: HTMLElement; readonly birds = new Birds(); private long = 0;
-  constructor(readonly g: Game) { const d = (this.panel = document.createElement('div')); d.className = 'road'; g.ui.el('hud').append(d); for (let i = 0; i < 4; i++) { const m = document.createElement('div'); m.className = 'mark rd hide'; g.ui.el('hud').append(m); this.marks.push(m); } g.scene.add(this.birds.mesh); }
+  readonly murmur: Murmur; hush = false; force = ''; quiet = 0; rest = 22; private since = 0; private lastSay = ''; private run = 0; private litter: { o?: Group; p: XZ; h?: Hunter }[] = []; private marks: HTMLElement[] = []; private panel: HTMLElement; readonly birds = new Birds(); private long = 0;
+  constructor(readonly g: Game) { this.murmur = new Murmur(g); const d = (this.panel = document.createElement('div')); d.className = 'road'; g.ui.el('hud').append(d); for (let i = 0; i < 4; i++) { const m = document.createElement('div'); m.className = 'mark rd hide'; g.ui.el('hud').append(m); this.marks.push(m); } g.scene.add(this.birds.mesh); }
   get mem(): Memory { return (this.g.save.road ??= { seen: {}, owed: {}, n: 0 }); }
   owe(k: string) { this.mem.owed[k] = this.mem.n + 1; }
   paid(k: string) { delete this.mem.owed[k]; }
@@ -34,7 +35,7 @@ export class Road {
   due(k: string, gap = 4) { const n = this.mem.owed[k]; return n !== undefined && this.mem.n - n >= gap - 1; }
 
   /** Drop whatever is going on: a new day, a new place, a scene that matters more. */
-  clear() { this.run++; this.end(); for (const l of this.litter) this.drop(l); this.litter = []; this.dealt.clear(); this.met = 0; this.hush = false; this.quiet = 0; this.rest = 22; }
+  clear() { this.run++; this.end(); for (const l of this.litter) this.drop(l); this.litter = []; this.dealt.clear(); this.met = 0; this.hush = false; this.quiet = 0; this.rest = 22; this.murmur?.reset(); }
   private drop(l: { o?: Group; h?: Hunter }) { const g = this.g; if (l.o) g.scene.remove(l.o); if (l.h) { g.scene.remove(l.h.model.root); g.extras = g.extras.filter((e) => e !== l.h); } }
   private end() { this.undo?.(); this.undo = null; for (const a of this.mob) if (a.brain === 'script' && !a.dead) { a.goal = null; a.brain = a.kind === 'calf' ? 'script' : ['deer', 'horse', 'moose'].includes(a.kind) ? 'prey' : ['rhino', 'bear', 'mammoth'].includes(a.kind) ? 'brute' : 'predator'; a.wild = true; a.home.copy(a.pos); a.wait = 20; } this.mob = []; this.now = null; this.card = null; this.birds.at = null; this.g.asks = this.g.asks.filter((a) => !a.road); this.show(); }
 
@@ -81,7 +82,7 @@ export class Road {
     const g = this.g; this.place(); this.birds.update(g.clockwork, dt); for (const l of this.litter) if (g.me.dist(l.p) > (this.card ? 160 : l.h && Math.cos(g.me.yawTo(l.p) - g.cam.yaw) < 0.3 ? 34 : 85)) { this.drop(l); l.p = { x: 1e9, z: 0 }; l.o = l.h = undefined; } if (this.litter.length) this.litter = this.litter.filter((l) => l.p.x < 1e8);
     if (this.card) { if ((g.wiping || (g.frozen && !this.mine)) && !this.over) { this.over = true; this.run++; this.end(); this.rest = 30; } return; }
     this.over = false; const say = g.ui.el('say').textContent ?? ''; if ((say && say !== this.lastSay) || g.frozen || g.asking || g.foeNear(g.me.pos, 30)) this.quiet = 0; this.lastSay = say; this.rest -= dt; if (g.me.speed > 0.8) this.quiet += dt; else this.quiet += dt * 0.3; this.since += dt;
-    if (this.force ? !g.frozen && !g.cam.cut : this.quiet > (REG ? 9 : 14) && this.rest <= 0 && this.free) this.deal();
+    if (this.force ? !g.frozen && !g.cam.cut : this.quiet > (REG ? 9 : 14) && this.rest <= 0 && this.free) this.deal(); else if (!g.frozen && !this.hush && !this.force && (REG || g.save.chapter >= 5)) this.murmur.update(dt, this.quiet);
   }
   /** Somebody in particular, for the next meeting. */ guest = '';
   mine = false; private over = false; private mob: Animal[] = []; /** Nothing happens twice in the same place on the same visit. */ private dealt = new Set<string>(); private met = 0; /** Put back whatever a card borrowed, however it ends. */ undo: (() => void) | null = null;

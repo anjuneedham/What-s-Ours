@@ -32,7 +32,7 @@ window.bot = (() => {
   const hunt = (kind) => {
     const m = g.me, inv = g.save.inv; if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; }
     const a = g.asking; if (a?.id.startsWith('meat')) { stop(); press('use'); return true; } rel('use');
-    const q = g.animals.filter((a) => a.kind === kind && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; const dead = g.animals.filter((a) => a.kind === kind && a.dead && !a.taken).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (dead && /meat/i.test(goalText())) { walk(dead.pos, 1); return true; }
+    const q = g.animals.filter((a) => a.kind === kind && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; const dead = g.animals.filter((a) => a.kind === kind && a.dead && !a.taken).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (dead && /meat|bait/i.test(goalText())) { walk(dead.pos, 1); return true; }
     if (!q) return false; const d = m.dist(q.pos); if (d > 34) { crouch(false); rel('attack'); walk(q.pos, 30); } else if (d > (q.mode === 'flee' ? 24 : 13)) { rel('attack'); S.hold = 0; stalk(q, 12); } else shoot(q); return true;
   };
   /** Things a person works out from the goal text. */
@@ -57,7 +57,7 @@ window.bot = (() => {
     if (/Its prints are fresh/.test(gt)) { rel('attack'); const q = g.animals.filter((a) => a.floor > 0)[0], l = m.spears < m.quiver && g.spearOf(m); if (l && m.dist(l) < 40) walk(l, 0.6); else if (q) walk(q.pos, 9); return true; }
     if (/or walk away/.test(gt)) { rel('attack'); const q = g.animals.filter((a) => a.brain === 'script' && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (S.kill && q) shoot(q); else if (q) walk({ x: m.pos.x * 2 - q.pos.x, z: m.pos.z * 2 - q.pos.z }, 0.1); return true; }
     if (!tg && /Look around here|Find where it goes|stand where you can|Look for its prints/.test(gt)) { const c = S.seen ?? m.pos; S.sp = (S.sp ?? 0) + 1 / 30; walk({ x: c.x + Math.sin(S.sp * 0.5) * (5 + (S.sp % 18)), z: c.z + Math.cos(S.sp * 0.5) * (5 + (S.sp % 18)) }, 1); return true; }
-    if (/^Crouch, and be nobody|^Lie still and watch/.test(gt)) { if (tg && m.dist(tg) > 30 && /^Lie/.test(gt)) return walk(tg, 26), true; stop(); crouch(true); return true; }
+    if (/^Crouch, and be nobody|^Lie still and watch/.test(gt)) { stop(); crouch(true); return true; }
     if (/Wait behind the stones/.test(gt)) { stop(); return true; }
     if (/blowing a horn/.test(gt)) { if (tg) return walk(tg, 3), true; stop(); if (g.callT <= 0 && S.t % 60 === 0) { press('call'); rel('call'); } return true; }
     if (g.trip) {
