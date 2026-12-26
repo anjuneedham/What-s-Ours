@@ -81,6 +81,9 @@ window.bot = (() => {
     if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); if (!S.patient) { press('skip'); rel('skip'); } return; }
     const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
     if (S.curious && g.trip && g.wild && !/Drive|Carry|Climb|torch|Follow the prints|without a fuss|Cross|Walk it home|Keep up|Point|Stand back/.test(gt)) { const st = g.trip.st, c = [...(st.seen ? g.trip.finds.map((p, i) => [p, st.finds.includes(i)]) : []), ...g.trip.stones.map((p, i) => [p, st.stones.includes(i)])]; S.bad ??= new Set(); const left = c.filter((q) => !q[1] && !S.bad.has(q[0])); if (!left.some((q) => q[0] === S.det)) { S.det = left.filter((q) => m.dist(q[0]) < S.curious).sort((a, b) => m.dist(a[0]) - m.dist(b[0]))[0]?.[0]; S.detT = S.t; } if (S.det) { if (S.t - S.detT > 3600) { S.bad.add(S.det); S.det = null; } else { walk(S.det, 0.4); return; } } }
+    if (g.body && inv.water && g.body.water < 45 && g.body.water < g.food) { press('eat'); rel('eat'); }
+    if (g.body && (g.asking?.id === 'drink' || g.asking?.id === 'melt') && (g.body.water < 70 || inv.water < 2)) { stop(); press('use'); return; }
+    if (g.body) S.thirst = Math.min(S.thirst ?? 100, g.body.water);
     if (clever(gt)) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }
     const t = g.target?.(); const a = g.asking;

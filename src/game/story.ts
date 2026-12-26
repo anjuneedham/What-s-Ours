@@ -109,7 +109,7 @@ export class Story {
   /* ---------- failing ---------- */
   async wipe() {
     const g = this.g; this.g.ui.say(''); await this.fade(1, 0.9); await this.line(g.save.words.again ? '{again}.' : ['Get up.', 'Not here.', 'Once more.'][Math.floor(Math.random() * 3)]);
-    for (const a of g.animals) a.calm(); g.onRestart?.(); for (const s of g.spears) g.scene.remove(s.mesh); g.spears = []; for (const h of [g.denny, g.neander]) { h.revive(h.maxHp); h.put(g.checkpoint.x + (h === g.denny ? 0 : 1.6), g.checkpoint.z); } g.gear(); g.warm = Math.max(g.warm, 70); g.food = Math.max(g.food, 45); g.wiping = false; await this.fade(0, 0.7);
+    for (const a of g.animals) a.calm(); g.onRestart?.(); for (const s of g.spears) g.scene.remove(s.mesh); g.spears = []; for (const h of [g.denny, g.neander]) { h.revive(h.maxHp); h.put(g.checkpoint.x + (h === g.denny ? 0 : 1.6), g.checkpoint.z); } g.gear(); g.warm = Math.max(g.warm, 70); g.food = Math.max(g.food, 45); g.body.fresh(); g.wiping = false; await this.fade(0, 0.7);
   }
 
   async start(i: number) {
@@ -157,7 +157,7 @@ export class Story {
   /** Out on the long road: a real place, picked up wherever they left it. */
   async travel(id: string) {
     const my = ++this.tok, g = this.g, r = REGIONS[id]; this.options = null; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) g.scene.remove(m); this.marks = []; g.frozen = true; g.wiping = false; g.trip?.leave(); g.trip = null; g.ui.fade(1); g.ui.goal(''); g.ui.card(r.name, `${r.modern}, today`, true); await this.wait(0.35); if (this.tok !== my) return;
-    lend(g.save); remember(g.save); g.land(id); g.reset(30); g.save.land = id; g.frozen = true; const t = (g.trip = new Trip(g, id)); g.setSeason(r.season); g.sky.hour = r.hour; g.sky.storm = g.sky.stormTo = 0; g.fx.snowing = 0; g.ui.fade(1); g.food = Math.max(g.food, 80); g.warm = 100; const inv = g.save.inv; inv.wood = Math.max(inv.wood, 4); inv.cooked = Math.max(inv.cooked, 3);
+    lend(g.save); remember(g.save); g.land(id); g.reset(30); g.save.land = id; g.frozen = true; const t = (g.trip = new Trip(g, id)); g.setSeason(r.season); g.sky.hour = r.hour; g.sky.storm = g.sky.stormTo = 0; g.fx.snowing = 0; g.ui.fade(1); g.food = Math.max(g.food, 80); g.body.water = 100; g.save.inv.water = 3; g.warm = 100; const inv = g.save.inv; inv.wood = Math.max(inv.wood, 4); inv.cooked = Math.max(inv.cooked, 3);
     const p = t.entry(), yaw = Math.atan2(-p.x, -p.z); g.denny.put(p.x, p.z, yaw); g.neander.put(p.x + 1.8, p.z + 0.8, yaw); g.neander.model.root.visible = true; g.cam.yaw = yaw; g.cam.pitch = 0.1; g.checkpoint = p; g.wolf = g.spawn('wolf', 'pal', p.x - 2, p.z + 1.5); g.wild = true; g.clock = true; g.keep(); audio.play('chapter'); await this.wait(2.6); g.ui.card('', '', false); g.frozen = false; void this.fade(0, 1.8); if (t.st.done) { t.roam(); return; } if (t.st.step === 4 || t.st.step > 5) t.settle(); await t.run();
   }
   /** After the last chapter: an open valley with the herd still in it. */

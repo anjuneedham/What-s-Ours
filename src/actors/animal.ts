@@ -66,7 +66,7 @@ export class Animal {
     else this.speed = damp(this.speed, 0, 5, dt);
     const px = this.pos.x, pz = this.pos.z, sx = Math.sin(this.yaw) * this.speed, sz = Math.cos(this.yaw) * this.speed; this.vel.set(sx, 0, sz);
     this.pos.x = clamp(this.pos.x + sx * dt, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z + sz * dt, -LIMIT, LIMIT);
-    if (REG && !this.dead && bed(this.pos.x, this.pos.z) < DEEP && !REG.ice && bed(this.pos.x, this.pos.z) < bed(px, pz)) { this.pos.x = px; this.pos.z = pz; this.yaw += 0.9; }
+    if (REG && !this.dead && this.brain !== 'pal' && bed(this.pos.x, this.pos.z) < DEEP && !REG.ice && bed(this.pos.x, this.pos.z) < bed(px, pz)) { this.pos.x = px; this.pos.z = pz; this.yaw += 0.9; }
     if (this.kind !== 'mammoth' && !this.dead) g.flora.collide(this.pos, this.stats.body * 0.8);
     this.pos.y = Math.max(ground(this.pos.x, this.pos.z), -0.5);
     if (this.kind === 'mammoth' && this.speed > 0.5) { this.step -= this.speed * dt; if (this.step < 0) { this.step = 2.1; const v = near(this.dist(g.me.pos), 60); audio.play('stomp', v * (this.speed > 3 ? 1 : 0.5)); if (this.speed > 3) { g.jolt(v * 0.28); g.fx.puff(this.pos, g.snowy ? '#eef3f8' : '#94805c', 9, 2.4); } } }

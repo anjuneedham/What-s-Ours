@@ -57,3 +57,9 @@ At home, Denny and Neander have the same rhythm: a root bed that remembers how y
 - Phone budget: under 200 draw calls and 1.1M triangles in view. Settlement people beyond 25 m use light bodies; people out of sight are only a timetable.
 - Leads are 14 to 17: friendship only. Clothing always modest. No gore.
 - The measure: empty walking falls from about 32% to under 15% of play time in the bot's thorough run, without longer walks, and every settlement can be reached and joined by the bot.
+
+## Water, breath, swimming and rafts
+
+- **Water and food every day.** A day is about 13 minutes of play. A full drink lasts about one day; food lasts a little longer. Drink at any river or lake, break lake ice, or melt snow at a fire. *Invention:* water skins. No container this old is known.
+- **Swimming.** *Inference from later people:* shells at Grotta dei Moscerini in Italy suggest Neanderthals dived for clams (Villa and others, PLOS ONE, 2020). Nothing shows swimming in Siberia at 400,000 years.
+- **Raft.** *Invention:* the oldest boat found is the Pesse dugout, about 10,000 years old. Tools about a million years old on Flores show that people reached an island, perhaps by accident. So the game has logs tied together, not a built boat, and the notes in the game say it is a guess.

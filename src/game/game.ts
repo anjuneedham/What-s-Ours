@@ -1,3 +1,5 @@
+import { Body } from './body';
+import { Raft } from './raft';
 import { ACESFilmicToneMapping, Group, Mesh, PCFSoftShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer } from 'three';
 import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
@@ -41,6 +43,7 @@ export class Game {
   fill = new PointLight('#ffe6cc', 0, 16, 1.2);
   spears: Spear[] = []; nodes: Node[] = []; asks: Ask[] = []; asking: Ask | null = null; askT = 0;
   cam = { yaw: Math.PI, pitch: 0.12, dist: 4.4, cut: null as null | { a: Vector3; b: Vector3; la: () => Vector3; lb: () => Vector3; t: number; d: number; fov: number } };
+  readonly body = new Body(this); readonly raft = new Raft(this); get time0() { return this.time; } private sprinting = false;
   food = 90; warm = 95; pain = 0; shake = 0; clock = false; frozen = false; peace = false; pointing = false; pointed = 0; low = false; season: Season = 'summer'; wild = false; running = false;
   onWipe: (() => void) | null = null; onRestart: (() => void) | null = null; checkpoint = P.caveMouth as { x: number; z: number }; wiping = false;
   target: (() => { x: number; z: number; y?: number } | null) | null = null; targetText = '';
@@ -92,7 +95,7 @@ export class Game {
   /* ---------- bookkeeping ---------- */
   reset(ch: number) {
     kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
-    this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.storyTorch = false; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
+    this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.storyTorch = false; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.body.fresh(); this.raft.clear(); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
     this.ui.cine(false); this.ui.fade(0); this.ui.say(''); this.ui.goal('');
     const yr = GROW[yearOf(ch)]; this.denny.grow(yr[0], this); this.neander.grow(yr[1], this);
     for (const h of [this.denny, this.neander]) { h.maxHp = this.vigor(ch); h.hp = h.maxHp; h.torch = 0; h.down = false; h.mode = 'follow'; h.goal = null; h.face = null; h.pose = {}; h.crouch = false; h.aiming = false; h.drawn = false; h.strike = null; }
@@ -107,7 +110,7 @@ export class Game {
     const s = this.save; this.denny.armed = s.dennySpear && (s.chapter > 4 || !!REG || this.tally.madeSpear) ? 'spear' : 'stone'; this.neander.armed = 'spear'; for (const h of [this.denny, this.neander]) { h.quiver = s.quiver; h.spears = h.armed === 'spear' ? h.quiver : 0; h.model.cloak.visible = s.cloak && (s.chapter >= 13 || !!REG); }
   }
   keep() { this.save.best = Math.max(this.save.best, this.save.chapter); store(this.save); }
-  gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
+  gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond', wind: 'Long wind' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
   note(id: string) { if (NOTES[id] && !this.save.notes.includes(id)) { this.save.notes.push(id); this.ui.pop('Added to the wall'); this.keep(); } }
   place(id: string) { if (!this.save.places.includes(id)) { this.save.places.push(id); this.keep(); } }
   setSeason(s: Season) { this.season = s; const p = SEASONS[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
@@ -161,8 +164,8 @@ export class Game {
     return null;
   }
   eat() {
-    const i = this.save.inv, m = this.me, x = this.has('honey') ? 1.35 : 1; if (this.food > 96 && m.hp > m.maxHp - 4) { this.ui.pop('Not hungry'); return; }
-    if (i.cooked) { i.cooked--; this.food += 34 * x; m.hp += 34 * x; this.warm += 6; } else if (i.berries) { i.berries--; this.food += 9 * x; m.hp += 7 * x; } else if (i.meat) { i.meat--; this.food += 14; m.hp += 2; } else { this.ui.pop('Nothing to eat'); return; }
+    if (this.body.sip()) return; const i = this.save.inv, m = this.me, x = this.has('honey') ? 1.35 : 1; if (this.food > 96 && m.hp > m.maxHp - 4) { this.ui.pop('Not hungry'); return; }
+    if (i.cooked) { i.cooked--; this.food += 34 * x; m.hp += 34 * x; this.warm += 6; } else if (i.berries) { i.berries--; this.body.water = Math.min(100, this.body.water + 5); this.food += 9 * x; m.hp += 7 * x; } else if (i.meat) { i.meat--; this.food += 14; m.hp += 2; } else { this.ui.pop('Nothing to eat'); return; }
     this.food = Math.min(100, this.food); m.hp = Math.min(m.maxHp, m.hp); audio.play('pick'); this.count('eat');
   }
 
@@ -228,24 +231,19 @@ export class Game {
     if (i.hit('eat')) this.eat(); if (i.hit('swap')) this.swap(); if (i.hit('call')) this.call();
     if (this.pointing && i.is('point')) { m.pose.point = -c.pitch * 0.4; m.yaw = c.yaw; this.pointed += dt; } else { m.pose.point = null; this.pointed = 0; }
     // One button: a tap jabs, holding settles the arm, letting go throws.
-    const can = !m.busy && m.throwT > 0.5 && m.jabT > 0.42 && !this.pointing;
+    const can = !m.busy && !m.swim && !m.deck && m.throwT > 0.5 && m.jabT > 0.42 && !this.pointing;
     if (i.hit('attack') && can) { if (m.aiming) this.loose(); else this.pressT = 0; }
     if (this.pressT >= 0) { this.pressT += dt; if (i.let('attack') || !i.is('attack')) { if (m.aiming) this.loose(); else this.jab(); this.pressT = -1; } }
     const want = (i.is('aim') || this.pressT > 0.17) && can; const armed = m.armed !== 'spear' || m.spears > 0;
     if (want && !armed && this.pressT > 0.17 && this.pressT - dt <= 0.17) this.ui.pop('Your spear is out there');
     m.aiming = want && armed; if (m.aiming) { m.drawn = true; m.crouch &&= mag < 0.5; }
     if (m.busy) return;
+    if (this.raft.on) { const hard = mag > 0.05 && (i.is('run') || (i.touch && mag > 0.93)) && !this.body.winded; if (hard) this.body.paddle(dt); this.sprinting = hard; this.raft.steer(dt, heading, m.aiming ? 0 : mag * (hard ? 4.8 : 3.4)); return; }
     const swift = (this.has('arch') ? 1.09 : 1) * (this.has('sand') ? 1.08 : 1); const run = mag > 0.05 && !m.aiming && !m.crouch && (i.is('run') || (i.touch && mag > 0.93));
     if (m.aiming) { m.yaw = c.yaw; m.aimPitch = -c.pitch + 0.05; m.move(dt, heading, mag * 1.7, this); }
-    else m.move(dt, mag > 0.05 ? heading : m.yaw, mag * (m.crouch ? 1.5 : run ? this.sprint(dt, swift) : 2.8), this); if (!run) this.pace = 0;
+    else m.move(dt, mag > 0.05 ? heading : m.yaw, mag * (m.crouch ? 1.5 : run ? this.body.sprint(dt, swift) : 2.8), this); if (!run) this.body.rest(); this.sprinting = run && m.speed > 3;
     if (run && !this.input.touch) this.food -= dt * 0.035;
     if (m.aiming) this.aim(); else this.ui.reticle(false, 0, 0, 0, '');
-  }
-  private pace = 0;
-  /** Off at a run, and flat out after a breath of it. With teeth near, or something fleeing, you only get the run: hunting still takes patience. */
-  private sprint(dt: number, swift: number) {
-    const p = this.me.pos, near = this.animals.some((a) => !a.dead && a !== this.wolf && (a.hostile || (a.speed > 4 && a.brain === 'prey')) && a.dist(p) < 28);
-    this.pace = clamp(this.pace + (near ? -dt * 2 : dt * 1.1)); return lerp(6.4, 8.2, this.pace) * swift;
   }
   private get steady() { return clamp((this.me.aimT - 0.1) / 0.75); }
   private aim() {
@@ -280,10 +278,10 @@ export class Game {
   private live(dt: number) {
     const m = this.me, hf = this.fireNear(m.pos, 5.2 + level(this.save.skills.fire) * 0.5);
     if (!this.frozen && !this.cam.cut) {
-      this.food = Math.max(0, this.food - dt * 0.075 * (this.has('fat') ? 0.65 : 1)); const chill = SEASONS[this.season].cold * 1.15 + this.sky.night * 0.35 + this.sky.storm * 0.95 + (m.pos.y < 0 && !this.has('otter') ? 0.9 : 0);
+      this.food = Math.max(0, this.food - dt * 0.095 * (this.has('fat') ? 0.65 : 1)); this.body.live(dt, this.sprinting); this.sprinting = false; const chill = SEASONS[this.season].cold * 1.15 + this.sky.night * 0.35 + this.sky.storm * 0.95 + (m.swim ? (this.has('otter') ? 1.6 : 3) : m.pos.y < 0 && !this.has('otter') ? 0.9 : 0);
       this.warm = clamp(this.warm + dt * (hf ? 9 : m.inCave ? 0.8 - chill * 0.35 : chill < 0.2 ? 2.2 : -chill * 0.5 * (this.save.cloak ? 0.42 : 1) * (this.has('spring') ? 0.75 : 1) * (this.has('boots') ? 0.68 : 1) * (this.has('needle') ? 0.68 : 1) * (m.torch > 0 ? 0.6 : 1)), 0, 100);
-      if (this.food <= 0 || this.warm <= 0) m.hp = Math.max(0, m.hp - dt * 1.6); if (m.hp <= 0 && !m.down) { m.down = true; m.downT = 0; }
-      if (this.food > 30 && this.warm > 25 && !this.foeNear(m.pos, 25)) for (const h of this.party()) if (!h.down) h.hp = Math.min(h.maxHp, h.hp + dt * (this.has('tea') ? 3.8 : 1.9));
+      if (this.food <= 0 || this.warm <= 0 || this.body.water <= 0) m.hp = Math.max(0, m.hp - dt * (this.warm <= 0 ? 1.6 : 0.8)); if (m.hp <= 0 && !m.down) { m.down = true; m.downT = 0; }
+      if (this.food > 30 && this.warm > 25 && this.body.water > 20 && !this.foeNear(m.pos, 25)) for (const h of this.party()) if (!h.down) h.hp = Math.min(h.maxHp, h.hp + dt * (this.has('tea') ? 3.8 : 1.9));
       if (this.warm < 28 && !this.hint.has('cold')) { this.hint.add('cold'); this.ui.tip('You are freezing. Get to a fire, or make one with 3 wood.'); }
       if (this.food < 25 && !this.hint.has('food')) { this.hint.add('food'); this.ui.tip('You are hungry. Eat berries or cooked meat.'); }
     }
@@ -348,11 +346,11 @@ export class Game {
     this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); for (const a of this.animals.slice()) a.update(dt, this);
     // Big animals shove; nobody stands inside a mammoth.
     for (const a of this.animals) if (!a.dead && a.stats.len > 0.7) for (const h of this.party()) for (const b of a.bodies()) { const dx = h.pos.x - b.x, dz = h.pos.z - b.z, d = Math.hypot(dx, dz), r = a.stats.body + 0.3; if (d < r && d > 0.01) { h.pos.x = b.x + (dx / d) * r; h.pos.z = b.z + (dz / d) * r; } }
-    this.scene.updateMatrixWorld(); this.fly(dt);
+    this.raft.update(); this.scene.updateMatrixWorld(); this.fly(dt);
     if (this.running) {
       this.asking = null;
       if (!this.frozen && !this.cam.cut && !this.me.down && !this.ui.open) {
-        let d = 1e9; for (const a of this.asks) { const e = this.me.dist(a.at()); if (e < a.r && (!a.when || a.when()) && e - (a.story ? 1 : 0) < d) { d = e - (a.story ? 1 : 0); this.asking = a; } } if (!this.asking) { const st = this.standing(), ga = this.gatherAsk(); this.asking = st?.id === 'up' ? st : ga ?? st; }
+        let d = 1e9; for (const a of this.asks) { const e = this.me.dist(a.at()); if (e < a.r && (!a.when || a.when()) && e - (a.story ? 1 : 0) < d) { d = e - (a.story ? 1 : 0); this.asking = a; } } if (!this.asking) { const st = this.standing(), ga = this.gatherAsk(); this.asking = this.raft.on ? this.raft.ask() : st?.id === 'up' ? st : ga ?? st ?? this.raft.ask() ?? this.body.ask(); }
         const a = this.asking; if (a && this.input.is('use')) { if (this.input.hit('use')) this.askT = 0.001; if (this.askT > 0) { this.askT += a.hold ? dt / a.hold : 1; if (this.askT >= 1) { this.askT = 0; a.run(); } } } else this.askT = 0;
         this.me.pose.reach = this.askT > 0 && !!a?.hold;
       } else this.me.pose.reach = false;
