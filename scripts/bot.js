@@ -103,7 +103,7 @@ window.bot = (() => {
       if (on.how === 'go') { if (a?.id.startsWith('twgo') && m.dist(on.at) < 3.6 && (!/big leaves/.test(goalText()) || m.dist(on.at) < 0.9)) { stop(); press('use'); return true; } rel('use'); walk(on.at, 0.4, !/Walk\. Do not run/.test(goalText())); return true; }
       stop(); return true;
     }
-    if (!S.social || !S0 || !g.save.day && !g.save.done || g.road.card || g.hunts.now || g.sky.hour < 6 || g.sky.hour > 21.5) return false; if (S.calls !== g.save.day) { S.calls = g.save.day; S.did = 0; S.callT = 0; } if (S.did >= S.social || S.callT++ > 5400) return false;
+    if (!S.social || !S0 || !g.save.day && !g.save.done || g.road.card || g.hunts.now || g.sky.hour < 6 || g.sky.hour > 21.5 || /meat|deer|horse|hunt|bring down/i.test(goalText())) return false; if (S.calls !== g.save.day) { S.calls = g.save.day; S.did = 0; S.callT = 0; } if (S.did >= S.social || S.callT++ > 5400) return false;
     const L = g.asks.filter((q) => /^tw\d/.test(q.id) && q.when()).sort((p, q) => m.dist(p.at()) - m.dist(q.at())), q = L.find((p) => !/^Sit/.test(p.label())) ?? L[0]; if (!q || m.dist(S0.c) > 45) { walk(S0.c, 8); return true; }
     const a = g.asking; if (a?.id === q.id) { stop(); press('use'); return true; } rel('use'); walk(q.at(), 1); return true;
   };
@@ -132,7 +132,7 @@ window.bot = (() => {
     if (g.hurt?.now && !g.hurt.now.cared && !g.foeNear(m.pos, 34) && S.nurse !== false && g.asks.some((q) => q.id === 'hurt') && !g.road?.card) { const q = g.asks.find((q) => q.id === 'hurt').at(); if (g.asking?.id === 'hurt') { stop(); press('use'); } else { rel('use'); walk(q, 1.4, false); } return; }
     if (S.curious && g.trip && g.wild && !/Drive|Carry|Climb|torch|Follow the prints|without a fuss|Cross|Walk it home|Keep up|Point|Stand back/.test(gt)) { const st = g.trip.st, c = [...(st.seen ? g.trip.finds.map((p, i) => [p, st.finds.includes(i)]) : []), ...g.trip.stones.map((p, i) => [p, st.stones.includes(i)])]; S.bad ??= new Set(); const left = c.filter((q) => !q[1] && !S.bad.has(q[0])); if (!left.some((q) => q[0] === S.det)) { S.det = left.filter((q) => m.dist(q[0]) < S.curious).sort((a, b) => m.dist(a[0]) - m.dist(b[0]))[0]?.[0]; S.detT = S.t; } if (S.det) { if (S.t - S.detT > 3600) { S.bad.add(S.det); S.det = null; } else { walk(S.det, 0.4); return; } } }
     if (g.body && inv.water && g.body.water < 45 && g.body.water < g.food) { press('eat'); rel('eat'); }
-    if (g.body && (g.asking?.id === 'drink' || g.asking?.id === 'melt') && (g.body.water < 70 || inv.water < 2)) { stop(); press('use'); return; }
+    if (g.body && (g.asking?.id === 'drink' || g.asking?.id === 'melt') && (g.body.water < 70 || inv.water < 2)) { stop(); S.t % 60 === 0 ? rel('use') : press('use'); return; }
     if (g.body) S.thirst = Math.min(S.thirst ?? 100, g.body.water);
     if (clever(gt)) return; if (social()) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }

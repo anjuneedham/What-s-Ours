@@ -310,7 +310,7 @@ export class Game {
     for (const a of this.animals.slice()) if (a.wild ? a.dist(m) > 150 && (!a.hostile || a.brain === 'predator') : REG && a.dist(m) > 220 && (a.brain === 'prey' || a.brain === 'predator')) this.remove(a); else if (a.dead && a.deadT > 90 && a.dist(m) > 40) this.remove(a);
     const count = (b: Brain) => this.animals.filter((a) => a.brain === b && !a.dead).length, spot = (lo: number, hi: number) => { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = lo + Math.random() * (hi - lo), x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d; const L = LIMIT * 0.8, h = bed(x, z); if (Math.abs(x) < L && Math.abs(z) < L && h > (REG?.ice ? -9 : 1.2) && h < (REG?.line ?? 26) && slope(x, z) < 0.7 && (REG ? !this.trip?.near(x, z, 60) : Math.hypot(x, z + 175) > 45)) return { x, z }; } return null; };
     this.life.populate(count, spot);
-    for (const n of this.nodes) if (!n.full && this.time - n.at > 200 && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > 40) { n.full = true; this.dress(n); }
+    for (const n of this.nodes) if (!n.full && (this.time - n.at > 200 || (this.time - n.at > 60 && !this.nodes.some((q) => q.full && q.kind === n.kind))) && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > (this.time - n.at > 200 && this.nodes.some((q) => q.full && q.kind === n.kind) ? 40 : 14)) { n.full = true; this.dress(n); }
   }
 
   /* ---------- camera ---------- */
@@ -335,7 +335,7 @@ export class Game {
   get clockwork() { return this.time; }
   /** What is too far off to see well is drawn simply, or not at all. */
   private thin(e: Vector3) {
-    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; for (const h of [this.denny, this.neander, ...this.extras]) h.model.detail(h !== this.me && Math.hypot(h.pos.x - e.x, h.pos.z - e.z) > near);
+    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; const away = (h: Hunter) => Math.hypot(h.pos.x - e.x, h.pos.z - e.z), all = [this.denny, this.neander, ...this.extras]; /* Round a full fire a phone draws the nearest few finely, and the rest a little sooner in the plain body. */ const cut = this.low && all.length > 7 ? Math.max(5 * zoom, Math.min(near, all.map(away).sort((p, q) => p - q)[5])) : near; for (const h of all) h.model.detail(h !== this.me && away(h) > cut);
     for (const n of this.nodes) n.mesh.visible = n.full && (n.x - e.x) ** 2 + (n.z - e.z) ** 2 < reach * reach;
   }
   screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
