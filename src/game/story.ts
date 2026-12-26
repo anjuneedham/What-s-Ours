@@ -62,10 +62,10 @@ export class Story {
   /** A two-person framing that picks whichever side has open air. */
   two(a: Hunter = this.g.denny, b: Hunter = this.g.neander, back = 2.7, on?: Hunter) {
     const g = this.g, me = g.me, him = b === me ? a : b; if (a.dist(b.pos) > 3.4 && !g.extras.includes(him) && !him.down) { const w = me.yawTo(him.pos); him.put(me.pos.x + Math.sin(w) * 2, me.pos.z + Math.cos(w) * 2); }
-    if (!a.face) a.yaw = a.yawTo(b.pos); if (!b.face) b.yaw = b.yawTo(a.pos); back = Math.max(back, a.dist(b.pos) * 0.82 + 1);
+    if (!a.face) a.yaw = a.yawTo(b.pos); if (!b.face) b.yaw = b.yawTo(a.pos); const tall = Math.max(1, Math.max(a.model.look.height, b.model.look.height) / 1.46); back = Math.max(back, a.dist(b.pos) * 0.82 + 1) * tall * tall;
     const mx = (a.pos.x + b.pos.x) / 2, mz = (a.pos.z + b.pos.z) / 2, t = a.yawTo(b.pos) + Math.PI / 2; let best = { x: mx + Math.sin(t) * back, z: mz + Math.cos(t) * back };
     for (const s of [1, -1, 0.6, -0.6]) { const q = { x: mx + Math.sin(t) * back * s, z: mz + Math.cos(t) * back * s }; if (!caveSolid(new Vector3(q.x, ground(q.x, q.z) + 1.4, q.z))) { best = q; break; } }
-    const f = on ? { x: lerp(mx, on.pos.x, 0.85), z: lerp(mz, on.pos.z, 0.85), up: 1.25 } : { x: mx, z: mz, up: 1.1 }; this.shot({ ...best, up: 1.45 }, { x: lerp(best.x, mx, 0.12), z: lerp(best.z, mz, 0.12), up: 1.4 }, f, f, 9, 40);
+    const f = on ? { x: lerp(mx, on.pos.x, 0.85), z: lerp(mz, on.pos.z, 0.85), up: 1.25 * tall } : { x: mx, z: mz, up: 1.1 * tall * tall }; this.shot({ ...best, up: 1.45 * tall }, { x: lerp(best.x, mx, 0.12), z: lerp(best.z, mz, 0.12), up: 1.4 }, f, f, 9, 40);
   }
   face(a: Hunter, b: XZ) { a.face = b; a.goal = null; }
   async fade(to: number, d = 0.8) { const from = 1 - to; let t = 0; let done = false; this.every((dt) => { t += dt; this.g.ui.fade(lerp(from, to, clamp(t / d))); if (t >= d) { done = true; return true; } }); await this.until(() => done); }

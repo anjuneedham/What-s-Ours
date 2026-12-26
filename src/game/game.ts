@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Group, Mesh, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Group, Mesh, PCFSoftShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer } from 'three';
 import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import { GROW, makeSpear } from '../actors/human';
@@ -37,6 +37,8 @@ export class Game {
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
   extras: Hunter[] = []; animals: Animal[] = []; wolf: Animal | null = null;
   fires: Fire[] = []; hearth!: Fire;
+  /** Bounced light on faces in conversations. Always in the scene, so nothing has to recompile. */
+  fill = new PointLight('#ffe6cc', 0, 16, 1.2);
   spears: Spear[] = []; nodes: Node[] = []; asks: Ask[] = []; asking: Ask | null = null; askT = 0;
   cam = { yaw: Math.PI, pitch: 0.12, dist: 4.4, cut: null as null | { a: Vector3; b: Vector3; la: () => Vector3; lb: () => Vector3; t: number; d: number; fov: number } };
   food = 90; warm = 95; pain = 0; shake = 0; clock = false; frozen = false; peace = false; pointing = false; pointed = 0; low = false; season: Season = 'summer'; wild = false; running = false;
@@ -52,7 +54,7 @@ export class Game {
     this.gl = new WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' }); this.gl.toneMapping = ACESFilmicToneMapping; this.gl.toneMappingExposure = 1.02;
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFSoftShadowMap;
     this.sky = new Sky(this.scene, small ? 1024 : 2048); this.count0 = small ? 8000 : 24000; this.flora = new Flora(this.count0); this.fx = new Fx(small ? 1100 : 2600);
-    this.scene.add(this.sky.group, this.soil, this.lake, this.homeOnly, this.flora.group, this.fx.group, this.beam, this.birds.mesh, this.denny.model.root, this.neander.model.root);
+    this.scene.add(this.sky.group, this.soil, this.lake, this.homeOnly, this.flora.group, this.fx.group, this.beam, this.fill, this.birds.mesh, this.denny.model.root, this.neander.model.root);
     this.homeOnly.add(makeCave(), this.wall.group, makeWonders(), ...this.cairns); this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
     this.makeNodes(); this.ui = new UI(this);
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
@@ -308,6 +310,7 @@ export class Game {
       if (k.position.distanceTo(o) > 9) k.position.copy(o); k.lookAt(o.copy(pv).addScaledVector(fwd, 12));
     }
     if (this.shake > 0.01) { const s = this.shake * 0.12, t = this.time * 31; k.position.x += noise(t, 1) * s; k.position.y += noise(2, t) * s; k.rotation.z += noise(t, 5) * s * 0.25; }
+    this.fill.intensity = damp(this.fill.intensity, c.cut ? 5.5 : 0, 5, dt); this.fill.position.copy(k.position).y += 0.7;
     k.fov = c.cut || !this.running ? fov : damp(k.fov, fov, 9, dt); k.updateProjectionMatrix(); k.updateMatrixWorld();
   }
   screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
@@ -348,7 +351,7 @@ export class Game {
       } else this.me.pose.reach = false;
       this.live(dt); this.discover(); this.wilds(dt); this.story.update(dt);
     }
-    const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) f.update(dt, this.fx, keep); this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
+    const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
     this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
     if (this.time - this.shoreT > 0.5) { this.shoreT = this.time; this.shoreD = shore(e.x, e.z); } audio.ambient(this.time, this.sky.storm, near(fd, 14), REG?.ice ? 0 : near(this.shoreD, 42), foe ? 1 : 0); this.ui.update(dt); this.input.flush();
