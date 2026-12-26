@@ -1,6 +1,6 @@
 """A wolf: muscle and bone laid down as soft shapes, skinned at two millimetres with combed fur, then baked onto a light mesh with a skeleton and four ways of moving.
 Game axes: x right-left, y up, z forward; metres; feet on y=0."""
-from kit import *
+from flesh import *
 import math, json, struct
 import mathutils as mu
 s = fresh(); FAST = os.environ.get('FAST')
@@ -12,9 +12,7 @@ for n, q in (('L', 1), ('R', -1)):
     P.update({f'scap{n}': 'chest', f'arm{n}': f'scap{n}', f'fore{n}': f'arm{n}', f'wrist{n}': f'fore{n}', f'toeF{n}': f'wrist{n}', f'thigh{n}': 'hips', f'shin{n}': f'thigh{n}', f'hock{n}': f'shin{n}', f'toeH{n}': f'hock{n}', f'ear{n}': 'head', f'lid{n}': 'head'})
 NAMES = list(J); IX = {n: i for i, n in enumerate(NAMES)}
 # ---------- flesh: cones with round ends, melted together. (bone, a, b, ra, rb, blend, squeeze x)
-L = []; add = lambda b, a, c, ra, rb=None, k=.03, sx=1., cut=False: L.append((IX[b], np.array(a, np.float32), np.array(c, np.float32), ra, ra if rb is None else rb, k, sx, cut))
-def both(b, a, c, *r, **k):
-    for n, q in (('L', 1), ('R', -1)): add(b.replace('*', n), (q * a[0], *a[1:]), (q * c[0], *c[1:]), *r, **k)
+F = Flesh(NAMES); L = F.L; add = F.add; both = F.both; dist = F.dist
 add('hips', (0, .625, -.41), (0, .635, -.24), .094, .108, .06, .97); add('spine', (0, .645, -.24), (0, .62, -.02), .108, .13, .06, .97); add('chest', (0, .615, .0), (0, .61, .25), .132, .13, .05, .9); add('chest', (0, .52, .06), (0, .525, .26), .088, .088, .05, .85); add('spine', (0, .56, -.16), (0, .53, .06), .082, .096, .07, .9)
 add('chest', (0, .71, .1), (0, .735, .25), .046, .05, .06, .8); add('spine', (0, .69, -.25), (0, .705, .05), .035, .04, .06); add('chest', (0, .59, .32), (0, .63, .36), .082, .075, .05)
 add('neck', (0, .66, .3), (0, .75, .42), .116, .1, .06, .94); add('neck2', (0, .75, .42), (0, .825, .505), .098, .076, .05, .98); add('neck', (0, .74, .26), (0, .81, .4), .062, .056, .05); add('neck2', (0, .81, .4), (0, .875, .5), .056, .05, .04)
@@ -34,27 +32,7 @@ add('head', (0, *h(.0105, .206)), (0, *h(.0095, .2195)), .0125, .0115, .004, 1.2
 both('head', (.0105, *h(.0082, .2275)), (.0125, *h(.0065, .2225)), .0024, .0028, .002, cut=True); both('head', (.0385, *h(.0535, .083)), (.0315, *h(.0495, .092)), .0085, .0055, .012, cut=True)
 add('jaw', (0, *h(-.026, .02)), (0, *h(-.0235, .178)), .0215, .0112, .02, 1.15); add('jaw', (0, *h(-.034, -.01)), (0, *h(-.031, .1)), .026, .017, .02); add('jaw', (0, *h(-.0225, .168)), (0, *h(-.0205, .186)), .0125, .0105, .008, 1.15)
 HEADY, HEADZ = hx[1], hx[2]; EYE = np.array([.0355, .888, .6285]); ER = .0118
-def dist(l, p):
-    _, a, c, ra, rb, k, sx, _ = l; q = p - a; ab = c - a; sc = np.array([1 / sx, 1, 1], np.float32); q = q * sc; ab = ab * sc; t = np.clip(q @ ab / max(ab @ ab, 1e-9), 0, 1); d = q - t[:, None] * ab; return np.sqrt((d * d).sum(1)) - (ra + (rb - ra) * t)
-def field(p, W=None, skip=()):
-    d = np.full(len(p), 9., np.float32); w = None if W is None else np.full((len(p), len(NAMES)), 9., np.float32)
-    for l in L:
-        if l[0] in skip: continue
-        e = dist(l, p); k = l[5]
-        if l[7]: g = np.clip(k - np.abs(d + e), 0, None) / k; d = np.maximum(d, -e) + g * g * k * .25
-        else:
-            g = np.clip(k - np.abs(d - e), 0, None) / k; d = np.minimum(d, e) - g * g * k * .25
-            if w is not None: w[:, l[0]] = np.minimum(w[:, l[0]], e)
-    return (d, w) if W is not None else d
-def grad(p, e=.0012, **k): return np.stack([field(p + np.eye(3, dtype=np.float32)[i] * e, **k) - field(p - np.eye(3, dtype=np.float32)[i] * e, **k) for i in range(3)], 1) / (2 * e)
-def unit(v): return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
-bpy.utils.expose_bundled_modules(); import openvdb as vdb
-def shell(step, **k):
-    lo = np.array([-.24, -.02, -.74]); n = np.ceil((np.array([.24, 1.02, .86]) - lo) / step).astype(int) + 1; out = np.empty(n, np.float32); y, z = np.meshgrid(np.arange(n[1]), np.arange(n[2]), indexing='ij')
-    for i in range(n[0]): out[i] = field((lo + step * np.stack([np.full(y.size, i), y.ravel(), z.ravel()], 1)).astype(np.float32), **k).reshape(n[1], n[2])
-    g = vdb.FloatGrid(9.); g.copyFromArray(np.clip(out, -4 * step, 4 * step)); v, q = g.convertToQuads(0.); v = (v * step + lo).astype(np.float32)
-    for _ in range(2): d = field(v, **k); v = v - unit(grad(v, **k)) * d[:, None] * .95
-    return v, q[:, ::-1] if False else q
+field = F.field; grad = F.grad; shell = lambda step, **k: F.shell(step, (-.24, -.02, -.74), (.24, 1.02, .86), **k)
 jaw = (IX['jaw'],); notjaw = tuple(i for i in range(len(NAMES)) if i != IX['jaw'])
 # ---------- coat: colour, length and lie of the hair, by place
 def coat(p, n):
@@ -86,8 +64,6 @@ def paint(p, n):
     # Banded hairs: dark at the root, pale in the middle, black at the tip; grizzled where the coat is long.
     g = smooth(.02, .04, ln); lum = 1 + (.55 * a + .42 * d) * (.5 + .5 * g); c = c * np.clip(lum, .3, 1.9)[:, None]; tip = smooth(.35, .75, noise(*(p * 60).T, seed=5) * .5 + d * .6) * g * .55; c = c * (1 - tip[:, None] * .75); return c, ln, fl, h_ * (.0016 * g + .00035) * (ln > .0008)
 NP = NAMES
-def weights(p, soft):
-    _, w = field(p, W=1); b = w.min(1, keepdims=True); w = np.exp(-np.clip(w - b, 0, 1) / soft[:, None]); w[w < .03] = 0; o = np.argsort(-w, 1)[:, 4:]; np.put_along_axis(w, o, 0, 1); return w / w.sum(1, keepdims=True)
 def tri(f): return np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]) if f.shape[1] == 4 else f
 if __name__ == '__main__':
     lows = []; highs = []
@@ -109,7 +85,7 @@ if __name__ == '__main__':
     nrm = bake('NORMAL', low, high, (S_, S_), 4, .012, 6, normal_space='TANGENT'); col = bake('EMIT', low, high, (S_, S_), 4, .012, 6); ao = bake('AO', low, high, (S_, S_), 32, .012, 6)[..., :1]
     save('wolf_n.webp', nrm, 80); save('wolf_c.webp', np.clip(col * (.45 + .55 * ao), 0, 1) ** (1 / 2.2), 84)
     v = co(low); p = np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1).astype(np.float32); n = unit(grad(p)); c, ln, fl = coat(p, n); isjaw = np.zeros(len(p), bool)
-    dj = np.min([dist(l, p) for l in L if l[0] == IX['jaw']], 0); dh = field(p, skip=jaw); isjaw = dj < dh; soft = .02 - .012 * smooth(.42, .3, p[:, 1]) - .01 * smooth(.54, .58, p[:, 2]); w = weights(p, soft); w[:, IX['jaw']] = np.where(isjaw, 1, 0); w[isjaw] = 0; w[isjaw, IX['jaw']] = 1; w /= w.sum(1, keepdims=True); ln[isjaw & (n[:, 1] > .2)] = 0
+    dj = np.min([dist(l, p) for l in L if l[0] == IX['jaw']], 0); dh = field(p, skip=jaw); isjaw = dj < dh; soft = .02 - .012 * smooth(.42, .3, p[:, 1]) - .01 * smooth(.54, .58, p[:, 2]); w = F.weights(p, soft); w[:, IX['jaw']] = np.where(isjaw, 1, 0); w[isjaw] = 0; w[isjaw, IX['jaw']] = 1; w /= w.sum(1, keepdims=True); ln[isjaw & (n[:, 1] > .2)] = 0
     low.data.calc_loop_triangles(); T = np.empty(len(low.data.loop_triangles) * 3, np.int32); low.data.loop_triangles.foreach_get('loops', T); li = np.empty(len(low.data.loops), np.int32); low.data.loops.foreach_get('vertex_index', li); ln_ = np.empty(len(low.data.loops) * 3, np.float32); low.data.corner_normals.foreach_get('vector', ln_); ln_ = ln_.reshape(-1, 3); vn = np.stack([ln_[:, 0], ln_[:, 2], -ln_[:, 1]], 1); uv = uv.reshape(-1, 2)
     key = np.round(np.concatenate([li[:, None], uv * 8192], 1)).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vi = li[first]; idx = inv.ravel()[T]; order = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, order, 1)
     np.savez(os.path.join(os.environ.get('TMP_OUT', '/tmp'), 'wolf.npz'), p=p[vi], n=vn[first], uv=uv[first], fur=ln[vi], fl=fl[vi], bi=order[vi], bw=ww[vi], idx=idx.reshape(-1, 3), J=np.array([J[k] for k in NAMES]), names=np.array(NAMES), par=np.array([IX[P[k]] if P[k] else -1 for k in NAMES])); print('mesh', len(vi), len(idx) // 3)

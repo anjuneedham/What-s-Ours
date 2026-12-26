@@ -1,35 +1,8 @@
 """Four ways a wolf moves, solved so that a paw on the ground stays where it was put. Needs wolf.npz from wolf.py."""
-import os, math, numpy as np
-from pack import *
+import os
+from move import *
 T_ = os.environ.get('TMP_OUT', '/tmp'); d = dict(np.load(f'{T_}/wolf.npz')); J = d['J']; N = [str(n) for n in d['names']]; PAR = d['par']; IX = {n: i for i, n in enumerate(N)}; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/look/data')
-def rx(a): c, s = math.cos(a), math.sin(a); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
-def ry(a): c, s = math.cos(a), math.sin(a); return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
-def rz(a): c, s = math.cos(a), math.sin(a); return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-def E(x=0, y=0, z=0): return ry(y) @ rx(x) @ rz(z)
-def turn(a, b):
-    a = a / np.linalg.norm(a); b = b / np.linalg.norm(b); v = np.cross(a, b); c = a @ b; k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + k + k @ k / (1 + c)
-rest = lambda n: J[IX[n]] - (J[PAR[IX[n]]] if PAR[IX[n]] >= 0 else 0)
-def solve(pose, feet):
-    """pose: local turns by bone plus 'lift' (moves the hips). feet: toe-joint target, slope of the bone above it, and paw pitch."""
-    R = [None] * len(N); W = [None] * len(N); X = [None] * len(N)
-    def put(n, world=None):
-        i = IX[n]; p = PAR[i]; R0 = W[p] if p >= 0 else np.eye(3); X[i] = (X[p] + R0 @ rest(n)) if p >= 0 else np.zeros(3)
-        if n == 'hips': X[i] = X[i] + pose.get('lift', np.zeros(3))
-        if world is None: R[i] = pose.get(n, np.eye(3)); W[i] = R0 @ R[i]
-        else: W[i] = world; R[i] = R0.T @ world
-    for n in N:
-        if any(n.startswith(k) for k in ('arm', 'fore', 'wrist', 'toe', 'thigh', 'shin', 'hock')): continue
-        put(n)
-    for s in 'LR':
-        for a, b, c, t, bend in (('arm', 'fore', 'wrist', 'toeF', -1), ('thigh', 'shin', 'hock', 'toeH', 1)):
-            goal, tilt, pitch = feet[t + s]; i = IX[a + s]; p = PAR[i]; o = X[p] + W[p] @ rest(a + s); up = rx(tilt) @ rest(t + s); k = goal - up; l1, l2 = np.linalg.norm(rest(b + s)), np.linalg.norm(rest(c + s)); v = k - o; L = np.linalg.norm(v); far = (l1 + l2) * .995
-            if L > far: v = v * far / L; k = o + v; L = far
-            u = v / L; ca = np.clip((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1); side = np.cross(np.array([1., 0, 0]), u); side /= np.linalg.norm(side); e = o + u * l1 * ca + side * l1 * math.sqrt(1 - ca * ca) * bend * -1
-            put(a + s, turn(rest(b + s), e - o)); put(b + s, turn(rest(c + s), k - e)); put(c + s, turn(rest(t + s), goal - k)); put(t + s, rx(pitch))
-    return R, X
-def cyc(t, n=1, ph=0): return math.sin(2 * math.pi * (n * t + ph))
-def bump(t, a, w): x = (t - a) / w; return math.exp(-x * x)
-sm = lambda x: max(0., min(1., x)) ** 2 * (3 - 2 * max(0., min(1., x)))
+mover = Mover(J, N, PAR, (('arm', 'fore', 'wrist', 'toeF', -1), ('thigh', 'shin', 'hock', 'toeH', 1)))
 base = {k + s: J[IX[k + s]].copy() for k in ('toeF', 'toeH') for s in 'LR'}
 def gait(t, stride, lift, duty=.64):
     f = {}
@@ -58,11 +31,5 @@ def approach(t):
     f = gait(t, .34, .042, .72); w = cyc(t, 3); p = {'lift': np.array([.01 * cyc(t, 1, .1), -.03 + .005 * cyc(t, 2, .15), 0]), 'hips': E(.01, .05 * w + .04 * cyc(t, 1, .25), .03 * cyc(t, 1)), 'spine': E(0, -.05 * w), 'chest': E(.03, -.03 * w), 'tail1': E(.42, .3 * w), 'tail2': E(.14, .3 * cyc(t, 3, -.06)), 'tail3': E(.04, .3 * cyc(t, 3, -.12)), 'tail4': E(-.1, .25 * cyc(t, 3, -.18)), 'scapL': rx(.12 * cyc(t, 1, .47)), 'scapR': rx(.12 * cyc(t, 1, -.03)), 'jaw': rx(.13 + .02 * cyc(t, 4))}
     p.update(head(-.06 + .02 * cyc(t, 2), .06 * cyc(t), .13 + .05 * cyc(t), .36)); p.update(ears((-.32, .75, .42), (-.28, .7, .36))); p.update(lids(.2 + .85 * bump(t, .5, .02))); return p, f
 CL = {'idle': (idle, 6., 15, 0), 'walk': (walk, .92, 24, .56 / .64 / .92), 'wary': (wary, 5.2, 15, 0), 'approach': (approach, 1.7, 20, .34 / .72 / 1.7)}
-arr = skinmesh(d); clips = {}
-for k, (fn, dur, fps, sp) in CL.items():
-    n = round(dur * fps) + 1; q = []; h = []
-    for i in range(n): R, X = solve(*fn(i / (n - 1) % 1. if i < n - 1 else 0.)); q.append(quat(np.array(R))); h.append(X[IX['hips']])
-    q = np.array(q)
-    for i in range(1, n): q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
-    arr['q_' + k] = np.round(q * 32767).astype(np.int16); arr['h_' + k] = np.round(np.array(h) * S).astype(np.int16); clips[k] = {'n': n, 'fps': fps, 'speed': round(sp, 3), 'dur': dur}
+arr = skinmesh(d); clips = record(mover, CL, arr)
 write(f'{OUT}/wolf.bin', {'s': S, 'bones': N, 'par': PAR.tolist(), 'joints': np.round(J, 5).tolist(), 'clips': clips}, arr)

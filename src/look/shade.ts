@@ -24,7 +24,13 @@ float triH(sampler2D t,vec3 p,vec3 w){return texture2D(t,p.zy).b*w.x+texture2D(t
 vec3 triN(sampler2D t,vec3 p,vec3 w,vec3 n,float s){vec2 a=(texture2D(t,p.zy).xy*2.-1.)*s,b=(texture2D(t,p.xz).xy*2.-1.)*s,c=(texture2D(t,p.xy).xy*2.-1.)*s;
  return normalize(n+vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,-b.y)*w.y+vec3(c.x,c.y,0.)*w.z);}
 vec3 grey(vec3 c,vec3 tint,float k){float l=dot(c,vec3(.3,.55,.15));return mix(c,l*tint,k);}
-${GLSL_NOISE}`;
+${GLSL_NOISE}
+#ifdef LOW
+#define LOW1(a,b) b
+#else
+#define LOW1(a,b) a
+#endif
+`;
 /** Rock, soil and snow, decided by slope, height and the shape of the ground. `cliff` reads the baked large forms. */
 export function rock(M: Maps, kind: 'cliff' | 'ground' | 'stone' | 'peak') {
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 1 }); m.customProgramCacheKey = () => 'look-' + kind;
@@ -43,16 +49,16 @@ export function rock(M: Maps, kind: 'cliff' | 'ground' | 'stone' | 'peak') {
       vec3 w=tw(n0,5.);float big=fb(vW.xz*.045+vW.y*.06),mid=fb(vW.xz*.23+vW.y*.31);
       // Bedded rock on the walls at two sizes; broken rock in between; the Altai's cold grey over the photograph's warm sandstone.
       vec3 p1=vW/4.1,p2=vW/17.+.37;
-      vec3 a=triC(sC,p1,w),b=triC(sC,p2,w),f=triC(fC,vW/3.4,w);float hs=triH(sN,p1,w);
+      vec3 a=triC(sC,p1,w),b=LOW1(triC(sC,p2,w),a),f=triC(fC,vW/3.4,w);float hs=triH(sN,p1,w);
       vec3 bed=grey(mix(a,b,.4),vec3(.99,1.,1.02),.9),brk=grey(f,vec3(.99,1.,1.01),.88);bed=(bed/.17-1.)*.2*1.05+.2;brk=(brk/.26-1.)*.19*1.5+.19;bed=max(bed,.02);brk=max(brk,.02);
       float pick=smoothstep(.35,.65,mid*.6+hue*.5);vec3 rk=mix(brk,bed,pick);
       rk=mix(rk*vec3(.74,.78,.82),rk*vec3(1.22,1.17,1.08),smoothstep(.25,.75,hue*.75+big*.3))*mix(.62,1.18,cav);
-      vec3 n1=triN(sN,p1,w,n0,1.7*pick+.2),n2=triN(sN,p2,w,n0,1.1);vec3 n3=triN(fN,vW/3.4,w,n0,1.7*(1.-pick*.6));
+      vec3 n1=triN(sN,p1,w,n0,1.7*pick+.2),n2=LOW1(triN(sN,p2,w,n0,1.1),n1);vec3 n3=triN(fN,vW/3.4,w,n0,1.7*(1.-pick*.6));
       vec3 N=normalize(n1+n2+n3);
       // Rust and lichen where water runs and sun reaches.
       vec3 mo=triC(mC,vW/2.6,w);float li=smoothstep(.52,.72,mid+.25*(cav-.5))*smoothstep(-.2,.5,n0.y+.25);rk=mix(rk,grey(mo,vec3(.95,.98,.9),.35)*1.1,li*${kind === 'stone' ? '.75' : '.42'});
       rk=mix(rk,rk*vec3(1.18,.95,.76),smoothstep(.6,.8,fb(vec2(vW.x*.5+vW.z*.5,vW.y*.06)+3.))*.4);
-      vec3 col=rk;float rough_=.93;float up=n0.y;
+      rk*=vec3(1.05,1.02,.93)*${kind === 'stone' ? '1.12' : '1.06'};vec3 col=rk;float rough_=.93;float up=n0.y;
       ${kind === 'ground' ? `
       // Soil and dead grass at the roots, broken rock where it steepens, moss in the damp.
       float st=1.-smoothstep(.72,.86,up+.09*(mid-.5)+.05*(hs-.5));vec3 so=grey(texture2D(fC,vW.xz/2.3).rgb,vec3(1.08,.9,.66),.55)*.5;
@@ -70,6 +76,7 @@ export function rock(M: Maps, kind: 'cliff' | 'ground' | 'stone' | 'peak') {
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize((viewMatrix*vec4(srf_n,0.)).xyz);vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=ao;reflectedLight.indirectSpecular*=ao*ao;reflectedLight.directDiffuse*=mix(.55,1.,smoothstep(.1,.6,ao));');
   };
-  return m;
+  rocks.push(m); return m;
 }
+export const rocks: MeshStandardMaterial[] = [];
 export const C = (s: string) => new Color(s);
