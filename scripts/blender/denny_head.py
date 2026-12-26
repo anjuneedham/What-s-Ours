@@ -5,7 +5,7 @@ eye_ = pt(B['hair']['@eyes']['p']); L_ = eye_[eye_[:, 0] > 0]; EC = (L_.min(0) +
 def young(p):
     """Bigger eyes, softer brow, rounder cheek and forehead, a small nose, shorter jaw, a mouth at rest."""
     p = p.copy(); x, y, z = p.T; v = y - EY; ax = np.abs(x); s = np.sign(x); face = smooth(.02, .06, z) * smooth(-.13, -.1, v); d = np.zeros_like(p)
-    d[:, 2] += face * (-.0085 * g_((v, .021, .013)) * smooth(.062, .04, ax) + .0045 * g_((v, .058, .024), (ax, 0, .05)) + .0045 * g_((ax, .041, .017), (v, -.043, .02)) - .0032 * g_((ax, 0, .017), (v, -.045, .016)) - .0042 * g_((ax, 0, .03), (v, MOUTH, .018)) + .0045 * g_((ax, 0, .017), (v, -.098, .013)) + .0022 * g_((ax, 0, .009), (v, -.012, .014)) + .0015 * g_((ax, 0, .016), (v, .036, .014)))
+    d[:, 2] += face * (-.0036 * g_((v, .021, .013)) * smooth(.062, .04, ax) + .0045 * g_((v, .058, .024), (ax, 0, .05)) + .0045 * g_((ax, .041, .017), (v, -.043, .02)) - .0032 * g_((ax, 0, .017), (v, -.045, .016)) - .0042 * g_((ax, 0, .03), (v, MOUTH, .018)) + .0045 * g_((ax, 0, .017), (v, -.098, .013)) + .0022 * g_((ax, 0, .009), (v, -.012, .014)) + .0015 * g_((ax, 0, .016), (v, .036, .014)))
     d[:, 1] += face * (.0032 * g_((ax, 0, .014), (v, -.045, .012)) + .0024 * g_((ax, .024, .009), (v, MOUTH, .008)) + .0028 * g_((v, .024, .012)) * smooth(.06, .035, ax) - .0011 * g_((ax, 0, .012), (v, MOUTH + .013, .005)) + .001 * g_((ax, 0, .012), (v, MOUTH - .013, .006)))
     d[:, 0] += s * face * (.0032 * g_((ax, .053, .016), (v, -.04, .022)) - .16 * ax * g_((ax, 0, .02), (v, -.046, .014)) - .055 * ax * g_((ax, .02, .02), (v, MOUTH, .014))); d[:, 0] -= x * .075 * smooth(-.045, -.1, v) * smooth(-.16, -.12, v) * smooth(-.03, .03, z); p += d
     for q in (1, -1): r = p - np.array([q * EX, EY, EZ]); w = smooth(.03, .012, np.sqrt(r[:, 0] ** 2 * .7 + r[:, 1] ** 2 * 1.4)) * smooth(-.03, 0, r[:, 2]); p += r * (GROW - 1) * w[:, None]
@@ -31,7 +31,7 @@ def build(levels):
     return res
 def hairline(p):
     """Positive inside the hair."""
-    x, y, z = p.T; ax = np.abs(x); v = y - EY; return np.where(z > .035, v - np.interp(ax, [0, .03, .05, .062, .075], [.056, .052, .034, .006, -.002]), v - np.interp(z, [-.12, -.05, -.015, .02, .035], [-.075, -.07, -.004, -.001, .001]))
+    x, y, z = p.T; ax = np.abs(x); v = y - EY; return np.where(z > .035, v - np.interp(ax, [0, .03, .05, .062, .075], [.0455, .0435, .033, .012, .000]), v - np.interp(z, [-.12, -.05, -.015, .02, .035], [-.075, -.07, -.004, -.001, .001]))
 def near(p, q):
     t = mu.kdtree.KDTree(len(q)); [t.insert(a, i) for i, a in enumerate(q)]; t.balance(); out = np.full(len(p), 9.)
     for i in np.where((p[:, 2] > EZ - .005) & (np.abs(p[:, 1] - EY) < .03) & (np.abs(p[:, 0]) < .07))[0]: out[i] = t.find(p[i])[2]
@@ -45,10 +45,10 @@ def paint(p, lash):
     put('#7d4a31', .5 * smooth(.50, .78, noise(x * 300, y * 300, z * 40, seed=6)) * face * (g_((ax, .024, .022), (v, -.03, .012)) + g_((ax, 0, .012), (v, -.024, .012))))
     lv = v - (MOUTH + .0035 + .0014 * smooth(.012, .026, ax)); hw = .0222; t = np.clip(ax / hw, 0, 1); top = .0074 * np.sqrt(1 - t ** 1.7) * (1 - .16 * g_((ax, 0, .004))); bot = .0086 * np.sqrt(1 - t ** 2.2); lip = np.where(lv > 0, smooth(1.12, .86, lv / np.maximum(top, 1e-4)), smooth(1.12, .84, -lv / np.maximum(bot, 1e-4))) * (ax < hw) * (z > .085) * face; put('#a05a49', lip * .72); put('#b9685a', lip * .45 * g_((lv, -.006, .003), (ax, 0, .013))); put('#4d211c', face * .8 * g_((lv, 0, .0012)) * smooth(.0245, .021, ax) * (z > .08)); h += lip * .00012 * noise(ax * 1500 + lv * 200, lv * 60, seed=9)
     # Brows, a hair at a time.
-    bx = (ax - .0135) / .036; by = EY + .0212 + .0062 * np.sin(np.clip(bx, 0, 1) * 2.3) - .0045 * np.clip(bx, 0, 1) ** 3; hh = .005 * (1 - .72 * np.clip(bx, 0, 1)) + .0008; u = (y - by) / hh; inb = smooth(-.04, .1, bx) * smooth(1.03, .85, bx) * smooth(1.25, .55, np.abs(u)) * face * (z > .05); hr = (.78 + .3 * noise((ax * .75 - (y - by) * (1.1 - bx)) * 700, (y - by) * 130 + ax * 60, seed=11)) * inb; put('#24150e', hr * .93); h += hr * .00022
+    bx = (ax - .0135) / .036; by = EY + .0202 + .0062 * np.sin(np.clip(bx, 0, 1) * 2.3) - .0045 * np.clip(bx, 0, 1) ** 3; hh = .005 * (1 - .72 * np.clip(bx, 0, 1)) + .0008; u = (y - by) / hh; inb = smooth(-.04, .1, bx) * smooth(1.03, .85, bx) * smooth(1.25, .55, np.abs(u)) * face * (z > .05); hr = (.78 + .3 * noise((ax * .75 - (y - by) * (1.1 - bx)) * 700, (y - by) * 130 + ax * 60, seed=11)) * inb; put('#24150e', hr * .93); h += hr * .00022
     put('#1c0f0a', .7 * smooth(.0028, .0012, near(p, lash)) * (z > EZ) * smooth(-.004, .002, v))
     for q in (1, -1): put('#6d3a2e', .6 * smooth(1.09, 1.0, np.linalg.norm(p - np.array([q * EX, EY, EZ]), axis=1) / (ER * GROW)) * (z > EZ + ER * .3))
-    put('#23150f', smooth(-.007, .004, hairline(p) + .006 * noise(ax * 500, v * 60 + z * 40, seed=12)) * (v > -.09) * (ax < .1) * (1 - smooth(.0665, .069, ax) * (v < .002) * (z > -.034)))
+    put('#23150f', smooth(-.009, .006, hairline(p) + .007 * noise(ax * 500, v * 60 + z * 40, seed=12)) * (v > -.09) * (ax < .1) * (1 - smooth(.0665, .069, ax) * (v < .002) * (z > -.034)))
     h += (noise(x * 900, y * 900, z * 900, seed=13) + noise(x * 1900, y * 1900, z * 1900, seed=14)) * .000035 * (1 - lip) - .00003 * smooth(.35, 0, np.abs(noise(x * 260 + 3, y * 260, z * 260, seed=15))) * (1 - lip); put('#a26c50', (ax > .13) * .35); return c, h
 LASH = young(pt(B['hair']['@lash']['p'])); LASH_F = rd(H['hair']['@lash']['i']).reshape(-1, 3).astype(int); LASH_UV = rd(H['hair']['@lash']['uv']).reshape(-1, 2) / 8000.
 def eyeball(q, seg=48):

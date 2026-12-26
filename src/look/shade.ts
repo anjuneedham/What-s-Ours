@@ -8,7 +8,7 @@ const pixels = async (n: string) => { const im = await image(n), c = document.cr
 /** The photographed sky as light: colour and strength come as two small pictures. `turn` swings the sun round to where the scene needs it. */
 export async function skylight(gl: WebGLRenderer, turn: number) {
   const [c, m] = await Promise.all([pixels('light_c'), pixels('light_m')]), w = c.width, h = c.height, d = new Uint16Array(w * h * 4), off = Math.round(turn * w);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + ((x + off + w) % w)) * 4, o = ((h - 1 - y) * w + x) * 4, k = (m.data[i] / 255) ** 2 * 8; for (let q = 0; q < 3; q++) d[o + q] = DataUtils.toHalfFloat((c.data[i + q] / 255) ** 2.2 * k); d[o + 3] = DataUtils.toHalfFloat(1); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + ((x + off + w) % w)) * 4, o = ((h - 1 - y) * w + x) * 4, k = (m.data[i] / 255) ** 2 * 8; for (let q = 0; q < 3; q++) d[o + q] = DataUtils.toHalfFloat((c.data[i + q] / 255) ** 2.2 * k * [1.1, 1, 0.84][q]); d[o + 3] = DataUtils.toHalfFloat(1); }
   const t = new DataTexture(d, w, h, RGBAFormat, HalfFloatType); t.mapping = EquirectangularReflectionMapping; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true; const p = new PMREMGenerator(gl), r = p.fromEquirectangular(t).texture; p.dispose(); t.dispose(); void FloatType; return r;
 }
 
@@ -58,11 +58,11 @@ export function rock(M: Maps, kind: 'cliff' | 'ground' | 'stone' | 'peak') {
       // Rust and lichen where water runs and sun reaches.
       vec3 mo=triC(mC,vW/2.6,w);float li=smoothstep(.52,.72,mid+.25*(cav-.5))*smoothstep(-.2,.5,n0.y+.25);rk=mix(rk,grey(mo,vec3(.95,.98,.9),.35)*1.1,li*${kind === 'stone' ? '.75' : '.42'});
       rk=mix(rk,rk*vec3(1.18,.95,.76),smoothstep(.6,.8,fb(vec2(vW.x*.5+vW.z*.5,vW.y*.06)+3.))*.4);
-      rk*=vec3(1.05,1.02,.93)*${kind === 'stone' ? '1.15' : kind === 'cliff' ? '1.4' : '1.06'};vec3 col=rk;float rough_=.93;float up=n0.y;
+      rk*=vec3(1.05,1.02,.93)*${kind === 'stone' ? '1.3' : kind === 'cliff' ? '1.75' : '1.15'};vec3 col=rk;float rough_=.93;float up=n0.y;
       ${kind === 'ground' ? `
       // Soil and dead grass at the roots, broken rock where it steepens, moss in the damp.
       float st=1.-smoothstep(.72,.86,up+.09*(mid-.5)+.05*(hs-.5));vec3 so=grey(texture2D(fC,vW.xz/2.3).rgb,vec3(1.08,.9,.66),.55)*.5;
-      vec3 turf=mix(vec3(.19,.145,.062),vec3(.105,.105,.04),smoothstep(.42,.66,big))*(.65+.7*vn(vW.xz*7.))*(.75+.5*vn(vW.xz*31.));
+      vec3 turf=mix(vec3(.30,.165,.035),vec3(.20,.135,.03),smoothstep(.42,.66,big))*(.65+.7*vn(vW.xz*7.))*(.75+.5*vn(vW.xz*31.));
       float bare=smoothstep(.56,.68,fb(vW.xz*.11+4.));vec3 g0=mix(turf,so,bare*.8);g0=mix(g0,grey(mo,vec3(.8,.95,.45),.4)*.6,smoothstep(.55,.7,fb(vW.xz*.3+9.))*.5*(1.-bare));
       col=mix(g0,rk,st);vec3 ng=triN(fN,vW/2.3,w,n0,.75);ng=normalize(ng+vec3(vn(vW.xz*9.)-.5,0.,vn(vW.zx*9.+4.)-.5)*.35*(1.-bare));N=normalize(mix(ng,N,st));rough_=1.;` : ''}
       // Snow lies where it can lie: on ledges and in hollows, thin at the foot, whole on top.
@@ -74,7 +74,7 @@ export function rock(M: Maps, kind: 'cliff' | 'ground' | 'stone' | 'peak') {
       diffuseColor.rgb=col;srf_n=N;ao*=mix(.72,1.,smoothstep(.0,.55,hs));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough_;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize((viewMatrix*vec4(srf_n,0.)).xyz);vec3 nonPerturbedNormal=normal;')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=ao;reflectedLight.indirectSpecular*=ao*ao;reflectedLight.directDiffuse*=mix(.55,1.,smoothstep(.1,.6,ao));');
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=mix(.3,1.,ao)*vec3(1.75,1.62,1.45);reflectedLight.indirectSpecular*=ao*ao;reflectedLight.directDiffuse*=mix(.55,1.,smoothstep(.1,.6,ao));');
   };
   rocks.push(m); return m;
 }
