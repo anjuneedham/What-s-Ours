@@ -1,7 +1,7 @@
 import { Bone, BufferGeometry, Group, Material, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
-import { clamp, damp, lerp, noise, rng } from '../core/math';
-import { Mold, ball, loft, mix, spike } from './mold';
-import { coat, thin } from './fur';
+import { clamp, damp, lerp, noise, rng, smooth } from '../core/math';
+import { Mold, ball, loft, mix, type Ring } from './mold';
+import { coat, furred, thin } from './fur';
 import { clothe, wear, type Wear } from './wardrobe';
 import { H, beardGeo, bodyGeo, clothMat, furMat, hairGeo, hairMat, maneGeo, skinMat, smallMat, type Base } from './people';
 
@@ -69,12 +69,14 @@ export class HumanModel {
     const pouch = new Mold().add(ball(0, 0, 0, 0.055, 0.07, 0.036), '#5b3f28').add(ball(0, 0.045, 0.012, 0.05, 0.02, 0.034), '#3a2718').build(0.4); pouch.position.set(0.15, 0.03, 0.085); hips.add(pouch);
     // The great moose cloak: only worn once it has been earned.
     const cl = new Mold();
-    const cg = loft([[0, 0.42, -0.02, 0.13 * W, 0.11], [0, 0.37, -0.03, 0.225 * W, 0.15], [0, 0.22, -0.055, 0.245 * W, 0.165], [0, -0.05, -0.085, 0.25 * W, 0.16], [0, -0.42, -0.12, 0.27 * W, 0.16], [0, -0.44, -0.12, 0.24 * W, 0.13]], 20);
+    const key: Ring[] = [[0, 0.42, -0.02, 0.13 * W, 0.11], [0, 0.37, -0.03, 0.225 * W, 0.15], [0, 0.22, -0.055, 0.245 * W, 0.165], [0, -0.05, -0.085, 0.25 * W, 0.16], [0, -0.42, -0.12, 0.27 * W, 0.16], [0, -0.44, -0.12, 0.24 * W, 0.13]];
+    const cg = loft(key.slice(1).flatMap((b, q) => { const a = key[q], n = [2, 4, 6, 8, 1][q]; return Array.from({ length: n }, (_, k) => a.map((v, i) => lerp(v!, b[i]!, k / n)) as unknown as Ring); }).concat([key[5]]), 32);
     const cp = cg.attributes.position;
-    for (let i = 0; i < cp.count; i++) { const z = cp.getZ(i), y = cp.getY(i); if (z > 0.02 && y < 0.34) cp.setXYZ(i, Math.sign(cp.getX(i) || 1) * Math.max(Math.abs(cp.getX(i)), 0.13 * W), y, Math.min(z, 0.03)); if (y < -0.35) cp.setY(i, y + Math.sin(i * 2.3) * 0.04); }
+    for (let i = 0; i < cp.count; i++) { const z = cp.getZ(i), y = cp.getY(i); if (z > 0.02 && y < 0.34) cp.setXYZ(i, Math.sign(cp.getX(i) || 1) * Math.max(Math.abs(cp.getX(i)), 0.13 * W), y, Math.min(z, 0.03)); if (y < -0.35) cp.setY(i, y + noise(cp.getX(i) * 16, L.seed) * 0.045); }
     cg.computeVertexNormals(); cl.add(cg, (_x, y, z) => mix('#4a3222', '#7b5a3c', 0.5 + noise(y * 10, z * 14) * 0.8));
-    for (let i = 0; i < 54; i++) { const a = (i / 54) * Math.PI * 2, k = 0.8 + r() * 0.5, x = Math.sin(a) * 0.16 * W, z = Math.cos(a) * 0.12 - 0.02; cl.add(spike([x, 0.4, z], [x * 1.65 * k, 0.33 - r() * 0.09, z * 1.65 * k], 0.034), mix('#2e1f15', '#a08058', r()).getStyle()); }
-    this.cloak = cl.build(0.6); this.cloak.visible = false; const cs = J('neck').y / 1.5; this.cloak.scale.setScalar(cs * 1.1); this.cloak.position.set(0, J('neck').y - J('chest').y - 0.42 * cs * 1.1, 0.01); chest.add(this.cloak);
+    this.cloak = cl.build(0.6); this.cloak.visible = false;
+    // Short hair down the back, and a deep ruff where the shoulders of the moose were.
+    const fur = new Mesh(furred(this.cloak.geometry, (p, n, c) => { const ruff = smooth(0.24, 0.33, p.y + noise(p.x * 14, p.z * 14) * 0.03); if (p.z > 0.02 && p.y < 0.3 && Math.abs(n.x) < 0.5) return [0, 0, 0]; c.multiplyScalar(1 - 0.35 * ruff); return [0.022 + 0.052 * ruff + 0.02 * smooth(-0.34, -0.42, p.y), 4, 0.45 + 0.3 * ruff]; }, 1.1), coat()); thin(fur); this.cloak.add(fur); const cs = J('neck').y / 1.5; this.cloak.scale.setScalar(cs * 1.1); this.cloak.position.set(0, J('neck').y - J('chest').y - 0.42 * cs * 1.1, 0.01); chest.add(this.cloak);
     this.spearHand.rotation.x = Math.PI / 2; this.hand.add(this.spearHand); this.spearHand.visible = false;
     this.spearWrap.position.set(-0.19, 0.12, -0.13); this.spearWrap.rotation.set(-0.42, 0, 0.16); this.spearWrap.scale.setScalar(0.82); hips.add(this.spearWrap); this.spearWrap.visible = false;
   }

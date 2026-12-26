@@ -24,7 +24,7 @@ window.bot = (() => {
   };
   const crouch = (on) => { if (g.me.crouch !== on) { press('crouch'); rel('crouch'); } };
   const creep = (p, near) => { crouch(true); return walk(p, near, false); };
-  const shoot = (f) => { stop(); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.5; } };
+  const shoot = (f) => { stop(); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.2 - Math.random() * 0.7; } }; // Never the same rhythm twice: a miss would repeat for ever.
   const hunt = (kind) => {
     const m = g.me, inv = g.save.inv; if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; }
     const a = g.asking; if (a?.id.startsWith('meat')) { stop(); press('use'); return true; } rel('use');

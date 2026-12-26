@@ -95,13 +95,13 @@ export async function search(s: Story, t: string, sub: string, list: { at: XZ; l
 
 /* ---------- things on the ground ---------- */
 export function prop(s: Story, m: Mesh | Mold, p: XZ, yaw = 0, fur = 0.25) { const o = m instanceof Mold ? m.build(fur) : m; o.position.set(p.x, ground(p.x, p.z), p.z); o.rotation.y = yaw; s.g.scene.add(o); s.marks.push(o); return o; }
-export function rock(m: Mold, x: number, y: number, z: number, rx: number, ry: number, rz: number, s: number, a = '#7c7263', b = '#b0a48f') { const g = ball(0, 0, 0, 1, 1, 1, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.36 * (0.5 + 0.5 * noise(p.getX(i) * 2 + s, p.getY(i) * 2 + p.getZ(i) * 1.7 + s)); p.setXYZ(i, p.getX(i) * k * rx, p.getY(i) * k * ry, p.getZ(i) * k * rz); } g.computeVertexNormals(); return m.add(g, (px, py, pz) => mix(a, b, 0.5 + noise(px * 1.7 + pz + s, py * 2.4) * 0.8), [x, y, z]); }
+export function rock(m: Mold, x: number, y: number, z: number, rx: number, ry: number, rz: number, s: number, a = '#4f4a42', b = '#7f766a') { const g = ball(0, 0, 0, 1, 1, 1, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.36 * (0.5 + 0.5 * noise(p.getX(i) * 2 + s, p.getY(i) * 2 + p.getZ(i) * 1.7 + s)); p.setXYZ(i, p.getX(i) * k * rx, p.getY(i) * k * ry, p.getZ(i) * k * rz); } g.computeVertexNormals(); return m.add(g, (px, py, pz) => mix(a, b, 0.5 + noise(px * 1.7 + pz + s, py * 2.4) * 0.8), [x, y, z]); }
 /** Two red fingers, dragged down. */
 export function fingers(m: Mold, x: number, y: number, z: number, k = 1) { for (const q of [-1, 1]) m.add(loft([[x + q * 0.055 * k, y + 0.2 * k, z, 0.03 * k, 0.014], [x + q * 0.052 * k, y, z + 0.012, 0.034 * k, 0.016], [x + q * 0.05 * k, y - 0.26 * k, z, 0.016 * k, 0.01]], 7), '#c23a1a'); return m; }
 /** A stone with the mark on it, facing `yaw`. */
 export function marked(s: Story, p: XZ, yaw: number, small = false) { const m = new Mold(); rock(m, 0, 0.5, 0, 0.85, 0.95, 0.6, p.x); fingers(m, small ? -0.12 : 0, 0.72, 0.56, 1.1); if (small) fingers(m, 0.2, 0.62, 0.55, 0.6); return prop(s, m, p, yaw); }
 /** The flat stone at the crossing; later, standing on its edge. */
-export function slab(s: Story, p: XZ, up = false, yaw = 0) { const m = new Mold(); if (up) { rock(m, 0, 0.55, 0, 0.8, 0.72, 0.2, 4, '#7c7263', '#a89c88'); fingers(m, 0.02, 0.66, 0.21, 1.5); rock(m, 0.3, 0.05, -0.3, 0.5, 0.25, 0.4, 9); } else rock(m, 0, 0.12, 0, 0.8, 0.2, 0.7, 4, '#7c7263', '#a89c88'); return prop(s, m, p, yaw); }
+export function slab(s: Story, p: XZ, up = false, yaw = 0) { const m = new Mold(); if (up) { rock(m, 0, 0.55, 0, 0.8, 0.72, 0.2, 4, '#4f4a42', '#7a7166'); fingers(m, 0.02, 0.66, 0.21, 1.5); rock(m, 0.3, 0.05, -0.3, 0.5, 0.25, 0.4, 9); } else rock(m, 0, 0.12, 0, 0.8, 0.2, 0.7, 4, '#4f4a42', '#7a7166'); return prop(s, m, p, yaw); }
 /** Two feet and a round hole: somebody who walks with a stick. */
 export function stick(s: Story, from: XZ, to: XZ, n = 22) {
   s.prints(from, to, n, 1.35); const a = Math.atan2(to.x - from.x, to.z - from.z), snow = s.g.snowy, m = new Mold(), o0 = { x: from.x, z: from.z }; const y0 = ground(o0.x, o0.z);

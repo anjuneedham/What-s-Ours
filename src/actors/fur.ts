@@ -47,9 +47,11 @@ export function coat() {
 }
 export const SHELLS = 16;
 const eye = new Vector3(), here = new Vector3();
+/** How many coats were drawn in the last frame: a crowd wears cheaper fur, a pair the best there is. */
+let frame = -1, now = 0, last = 0;
 /** Fewer shells with distance. */
 export function thin(o: Mesh, big = 1) {
-  o.onBeforeRender = (_r, _s, cam: Object3D) => { const g = o.geometry as InstancedBufferGeometry; const d = eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(here.setFromMatrixPosition(o.matrixWorld)) / big; g.instanceCount = d < 7 ? 16 : d < 16 ? 8 : d < 45 ? 4 : 2; };
+  o.onBeforeRender = (gl, _s, cam: Object3D) => { const f = gl.info.render.frame; if (f !== frame) { frame = f; last = now; now = 0; } now++; const g = o.geometry as InstancedBufferGeometry; const d = eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(here.setFromMatrixPosition(o.matrixWorld)) / big * (1 + Math.max(0, last - 5) * 0.14); g.instanceCount = d < 7 ? 16 : d < 16 ? 8 : d < 45 ? 4 : 2; };
   o.castShadow = false; o.receiveShadow = true; return o;
 }
 /** Give an existing surface a coat. `f` returns the hair at each point: length, marking, pale tips, and colour. */
