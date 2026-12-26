@@ -21,8 +21,8 @@ export interface Person {
 }
 type Bits = Partial<Omit<Person, 'id' | 'name' | 'who' | 'group' | 'age' | 'look'>>;
 const W = (pelt: Wear['pelt'], fur: string, hide: string, o: Partial<Wear> = {}): Wear => ({ pelt, fur, mark: 1, pale: 0.5, len: 0.042, sleeve: 'half', hide, legs: '#5a3f28', boots: '#4a3322', trim: 0, paint: '#7a2f18', ...o });
-const L: Person[] = [], seen = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 4000;
-const add = (id: string, group: Group, name: string, who: string, age: number, look: Partial<Look>, mind: [string, string, string, string], ties: string[], o: Bits = {}) => { const f = look.female, small = age < 14; L.push({ id, group, name, who, age, look: { seed: 60 + seen(id), ...look }, pitch: small ? 250 + (17 - age) * 6 : (f ? 182 : 96) + (seen(id + 'v') % 34) - (age > 55 ? 8 : 0), pace: small ? 1.05 : age > 55 ? 0.72 : 0.92 + (seen(id + 'w') % 20) / 100, want: mind[0], fear: mind[1], habit: mind[2], never: mind[3], ties, ...o }); };
+const L: Person[] = [], used = new Set<number>(), face = (id: string) => { let n = 60 + seen(id); while (used.has(n)) n++; used.add(n); return n; }, seen = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 4001;
+const add = (id: string, group: Group, name: string, who: string, age: number, look: Partial<Look>, mind: [string, string, string, string], ties: string[], o: Bits = {}) => { const f = look.female, small = age < 14; L.push({ id, group, name, who, age, look: { seed: face(id), ...look }, pitch: small ? 250 + (17 - age) * 6 : (f ? 182 : 96) + (seen(id + 'v') % 34) - (age > 55 ? 8 : 0), pace: small ? 1.05 : age > 55 ? 0.72 : 0.92 + (seen(id + 'w') % 20) / 100, want: mind[0], fear: mind[1], habit: mind[2], never: mind[3], ties, ...o }); };
 const DARK = { skin: '#85573a', brow: 0.5 }, TALL: Partial<Look> = { width: 0.94, skin: '#6e452d', hair: '#1a100b', brow: 0.12, hide: '#8d6a45', hide2: '#5a3f28', ochre: true };
 
 /* ---------- The people of the bend: eight, at the river, near the cave, from the second summer on ---------- */

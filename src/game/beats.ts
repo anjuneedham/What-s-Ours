@@ -206,8 +206,12 @@ export async function whereFrom(s: Story, o: Hunter) {
   s.bark(v === 'hill' ? 'All the heads turn. All of them look at the same small hill. It feels like taking off a coat.' : 'All the heads turn, and look east, at nothing. One of them nods, very seriously, and says it over to remember it.'); await s.wait(5);
 }
 /** The first time they see him: once, through smoke. */
+/** They are where they are from the beginning of the day, long before anybody sees them. */
+const OLD_AT = { x: -46, z: -30 }, DOOR = (s: Story) => { const w = s.crowd(['tall3', 'tall8'], (i) => ({ x: 1.8 + i * 1.4, z: -146.4 - i * 0.2 }), 0.1); for (const h of w) { h.drawn = false; h.armed = 'none'; h.pose.sit = true; } return w; }, BANK = (s: Story, F: XZ, zf: number) => s.crowd(['tall1', 'tall2'], (i) => ({ x: F.x - 20 + i * 40, z: zf - 27 }), 0);
+export function fireDay(s: Story) { const h = s.crowd(['kurai0'], () => OLD_AT, -1.2)[0]; h.armed = 'none'; h.drawn = false; h.spears = 0; if (chose(s.g, 'home') !== 'east') DOOR(s); }
+export function lastDay(s: Story, F: XZ, zf: number) { if (chose(s.g, 'home') === 'hill') BANK(s, F, zf); }
 export function figure(s: Story) {
-  const g = s.g, at = { x: -46, z: -30 }, h = s.crowd(['kurai0'], () => at, -1.2)[0]; let t = -1; h.armed = 'none'; h.drawn = false; h.spears = 0; s.every((dt) => {
+  const g = s.g, h = g.people.body('kurai0'); let t = -1; s.every((dt) => {
     if (t < 0) { h.face = { x: P.ford.x, z: P.ford.z }; if (g.me.pos.x > -98) { t = 0; s.bark('There is somebody standing in the smoke.'); } return; }
     t += dt; h.pose.point = 0.04; if (t > 4.5 && t - dt <= 4.5) s.bark('He is old, and he has one hand on a long stick, and the other arm is out straight. That way. The river. That way.');
     // He goes on foot, like everybody. It is the smoke that shuts behind him.
@@ -223,7 +227,7 @@ export async function truce(s: Story) {
 }
 /** What she told the tall ones, coming back over the river. */
 export async function tallFires(s: Story, F: XZ, zf: number) {
-  const g = s.g, v = chose(g, 'home'); if (v === 'hill') { for (const x of [-20, 20]) { const f = g.addFire(F.x + x, zf - 30); f.fuel = 1e4; } const w = s.crowd(['tall1', 'tall2'], (i) => ({ x: F.x - 20 + i * 40, z: zf - 27 }), 0); w.forEach((q) => { q.torch = 1e4; }); s.bark('There are fires on the far bank. Two tall people are standing by them, shouting at the dark. She had told them where she lived. They came to where she lived.'); await s.wait(5.5); return true; }
+  const g = s.g, v = chose(g, 'home'); if (v === 'hill') { for (const x of [-20, 20]) { const f = g.addFire(F.x + x, zf - 30); f.fuel = 1e4; } const w = BANK(s, F, zf); w.forEach((q) => { q.torch = 1e4; }); s.bark('There are fires on the far bank. Two tall people are standing by them, shouting at the dark. She had told them where she lived. They came to where she lived.'); await s.wait(5.5); return true; }
   if (v === 'east') { smoke(s, { x: 214, z: 60 }, 58); s.bark('A long way east there is smoke, on the wrong hill. It is where she pointed, when they asked her where she lived. They have gone there to help.'); await s.wait(5.5); } return false;
 }
 
@@ -278,8 +282,8 @@ export async function shadows(s: Story) {
 }
 /** The one who limps wants the names of things. Tonight they want something else. */
 export async function burnt(s: Story) {
-  const g = s.g, d = g.denny, n = g.neander; if (chose(g, 'home') === 'east') return; const [o, k] = s.crowd(['tall3', 'tall8'], (i) => ({ x: 2.4 + i * 1.1, z: -146 }), 0); o.drawn = k.drawn = false; o.armed = k.armed = 'none'; g.sky.hour = 21; g.hearth.fuel = 120; s.play();
-  await s.reach({ x: 2, z: -143 }, 5, 'Somebody is sitting outside the cave', 'Two of them. One is very small'); s.cine(); k.pose.sit = true; k.put(3.2, -146.6, 0); o.put(1.8, -146.4, 0.1); d.put(1.4, -143.6, Math.PI); n.put(-0.6, -143.4, Math.PI); s.shot({ x: 5.8, z: -141.6, up: 1.6 }, { x: 5, z: -142.2, up: 1.5 }, { x: 2.4, z: -146, up: 0.9 }, undefined, 13, 44); await s.line('It is the one who limps. They have carried a child here, through all of that, on that leg.'); await s.line('The soles of its feet are black. It is not crying. It is holding its breath, instead, in a very determined way.'); await s.line('The tall one has a word for everything. They open their mouth. There is not one for this.');
+  const g = s.g, d = g.denny, n = g.neander; if (chose(g, 'home') === 'east') return; const [o, k] = DOOR(s); g.sky.hour = 21; g.hearth.fuel = 120; s.play();
+  await s.reach({ x: 2, z: -143 }, 5, 'Somebody is sitting outside the cave', 'Two of them. One is very small'); s.cine(); o.pose.sit = false; d.put(1.4, -143.6, Math.PI); n.put(-0.6, -143.4, Math.PI); s.shot({ x: 5.8, z: -141.6, up: 1.6 }, { x: 5, z: -142.2, up: 1.5 }, { x: 2.4, z: -146, up: 0.9 }, undefined, 13, 44); await s.line('It is the one who limps. They have carried a child here, through all of that, on that leg.'); await s.line('The soles of its feet are black. It is not crying. It is holding its breath, instead, in a very determined way.'); await s.line('The tall one has a word for everything. They open their mouth. There is not one for this.');
   s.play(); n.mode = 'follow'; o.face = k.pos; await s.more('willow', 1, 'Willow, for the feet', 'From the river. Quickly', s.node('willow')); await s.act('Bring it back', 'Wash the feet', { x: 3.2, z: -145.4 }, 3, 1.8, 'Cold water, and then the bark'); g.save.inv.willow = Math.max(0, g.save.inv.willow - 1); s.bark('She does it the way her mother did it, blowing on it, and saying things that do not mean anything. The child watches her brow.'); await s.wait(5.5);
   await s.act('It is still awake', 'Give it the shiny round stone to hold', { x: 3.2, z: -145.4 }, 3, 0.9, 'The one with the hole, off your string'); s.bark('Neander gave her that stone. She looks at him. He is nodding before she has asked.'); await s.wait(5);
   s.cine(); await s.fade(1, 0.6); g.sky.hour = 6.8; g.people.recall('tall3', 'burnt feet'); g.people.gone('tall3'); g.people.gone('tall8'); d.put(1.6, -146.8, 0.4); n.put(3, -147.4, 0.2); d.pose = { sit: true }; await s.fade(0, 0.6); s.shot({ x: 5, z: -141.4, up: 1.7 }, { x: 4.4, z: -142, up: 1.55 }, { x: 2.2, z: -147, up: 0.8 }, undefined, 10, 44); await s.line('They have gone before it is light. That is manners, where they come from.'); await s.line('They have not left anything. Denny finds she has looked, and is a bit ashamed of it.'); await s.line('She hopes that it keeps the stone.'); d.pose = {};

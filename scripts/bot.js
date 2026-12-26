@@ -94,6 +94,19 @@ window.bot = (() => {
     if (o.how === 'throw') { crouch(false); if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; } if (d > (o.r ?? 15)) { rel('attack'); S.hold = 0; walk(at, (o.r ?? 15) - 2); return true; } if (o.on) shoot(o.on); else { stop(); aimAt({ x: at.x, y: at.y ?? 0, z: at.z }); S.hold += 1 / 30; if (S.hold > 0) { if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.6; } } } return true; }
     return false;
   };
+  /** Being with other people: do what they are doing, or sit down. A few times a day, and then get on. */
+  const social = () => {
+    const m = g.me, V = g.village, on = V?.on, S0 = V?.site; if (on && !S.wasOn && on.k !== 'lost') S.did = (S.did ?? 0) + 1; S.wasOn = !!on; if (on) {
+      if (on.how === 'hunt') return false; crouch(false); const a = g.asking;
+      if (on.how === 'beat') { stop(); if (on.good && a?.id === 'twgo' && S.t % 2) { press('use'); } else rel('use'); return true; }
+      if (on.how === 'hop') { const d = m.dist(on.at); g.cam.yaw = m.yawTo(on.at); if (d > 0.5 || m.lift) keys.add('KeyW'); else stop(); if (d > 1 && !m.lift && S.t % 8 === 0) { press('jump'); rel('jump'); } return true; }
+      if (on.how === 'go') { if (a?.id.startsWith('twgo') && m.dist(on.at) < 3.6 && (!/big leaves/.test(goalText()) || m.dist(on.at) < 0.9)) { stop(); press('use'); return true; } rel('use'); walk(on.at, 0.4, !/Walk\. Do not run/.test(goalText())); return true; }
+      stop(); return true;
+    }
+    if (!S.social || !S0 || !g.save.day && !g.save.done || g.road.card || g.hunts.now || g.sky.hour < 6 || g.sky.hour > 21.5) return false; if (S.calls !== g.save.day) { S.calls = g.save.day; S.did = 0; S.callT = 0; } if (S.did >= S.social || S.callT++ > 5400) return false;
+    const L = g.asks.filter((q) => /^tw\d/.test(q.id) && q.when()).sort((p, q) => m.dist(p.at()) - m.dist(q.at())), q = L.find((p) => !/^Sit/.test(p.label())) ?? L[0]; if (!q || m.dist(S0.c) > 45) { walk(S0.c, 8); return true; }
+    const a = g.asking; if (a?.id === q.id) { stop(); press('use'); return true; } rel('use'); walk(q.at(), 1); return true;
+  };
   /** A hunt with a plan: put a friend past them, or lie still, or keep behind the smoke. */
   const planned = (gt) => {
     const m = g.me, H = g.hunts?.now; if (!H) return false; const L = H.herd.filter((a) => !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos)), q = L[0]; if (!q) return false;
@@ -113,6 +126,7 @@ window.bot = (() => {
     if (g.ui.open === 'talk') { const L = [...document.querySelectorAll('.hands button')], b = L.find((q) => q.dataset.a === S.act) ?? L[Math.floor(Math.random() * L.length)]; if (S.t % 30 === 0) b?.click(); return; }
     if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); if (!S.patient) { press('skip'); rel('skip'); } return; }
     const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
+    if (g.village?.on && social()) return;
     if (road()) return;
     if (planned(gt)) return;
     if (g.hurt?.now && !g.hurt.now.cared && !g.foeNear(m.pos, 34) && S.nurse !== false && g.asks.some((q) => q.id === 'hurt') && !g.road?.card) { const q = g.asks.find((q) => q.id === 'hurt').at(); if (g.asking?.id === 'hurt') { stop(); press('use'); } else { rel('use'); walk(q, 1.4, false); } return; }
@@ -120,9 +134,9 @@ window.bot = (() => {
     if (g.body && inv.water && g.body.water < 45 && g.body.water < g.food) { press('eat'); rel('eat'); }
     if (g.body && (g.asking?.id === 'drink' || g.asking?.id === 'melt') && (g.body.water < 70 || inv.water < 2)) { stop(); press('use'); return; }
     if (g.body) S.thirst = Math.min(S.thirst ?? 100, g.body.water);
-    if (clever(gt)) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
+    if (clever(gt)) return; if (social()) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }
-    const t = g.target?.(); const a = g.asking?.road ? null : g.asking;
+    const t = g.target?.(); const a = g.asking?.road || /^tw\d/.test(g.asking?.id ?? '') ? null : g.asking;
     if (a && (a.story || /^(feed|cook|torch|n)/.test(a.id) || a.id === 'up' || (a.id === 'camp' && g.warm < 45))) { const ok = a.story ? 1 : a.id === 'up' || (a.id === 'camp' && g.warm < 45) || /torch/.test(gt) && a.id === 'torch' || (/fire/i.test(gt) && a.id === 'feed') || (/Cook/.test(gt) && a.id === 'cook') || (a.id[0] === 'n' && (!t || m.dist(t) < 3 || inv.wood < 4 || inv.berries < 6)) || (/torch|Feed|Light|fire/i.test(gt) && a.id === 'cook'); if (ok) { stop(); press('use'); S.useT = (S.useT ?? 0) + 1; if (S.useT > 110) { rel('use'); S.useT = 0; } return; } }
     rel('use'); S.useT = 0;
     if (t) walk(t, a ? 0.9 : 0.5); else stop();

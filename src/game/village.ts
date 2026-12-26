@@ -142,9 +142,9 @@ export class Village {
   /** He is carried up to his rock when the sun is out, and carried down again. */
   private carried(a: Actor, dt: number) {
     const S = this.site!, P = this.g.people, h = a.h, u = S.crew.find((q) => q.id === 'ubb')!, to = this.fair() ? S.rock : a.home, on = P.riding(h); a.t += dt;
-    if (on) { if (u.h.dist(to) > 1.3) u.h.goal = { ...to, r: 0.9 }; else { P.off(h, 0.01); u.h.goal = null; u.h.pose = {}; u.leg = 0; a.t = 0; h.put(to.x, to.z, to === S.rock ? Math.atan2(-to.x, -to.z) : h.yawTo(S.c)); } return; }
+    if (on) { if (u.h.dist(to) > 1.3) u.h.goal = { ...to, r: 0.9 }; else { P.off(h, 0.01); P.place2(h, to, to === S.rock ? Math.atan2(-to.x, -to.z) : h.yawTo(S.c)); u.h.goal = null; u.h.pose = {}; u.leg = 0; a.t = 0; } return; }
     if (h.dist(to) < 2) { const sleep = this.jobOf(a.i) === 'sleep'; h.pose.sit = true; h.face = to === S.rock ? null : S.c; h.pose.point = to === S.rock && Math.sin(a.t * 0.11) > 0.93 ? -0.05 : null; h.model.talk = !sleep && Math.sin(a.t * 0.3) > 0.7 ? 0.3 : 0; if (to === S.rock) h.model.root.position.y = h.pos.y + 0.5; return; }
-    h.pose.sit = true; if (u.held || P.held('ubb') || a.t < 3) return; if (u.h.dist(h.pos) > 1.3) { this.stand(u.h); u.h.goal = { x: h.pos.x, z: h.pos.z, r: 0.9 }; } else P.ride(h, u.h);
+    h.pose.sit = true; if (u.held || P.held('ubb') || a.t < 3) return; if (u.h.dist(h.pos) > 1) { this.stand(u.h); u.h.goal = { x: h.pos.x, z: h.pos.z, r: 0.8 }; } else P.ride(h, u.h);
   }
   private act(a: Actor, dt: number) {
     const S = this.site!, g = this.g, h = a.h, p = h.pose; if (a.held || g.people.held(a.id)) return; if (a.id === 'haro') { this.carried(a, dt); return; } if (a.id === 'ubb') { const o = S.crew[S.crew.length - 1], to = this.fair() ? S.rock : o.home; if (g.people.riding(o.h) || (o.h.dist(to) >= 2 && !g.people.held('haro') && o.t >= 3)) return; } a.t += dt; const at = this.place(a), go = (q: XZ, run = a.id === 'dovo' ? 4.4 : undefined) => { if (h.dist(q) > 0.9) { if (!h.goal) h.goal = { x: q.x, z: q.z, r: 0.6, run }; return false; } return true; }, fire = S.c;
@@ -175,7 +175,7 @@ export class Village {
   private async with(k: NonNullable<Village['on']>['k'], who: Actor[], f: (my: number) => Promise<void>) {
     const g = this.g; if (this.on || !this.site) return; const my = ++this.run, back = g.story.keepGoal(), hush = g.road.hush, m = g.me, crew = this.site.crew; this.on = { k, how: 'sit', at: who[0].h.pos, good: false }; g.road.hush = true; for (const a of who) { a.held = true; this.g.people.hold(a.id); } this.title = '';
     try { await f(my); } catch (e) { if (!(e instanceof Off)) throw e; }
-    if (this.site?.crew !== crew) return; for (const a of who) { a.held = false; a.t = 0; a.leg = 0; this.g.people.free(a.id); } if (my !== this.run) return; this.on = null; this.bar.classList.add('hide'); g.asks = g.asks.filter((a) => a.id !== 'twgo'); m.pose = {}; if (g.mate.pose.sit) g.mate.pose = {}; g.road.hush = hush; if (this.title && g.ui.asked[0] === this.title) { g.ui.goal(''); g.target = null; back(); } this.b = -1; g.keep();
+    if (this.site?.crew !== crew) return; for (const a of who) { a.held = false; a.t = 0; a.leg = 0; this.g.people.free(a.id); } if (my !== this.run) return; this.on = null; this.bar.classList.add('hide'); g.asks = g.asks.filter((a) => a.id !== 'twgo'); m.pose = {}; if (g.mate.pose.sit) g.mate.pose = {}; g.road.hush = hush; if ((g.ui.asked[0] ?? '') === this.title) { g.ui.goal(''); g.target = null; back(); } this.b = -1; g.keep();
   }
   private bench(a: Actor) { const g = this.g, m = g.me, d = off(a.h.pos, a.h.yaw + 1.3, 1.25); m.put(d.x, d.z, Math.atan2(a.h.pos.x + Math.sin(a.h.yaw) * 1.5 - d.x, a.h.pos.z + Math.cos(a.h.yaw) * 1.5 - d.z)); m.pose = { sit: true }; m.crouch = false; }
   private up() { const s = this.g.input.stick; return Math.hypot(s.x, s.y) > 0.6; }

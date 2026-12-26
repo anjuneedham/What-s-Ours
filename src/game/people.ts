@@ -20,7 +20,7 @@ export const SIGHT = 146;
  * Scenes and meetings borrow people from here, and hand them back.
  */
 export class People {
-  private all = new Map<string, Hunter>(); private busy = new Set<string>(); private out = new Map<string, Out>(); private rounds = new Map<string, Round>(); private up: [Hunter, Hunter][] = []; private unseen = new Map<string, number>(); private find = new Map<string, (dt: number, p: XZ) => XZ>(); private key = '';
+  private all = new Map<string, Hunter>(); private busy = new Set<string>(); private out = new Map<string, Out>(); private rounds = new Map<string, Round>(); private up: [Hunter, Hunter][] = []; /** Getting on, getting off, getting up on to something: a moment of it, and not all at once. */ private ease = new Map<Hunter, { x: number; y: number; z: number; k: number }>(); private unseen = new Map<string, number>(); private find = new Map<string, (dt: number, p: XZ) => XZ>(); private key = '';
   constructor(private g: Game) {}
   get book(): Book { const b = (this.g.save.people ??= { d: 0, at: {}, dead: [], mem: {} }); b.at ??= {}; b.dead ??= []; b.mem ??= {}; return b; }
   get year() { const s = this.g.save; return s.land || s.done ? 3 : yearOf(s.chapter); }
@@ -47,18 +47,24 @@ export class People {
   free(...ids: string[]) { for (const id of ids) { this.busy.delete(id); const h = this.all.get(id); if (!h) continue; h.goal = null; h.face = null; h.pose = {}; h.crouch = false; h.mode = 'none'; h.model.mood = null; const r = this.rounds.get(id); if (r) r.t = 0; } }
   /** Walk away, and keep walking, until nobody could see them go. */
   leave(h: Hunter, to: XZ, run?: number) { if (!h.pid) return; h.pose = {}; h.crouch = false; h.face = null; this.busy.add(h.pid); this.out.set(h.pid, { to, run }); }
+  /** On foot, and nobody waits for them. */
+  stroll(h: Hunter, to: XZ, run: number | undefined, then: () => void) { void this.go(h, to, run, 40).then(then).catch(() => {}); }
   /** On foot, and then they are there. */
   async go(h: Hunter, to: XZ, run?: number, long = 14) { const g = this.g, t = g.clockwork; h.pose.sit = false; h.face = null; await g.story.until(() => { h.goal = h.dist(to) > 0.9 ? { ...this.step(h, 1 / 30, to), r: 0.7, run } : null; return !h.goal || g.clockwork - t > long; }); h.goal = null; }
   /** One of them on the other's back. */
-  ride(a: Hunter, b: Hunter) { this.off(a); this.up.push([a, b]); a.goal = null; a.face = null; a.pose = {}; b.pose = { carry: true }; }
-  off(a: Hunter, side = 1.1) { const u = this.up.find((q) => q[0] === a); if (!u) return; this.up = this.up.filter((q) => q !== u); const b = u[1]; b.pose.carry = false; a.put(b.pos.x + Math.cos(b.yaw) * side, b.pos.z - Math.sin(b.yaw) * side, b.yaw); }
+  ride(a: Hunter, b: Hunter) { this.off(a); this.slide(a); this.up.push([a, b]); a.goal = null; a.face = null; a.pose = {}; b.pose = { carry: true }; }
+  off(a: Hunter, side = 1.1) { const u = this.up.find((q) => q[0] === a); if (!u) return; this.up = this.up.filter((q) => q !== u); const b = u[1]; b.pose.carry = false; this.place2(a, { x: b.pos.x + Math.cos(b.yaw) * side, z: b.pos.z - Math.sin(b.yaw) * side }, b.yaw); }
+  private slide(a: Hunter) { this.ease.set(a, { x: a.pos.x, y: a.model.root.position.y, z: a.pos.z, k: 0 }); }
+  /** Set down here, or helped up on to it, over about a second. */
+  place2(a: Hunter, p: XZ, yaw: number) { this.slide(a); a.put(p.x, p.z, yaw); this.ground(a, 0, a.pos.y); }
+  private ground(a: Hunter, dt: number, y: number) { const e = this.ease.get(a); if (!e) return; e.k = Math.min(1, e.k + dt / 0.8); const q = e.k * e.k * (3 - 2 * e.k), x = a.pos.x, z = a.pos.z; a.model.root.position.set(e.x + (x - e.x) * q, e.y + (y - e.y) * q, e.z + (z - e.z) * q); if (e.k >= 1) this.ease.delete(a); }
   riding(a: Hunter) { return this.up.find((q) => q[0] === a)?.[1] ?? null; }
   /** Somebody here, awake, and not in the middle of anything. */
   can(id: string) { const h = this.all.get(id); return !!h && !h.down && !this.busy.has(id); }
   /** Nobody has set eyes on them for long enough that they could have walked to p. */
   could(h: Hunter, p: XZ) { return (this.unseen.get(h.pid) ?? 0) * 4 > h.dist(p); }
 
-  clear() { this.all.clear(); this.busy.clear(); this.out.clear(); this.rounds.clear(); this.find.clear(); this.unseen.clear(); this.up = []; this.key = ''; }
+  clear() { this.all.clear(); this.busy.clear(); this.out.clear(); this.rounds.clear(); this.find.clear(); this.unseen.clear(); this.up = []; this.ease.clear(); this.key = ''; }
 
   /* ---------- those who live on the road ---------- */
   private enter() {
@@ -92,7 +98,8 @@ export class People {
   /** Every frame, after everybody has moved. */
   update(dt: number) {
     const g = this.g, s = g.save; if (!g.running) return; const key = `${this.place()}|${s.day}|${s.chapter}|${s.done}`; if (key !== this.key && !(REG && !g.trip)) { const first = !this.key; this.key = key; if (first) this.enter(); }
-    for (const [a, b] of this.up) { a.pose.sit = false; a.put(b.pos.x - Math.sin(b.yaw) * 0.34, b.pos.z - Math.cos(b.yaw) * 0.34, b.yaw); a.model.root.position.y = b.pos.y + 0.42; b.pose.carry = b.speed > 0.1 || !!this.out.size || b.pose.carry; }
+    for (const [a, b] of this.up) { a.pose.sit = false; a.put(b.pos.x - Math.sin(b.yaw) * 0.34, b.pos.z - Math.cos(b.yaw) * 0.34, b.yaw); a.model.root.position.y = b.pos.y + 0.42; this.ground(a, dt, b.pos.y + 0.42); b.pose.carry = b.speed > 0.1 || !!this.out.size || b.pose.carry; }
+    for (const a of [...this.ease.keys()]) if (!this.riding(a)) this.ground(a, dt, a.model.root.position.y);
     const e = g.cam3.position; for (const [id, h] of this.all) {
       const d = Math.hypot(h.pos.x - e.x, h.pos.z - e.z); this.unseen.set(id, d < SIGHT ? 0 : (this.unseen.get(id) ?? 1e4) + dt);
       const o = this.out.get(id); if (o) { if (h.dist(g.me.pos) > SIGHT + 6 && d > SIGHT + 6) { this.gone(id); continue; } h.goal = h.dist(o.to) > 3 ? { ...this.step(h, dt, o.to), r: 1.5, run: o.run } : null; continue; }
