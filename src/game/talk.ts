@@ -22,7 +22,7 @@ export class Talk {
   constructor(private g: Game) { this.mem = () => (g.save.ties ??= { signs: [], who: {} }); }
   knows(s: Sign) { return this.mem().signs.includes(s); }
   /** Somebody who could turn up now: not seen in a while, and with something left between you. */
-  next(): string | null { const m = this.mem(), n = this.g.road.mem.n, L = Object.keys(FOLK).filter((id) => { const t = m.who[id]; return (FOLK[id].home ?? true) && (t?.n ?? 0) < FOLK[id].visits.length && (!t || n - t.at >= 4) && !(FOLK[id].warm && this.g.season === 'winter'); }), old = L.filter((id) => m.who[id]); const P = old.length && Math.random() < 0.6 ? old : L; return P.length ? P[Math.floor(Math.random() * P.length)] : null; }
+  next(): string | null { const m = this.mem(), n = this.g.road.mem.n, L = Object.keys(FOLK).filter((id) => { const t = m.who[id]; return (this.g.people.can(id === 'knapper' && !this.g.people.alive(id) ? 'ketti' : id)) && (id !== 'knapper' || this.g.people.get(this.g.people.alive(id) ? id : 'ketti')!.dist(this.g.me.pos) < 75) && (t?.n ?? 0) < FOLK[id].visits.length && (!t || n - t.at >= 4) && !(FOLK[id].warm && this.g.season === 'winter'); }), old = L.filter((id) => m.who[id]); const P = old.length && Math.random() < 0.6 ? old : L; return P.length ? P[Math.floor(Math.random() * P.length)] : null; }
   look(id: string): Partial<Look> { return FOLK[id].look; }
 
   private ask(beat: Beat, told: string): Promise<Act> {
