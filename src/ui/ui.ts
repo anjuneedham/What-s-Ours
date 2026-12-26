@@ -8,7 +8,7 @@ import { WORDS, glyphSvg } from '../game/words';
 import { P } from '../world/places';
 import { HALF, REG, bed, ground, riverZ } from '../world/terrain';
 import { HOME, REGIONS, ROAD, km } from '../world/regions';
-import { PARTS } from '../game/journeys';
+import { partsOf } from '../game/journeys';
 import { DAYS } from '../game/days';
 import { LANDS, OLD } from '../game/lands';
 import siberia from '../world/data/siberia.webp?inline';
@@ -22,6 +22,8 @@ const I: Record<string, string> = {
   berry: '<svg viewBox="0 0 64 64"><path d="M22 34a9 9 0 1 0 .1 0M42 30a9 9 0 1 0 .1 0M22 32C24 20 32 12 44 8M42 28L42 10"/></svg>',
   flint: '<svg viewBox="0 0 64 64"><path d="M32 6L48 30L36 58L18 42Z M32 6L30 34L36 58"/></svg>',
   willow: '<svg viewBox="0 0 64 64"><path d="M32 58C30 40 34 22 32 6M32 20L20 12M32 28L46 18M32 36L18 28M32 44L46 34"/></svg>',
+  drop: '<svg viewBox="0 0 64 64"><path d="M32 7C22 23 15 32 15 41A17 17 0 0 0 49 41C49 32 42 23 32 7ZM23 42A9 9 0 0 0 31 50"/></svg>',
+  jump: '<svg viewBox="0 0 64 64"><path d="M32 44V12M18 26L32 12L46 26M14 54H50"/></svg>',
   roll: '<svg viewBox="0 0 64 64"><path d="M14 40A20 20 0 1 1 34 54M14 40L6 30M14 40L25 33"/></svg>',
   call: '<svg viewBox="0 0 64 64"><path d="M10 26V40L24 42L42 54V10L24 24Z M50 24C54 28 54 36 50 40"/></svg>',
   low: '<svg viewBox="0 0 64 64"><path d="M46 12a5 5 0 1 0 .1 0M40 24L24 30L16 42L30 44L24 58M40 24L46 36L54 38"/></svg>',
@@ -34,7 +36,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const noticed = (s: Save) => { const l = Object.entries(QUESTIONS).map(([q, t]) => [t, Object.keys(CLUES).filter((c) => CLUES[c].q === q && known(s, c))] as const).filter((q) => q[1].length); return l.length ? `<div class="nt">${l.map(([t, c]) => `<article><h3>${t}</h3>${c.map((k) => `<p>${CLUES[k].t}</p>`).join('')}</article>`).join('')}</div><h2>What is really known</h2>` : ''; };
 export class UI {
   root = document.getElementById('ui')!; private q: Record<string, HTMLElement> = {};
-  private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' = 'title'; private tab = 'words'; private pick = ''; private tipT = 0;
+  private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' | 'talk' = 'title'; private tab = 'words'; private pick = ''; private tipT = 0;
   constructor(private g: Game) {
     this.root.innerHTML = `
     <div class="vig"></div><div class="cold" data-k="cold"></div><div class="hurt" data-k="hurt"></div>
@@ -43,10 +45,10 @@ export class UI {
       <div class="mark hide" data-k="mark"></div><div class="mark sp hide" data-k="smark"></div>
       <div class="ret" data-k="ret"><i></i><i></i><i></i><i></i><u></u></div><div class="pops" data-k="pops"></div>
       <div class="pals" data-k="pals"></div>
-      <div class="stat"><div class="dial big1" data-k="d0" style="--c:#c4502a">${I.hand}</div><div class="dial" data-k="d1" style="--c:#d8a24a">${I.meat}</div><div class="dial" data-k="d2" style="--c:#f08a3c">${glyphSvg('fire')}</div></div>
+      <div class="stat"><div class="dial big1" data-k="d0" style="--c:#c4502a">${I.hand}</div><div class="dial" data-k="d1" style="--c:#d8a24a">${I.meat}</div><div class="dial" data-k="d2" style="--c:#f08a3c">${glyphSvg('fire')}</div><div class="dial" data-k="d3" style="--c:#5fa8c4">${I.drop}</div></div><div class="breath" data-k="breath"><b></b></div>
       <div class="pack" data-k="pack"></div>
       <div class="touch"><div class="ring" data-k="ring"><b data-k="knob"></b></div>
-        <button class="tb sp" data-k="bsp" aria-label="Hold to aim the spear, let go to throw">${glyphSvg('spear')}</button><button class="tb do" data-k="bdo" aria-label="Roll">${I.roll}</button><button class="tb ca" data-k="bca" aria-label="Call">${I.call}</button><button class="tb cr" data-k="bcr" aria-label="Crouch">${I.low}</button><button class="tb sw" data-k="bsw" aria-label="Swap">${I.swap}</button><button class="tb ea" data-k="bea" aria-label="Eat">${I.meat}</button><button class="tb po hide" data-k="bpo" aria-label="Point">${I.hand}</button></div>
+        <button class="tb sp" data-k="bsp" aria-label="Hold to aim the spear, let go to throw">${glyphSvg('spear')}</button><button class="tb do" data-k="bdo" aria-label="Roll">${I.roll}</button><button class="tb ju" data-k="bju" aria-label="Jump">${I.jump}</button><button class="tb ca" data-k="bca" aria-label="Call">${I.call}</button><button class="tb cr" data-k="bcr" aria-label="Crouch">${I.low}</button><button class="tb sw" data-k="bsw" aria-label="Swap">${I.swap}</button><button class="tb ea" data-k="bea" aria-label="Eat or drink">${I.meat}</button><button class="tb po hide" data-k="bpo" aria-label="Point">${I.hand}</button></div>
       <button class="cog" data-k="cog" aria-label="Open the wall">${I.book}</button>
       <div class="ask hide" data-k="ask"></div>
     </div>
@@ -77,12 +79,12 @@ export class UI {
     const g = this.g, me = g.me, s = g.save; this.root.classList.toggle('is-touch', g.input.touch); this.root.classList.toggle('titled', this.open === 'title');
     if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.show('tip', false);
     const dial = (k: string, v: number) => { const t = v.toFixed(0); if (this.last[k] !== t) { this.last[k] = t; this.q[k].style.setProperty('--v', t); this.q[k].classList.toggle('low', v < 25); } };
-    dial('d0', (me.hp / me.maxHp) * 100); dial('d1', g.food); dial('d2', g.warm);
+    dial('d0', (me.hp / me.maxHp) * 100); dial('d1', g.food); dial('d2', g.warm); dial('d3', g.body.water); const br = this.q.breath; br.classList.toggle('on', g.body.breath < 99); br.classList.toggle('out', g.body.winded); (br.firstElementChild as HTMLElement).style.transform = `scaleX(${(g.body.breath / 100).toFixed(3)})`;
     this.q.hurt.style.opacity = String(clamp(g.pain + (me.hp < 30 ? 0.35 : 0))); this.q.cold.style.opacity = String(clamp((32 - g.warm) / 32) * 0.9);
     const row = (n: string, v: number, d: boolean) => `<div><i><b style="width:${Math.round(v * 20) * 5}%"></b></i>${n}${d ? ', down' : ''}</div>`;
     this.html('pals', (g.duo ? row(g.mate.name, g.mate.hp / g.mate.maxHp, g.mate.down) : '') + (g.wolf?.brain === 'pal' ? row(esc(s.words.wolf ?? 'Wolf'), g.wolf.hp / g.wolf.stats.hp, false) : ''));
     const inv = s.inv, it = (ic: string, n: number | string) => (n ? `<span>${ic}${n}</span>` : '');
-    this.html('pack', (me.armed === 'spear' ? `<span>${glyphSvg('spear')}${me.spears}</span>` : '') + it(I.wood, inv.wood) + it(I.berry, inv.berries) + it(I.meat, inv.meat ? inv.meat + ' raw' : 0) + it(I.meat, inv.cooked) + it(I.flint, inv.stone) + it(I.willow, inv.willow));
+    this.html('pack', (me.armed === 'spear' ? `<span>${glyphSvg('spear')}${me.spears}</span>` : '') + it(I.drop, inv.water) + it(I.wood, inv.wood) + it(I.berry, inv.berries) + it(I.meat, inv.meat ? inv.meat + ' raw' : 0) + it(I.meat, inv.cooked) + it(I.flint, inv.stone) + it(I.willow, inv.willow));
     const a = g.asking; this.show('ask', !!a); if (a) this.html('ask', `<span class="fill" style="width:${Math.round(g.askT * 100)}%"></span>${g.input.touch ? '' : this.k('E')}<span>${esc(typeof a.label === 'string' ? a.label : a.label())}${a.hold ? ' (hold)' : ''}</span>`);
     this.show('bpo', g.pointing); this.show('bsw', g.duo);
   }
@@ -109,7 +111,7 @@ export class UI {
   title() {
     this.open = 'title'; const g = this.g, s = g.save, cont = s.best > 0 || s.done || !!s.land; const k = this.k.bind(this);
     this.q.over.innerHTML = `<div class="title"><h1>Denny <span>&amp;</span><br>Neander</h1><p>Siberia, 400,000 years ago. Two kinds of human, one cave, and no words yet.</p><div class="menu">${cont ? `<button class="btn p" data-a="go">${s.chapter >= OPEN ? 'Play again' : 'Continue'}: ${esc(s.land && REGIONS[s.land] ? REGIONS[s.land].name : s.day && DAYS[s.day] ? DAYS[s.day].t : s.done ? 'the open valley' : `${Math.min(s.chapter, OPEN - 1) + 1}. ${CHAPTERS[Math.min(s.chapter, OPEN - 1)][0]}`)}</button><button class="btn" data-a="new">Start over</button>` : '<button class="btn p" data-a="go">Begin</button>'}<button class="btn" data-a="sib">The long road</button><button class="btn" data-a="chs">Chapters</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button></div>
-    <div class="keys">${g.input.touch ? 'Left thumb walks. Right thumb looks. Hold the spear button to aim, slide to steer it, let go to throw.' : `${k('W')} ${k('A')} ${k('S')} ${k('D')} walk &nbsp;${k('Shift')} run &nbsp;${k('Space')} roll &nbsp;${k('C')} crouch<br>Hold ${k('Left mouse')} aim, let go to throw. Click to jab.<br>${k('E')} use &nbsp;${k('F')} eat &nbsp;${k('Q')} call &nbsp;${k('Tab')} swap &nbsp;${k('J')} the wall`}</div></div>`;
+    <div class="keys">${g.input.touch ? 'Left thumb walks. Right thumb looks. Hold the spear button to aim, slide to steer it, let go to throw.' : `${k('W')} ${k('A')} ${k('S')} ${k('D')} walk &nbsp;${k('Shift')} run &nbsp;${k('Space')} jump &nbsp;${k('R')} roll &nbsp;${k('C')} crouch<br>Hold ${k('Left mouse')} aim, let go to throw. Click to jab.<br>${k('E')} use &nbsp;${k('F')} eat or drink &nbsp;${k('Q')} call &nbsp;${k('Tab')} swap &nbsp;${k('J')} the wall`}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       audio.start(); audio.play('ui');
       if (b.dataset.a === 'snd') { audio.setMuted(!audio.muted); b.textContent = `Sound: ${audio.muted ? 'off' : 'on'}`; return; }
@@ -126,7 +128,7 @@ export class UI {
     const pins = ROAD.map((q, n) => { const p = REGIONS[q].pin, l = s.lands[q]; return `<button class="pin ${q === id ? 'on' : ''} ${l?.done ? 'done' : ''} ${q === next ? 'next' : ''}" data-p="${q}" style="left:${p[0] * 100}%;top:${p[1] * 100}%;translate:${{ charysh: '-20px -10px', teletskoye: '20px -20px', belukha: '-10px 24px', kurai: '27px 14px' }[q] ?? '0'}" aria-label="${esc(REGIONS[q].name)}, ${esc(REGIONS[q].modern)}">${l?.done ? glyphSvg('cave') : n + 1}</button>`; }).join('');
     return `<div class="sib"><div class="chart"><img src="${siberia}" alt="Map of Siberia made from measured elevation"><svg viewBox="0 0 1400 860" aria-hidden="true"><polyline points="${pts}"/></svg><i class="home" style="left:${HOME.pin[0] * 100}%;top:${HOME.pin[1] * 100}%">${glyphSvg('cave')}</i>${pins}</div>
     <div class="about"><h2>${esc(r.name)}</h2><p class="real">${esc(r.modern)}. ${ll(r.lat, 'N', 'S')}, ${ll(r.lon, 'E', 'W')}</p><p>${esc(r.line1)}</p><p class="real">${Math.round(d / 10) * 10} km from home in a straight line: about ${Math.round(d / 25)} days on foot.</p>
-    <p>${st ? (st.done ? 'You have walked this road.' : `So far: ${PARTS[Math.min(st.step, PARTS.length - 1)].toLowerCase()}, part ${Math.min(st.step + 1, PARTS.length)} of ${PARTS.length}.`) + ` Hidden things ${st.finds.length} of 6, waymarks ${st.stones.length} of 8.${st.old ? ` ${OLD[id].name}: ${st.old === 'slain' ? 'you took it' : 'you let it go'}.` : st.done ? ' They have a story about an old animal; go and hear it.' : ''}` : i < 8 ? `Place ${i + 1} on the long road. You have not been here.` : 'Beyond the end of the road. You have not been here.'}</p>
+    <p>${st ? (st.done ? 'You have walked this road.' : `So far: ${partsOf(id, st)[Math.min(st.step, partsOf(id, st).length - 1)].toLowerCase()}.`) + ` ${st.finds.length ? `You found ${st.finds.length > 4 ? 'a great many' : st.finds.length > 1 ? 'some' : 'one'} of the things it hides.` : ''}${st.old ? ` ${OLD[id].name}: ${st.old === 'slain' ? 'you took it' : 'you let it go'}.` : st.done ? ' They have a story about an old animal; go and hear it.' : ''}` : i < 8 ? `Place ${i + 1} on the long road. You have not been here.` : 'Beyond the end of the road. You have not been here.'}</p>
     <div class="acts">${here ? '<button class="btn p" data-a="x">You are here</button>' : `<button class="btn p" data-go="${id}">${st ? 'Go back there' : 'Walk there'}</button>`}${st?.done ? `<button class="btn" data-again="${id}">Walk it again</button>` : ''}<button class="btn" data-p="${ROAD[(i + 9) % 10]}">Previous</button><button class="btn" data-p="${ROAD[(i + 1) % 10]}">Next</button>${REG || s.land ? '<button class="btn" data-home="1">Go home</button>' : ''}</div>
     ${s.done || s.best >= 29 ? '' : '<p class="real">The long road is set after chapter 30. You can walk it now with the spears and words you will have by then; your chapter is kept.</p>'}<p class="real">Relief: today’s Siberia, measured from orbit. The land of 400,000 years ago had other rivers and more ice.</p></div></div>`;
   }
@@ -138,11 +140,11 @@ export class UI {
     if (tab === 'map') body = `<canvas class="map ${REG ? 'sq' : ''}" width="${REG ? 720 : 560}" height="${REG ? 720 : 560}"></canvas>${REG ? `<p class="cap">${esc(REG.modern)}. North is up. ${s.lands[REG.id]?.seen ? 'Question marks are things you have not found yet.' : 'Reach the high place to fill in the rest.'}</p>` : ''}`;
     if (tab === 'road') body = this.siberia();
     if (tab === 'notes') body = noticed(s) + (s.notes.length ? `<div class="nt">${s.notes.map((n) => `<article><h3>${NOTES[n].t}</h3><p>${NOTES[n].b}</p></article>`).join('')}</div>` : '<p>What is really known about this time will collect here as you play.</p>') + '<p class="cred">Relief: AWS Terrain Tiles (SRTM and GMTED2010 courtesy of the U.S. Geological Survey, ETOPO1 from NOAA, ArcticDEM from the Polar Geospatial Center under NSF-OPP awards 1043681, 1559691, 1542736). Map lines: Natural Earth. Base bodies: MakeHuman, CC0. The people and their story are invented.</p>';
-    if (tab === 'menu') body = `<div class="set"><button class="btn p" data-a="x">${REG ? 'Back to the road' : 'Back to the valley'}</button>${s.day && !REG && g.story.tok ? `<button class="btn" data-a="sleep">Sleep: go on to chapter ${s.day + 2}</button>` : ''}<button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button><button class="btn" data-a="low">Picture: ${g.low ? 'faster' : 'finer'}</button><h3 class="big" style="font-size:27px;margin-top:12px">Return to a chapter</h3><div class="chs">${CHAPTERS.map((c, i) => `<button data-c="${i}" ${i >= OPEN ? 'disabled' : ''}>${esc(i + 1 + '. ' + (i >= OPEN ? 'Not yet' : c[0]))}</button>`).join('')}</div></div>`;
+    if (tab === 'menu') body = `<div class="set"><button class="btn p" data-a="x">${REG ? 'Back to the road' : 'Back to the valley'}</button>${s.day && !REG && g.story.tok ? `<button class="btn" data-a="sleep">Sleep: go on to chapter ${s.day + 2}</button>` : ''}<button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button><button class="btn" data-a="low">Picture: ${g.low ? 'faster' : 'finer'}</button><button class="btn" data-a="hurt">Small injuries: ${s.hurt?.off ? 'off' : 'on'}</button><h3 class="big" style="font-size:27px;margin-top:12px">Return to a chapter</h3><div class="chs">${CHAPTERS.map((c, i) => `<button data-c="${i}" ${i >= OPEN ? 'disabled' : ''}>${esc(i + 1 + '. ' + (i >= OPEN ? 'Not yet' : c[0]))}</button>`).join('')}</div></div>`;
     this.q.over.innerHTML = `<div class="book"><div class="in"><div class="tabs">${[['words', 'Words'], ['skills', 'Skills'], ['map', REG ? 'Map' : 'Valley'], ['road', 'Siberia'], ['notes', 'What is known'], ['menu', 'Menu']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}<button class="x" data-a="x">Close</button></div>${body}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       audio.play('ui'); const d = b.dataset;
-      if (d.t) this.book(d.t); else if (d.p) { this.pick = d.p; this.book('road'); } else if (d.go) { this.closeBook(); g.go(d.go); } else if (d.again) { this.closeBook(); g.again(d.again); } else if (d.home) { this.closeBook(); g.home(); } else if (d.a === 'x') { g.toggleBook(); if (!g.story.tok) { g.running = false; g.frozen = false; this.title(); } } else if (d.a === 'sleep') { this.closeBook(); g.story.sleep(); } else if (d.a === 'snd') { audio.setMuted(!audio.muted); this.book('menu'); } else if (d.a === 'low') { g.quality(!g.low); this.book('menu'); } else if (d.c) { this.closeBook(); g.jump(+d.c); }
+      if (d.t) this.book(d.t); else if (d.p) { this.pick = d.p; this.book('road'); } else if (d.go) { this.closeBook(); g.go(d.go); } else if (d.again) { this.closeBook(); g.again(d.again); } else if (d.home) { this.closeBook(); g.home(); } else if (d.a === 'x') { g.toggleBook(); if (!g.story.tok) { g.running = false; g.frozen = false; this.title(); } } else if (d.a === 'sleep') { this.closeBook(); g.story.sleep(); } else if (d.a === 'snd') { audio.setMuted(!audio.muted); this.book('menu'); } else if (d.a === 'hurt') { const h = g.hurt.mem; h.off = !h.off; if (h.off) g.hurt.clear(); g.keep(); this.book('menu'); } else if (d.a === 'low') { g.quality(!g.low); this.book('menu'); } else if (d.c) { this.closeBook(); g.jump(+d.c); }
     }));
     if (tab === 'map') this.map(this.q.over.querySelector('canvas')!);
   }

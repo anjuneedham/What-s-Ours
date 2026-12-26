@@ -1,0 +1,16 @@
+/* Wind, road cards and talking with hands */
+.feather { position: absolute; left: 50%; bottom: calc(18px + var(--b)); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; font-size: 15px; font-weight: 700; text-shadow: 0 1px 3px #000; color: var(--bone); min-height: 58px; }
+.feather svg { width: 44px; height: 44px; filter: drop-shadow(0 1px 2px #000); transition: transform .25s linear; } .feather span { min-height: 1.3em; }
+.feather.bad { color: #ff8a4a; } .feather.good { color: #b9d18a; }
+@media (max-height: 460px) { .feather svg { width: 32px; height: 32px; } .feather { font-size: 14px; bottom: calc(8px + var(--b)); } }
+.road { position: absolute; left: 50%; top: calc(16px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -14px); max-width: min(480px, 46vw); padding: 8px 18px 10px; text-align: center; opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; background: rgba(24,17,12,.6); border-radius: 14px; text-shadow: 0 1px 3px #000; }
+.road.on { opacity: 1; transform: translate(-50%, 0); } .road b { display: block; font-size: 19px; line-height: 1.2; color: #ffdca6; } .road span { display: block; font-size: 15px; line-height: 1.3; }
+.mark.rd { white-space: nowrap; font-size: 15px; font-weight: 700; color: #ffdca6; text-shadow: 0 1px 3px #000; } .mark.rd::before { content: ''; display: block; width: 9px; height: 9px; margin: 0 auto 3px; transform: rotate(45deg); background: #e8b45c; box-shadow: 0 0 0 2px rgba(0,0,0,.5); } .mark.rd.hide { display: none; }
+@media (max-width: 720px) { .road { top: 52px; max-width: 74vw; } .road b { font-size: 16px; } .road span { font-size: 13px; } }
+@media (max-height: 460px) { .road { top: 6px; max-width: 44vw; padding: 4px 12px; } .road b { font-size: 16px; } .road span { font-size: 13px; } }
+.hands { position: absolute; left: 50%; bottom: calc(10px + var(--b)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; width: min(720px, 96vw); pointer-events: auto; max-width: 96vw; }
+.hands p { flex: 1 0 100%; margin: 0; text-align: center; font-size: 17px; line-height: 1.25; font-style: italic; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+.hands button { width: clamp(96px, 15vw, 142px); min-height: 104px; padding: 10px 8px; display: grid; justify-items: center; align-content: center; gap: 6px; border-radius: 18px; background: #3a2417ee; color: var(--bone); font: 700 16px/1.15 'Alegreya Sans', sans-serif; border: 2px solid #8d5a34; cursor: pointer; }
+.hands button:hover, .hands button:focus-visible { background: #6b351c; border-color: #e8b45c; } .hands svg { width: 48px; height: 48px; fill: none; stroke: #ffdca6; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .hands kbd { font: 700 13px 'Alegreya Sans', sans-serif; opacity: .7; }
+@media (max-width: 560px) { .hands { gap: 6px; } .hands button { width: 23vw; font-size: 14px; padding: 8px 4px; } }
+@media (max-height: 460px) { .hands { bottom: calc(4px + var(--b)); gap: 4px 8px; } .hands p { font-size: 14px; } .hands button { min-height: 62px; font-size: 14px; } .hands svg { width: 34px; height: 34px; } .hands kbd { display: none; } }
