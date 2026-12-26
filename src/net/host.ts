@@ -24,7 +24,7 @@ export class Host {
   /** Neander is in the other player's hands right now (not in a scene, not being led by the story). */
   ctl = false; clock = 0;
   private sendT = 0; private worldT = 0; private last = { world: '', nodes: '', place: '', ui: '' }; private ids = new WeakMap<object, number>(); private n = 1; private known = new Set<number>();
-  readonly props: PropsOut; readonly own: Own; readonly council: Council; readonly trunks: Trunks; private errand: { t: string; sub: string; at: { x: number; z: number } } | null = null; private errandT = 0; private lazy = false; private pole = 0; private poleT = 0; private his = false; private goal0: (t: string, sub?: string) => void = () => {}; private signed = '';
+  readonly props: PropsOut; readonly own: Own; readonly council: Council; readonly trunks: Trunks; private errand: { t: string; sub: string; at: { x: number; z: number } } | null = null; private set: object | null = null; private errandT = 0; private lazy = false; private pole = 0; private poleT = 0; private his = false; private goal0: (t: string, sub?: string) => void = () => {}; private signed = '';
   private queue: { q: number; dt: number; h: number; v: number }[] = []; private got = 0; private did = 0; private credit = 0; private idle = 0; private now: Cmds | null = null;
   private ui = { goal: '', sub: '', say: '', card: ['', '', false] as [string, string, boolean] }; private uiNew = false; private cine = false; private fade = 0; private coin = -1; private cut: object | null = null; private cutId = 0;
   private sounds: [string, number][] = []; private puffs: (number | string)[][] = []; private mute = false; private hits: { t: number; d: number; from: Vector3; push: number }[] = []; private downT = 0; private skipMe = 0; private skipYou = 0;
@@ -137,7 +137,7 @@ export class Host {
 
   /** The story sends Neander somewhere by himself. His player is told where, and goes; if nobody moves him, he walks there on his own. */
   private lead(dt: number, open: boolean, wait: boolean) {
-    const g = this.g, n = g.neander, H = g.hunts.now; if (wait && H?.spot) { const far = n.dist(H.spot) > 3; this.errand = { t: far ? 'Get down where she pointed' : 'Wait. Let them come to you', sub: far ? 'Round the outside. Stay low, or they will see you' : 'Crouch. Throw when one is close, and not before', at: H.spot }; return; }
+    const g = this.g, n = g.neander, H = g.hunts.now; if (wait && H?.spot) { const far = n.dist(H.spot) > (this.set === H.spot ? 14 : 3); if (!far && this.set !== H.spot) { this.set = H.spot; this.panel.note('Neander is down, and waiting'); } this.errand = { t: far ? 'Get down where she pointed' : 'Wait. Let them come to you', sub: far ? 'Round the outside. Stay low, or they will see you' : 'Crouch. Throw when one is close, and not before', at: H.spot }; return; }
     const trade = open && g.save.chapter === 1 && !g.save.day && !g.save.land && !g.duo && n.mode === 'stay'; if (!open || (!n.goal && !trade) || (n.mode !== 'stay' && n.mode !== 'none')) { this.errand = null; this.errandT = 0; this.lazy = false; return; }
     if (!n.goal) { this.errandT = 0; this.lazy = false; this.errand = { t: 'Stay where you are', sub: 'See what she does', at: { x: n.pos.x, z: n.pos.z } }; return; }
     if (g.wolf && g.save.day && n.crouch) { this.errand = null; return; } this.errandT += dt; if (this.errandT > 16 || n.dist(n.goal) > 60) this.lazy = true; if (this.lazy) { this.errand = null; return; }

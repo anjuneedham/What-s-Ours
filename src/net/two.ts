@@ -28,11 +28,12 @@ export class Trunks {
     }
   }
   private place(l: Log, up: number) { l.mesh.position.set(l.x, ground(l.x, l.z) + up, l.z); l.mesh.rotation.y = l.yaw - Math.PI / 2; }
-  private offer(l: Log) { const g = this.g, a: Ask = { id: 'heave' + this.logs.indexOf(l) + (l.up ? 'd' : 'u'), at: () => l, r: 2.7, label: l.up ? 'Put it down' : 'Take one end. It needs two', hold: l.up ? 0.3 : 0.5, story: true, when: () => !g.foeNear(l as never, 25) || l.up, run: () => { if (l.up) { this.drop(l); this.place(l, 0.22); this.offer(l); return; } const k = g.me === g.denny ? 'd' : 'n'; l.grip[k] = 4; if (l.grip[k === 'd' ? 'n' : 'd'] <= 0) this.note(`${k === 'd' ? 'Denny' : 'Neander'} has hold of one end`); } }; g.asks = g.asks.filter((q) => !l.asks.includes(q)); l.asks = [a]; g.asks.push(a); }
+  private offer(l: Log) { const g = this.g, a: Ask = { id: 'heave' + this.logs.indexOf(l) + (l.up ? 'd' : 'u'), at: () => l, r: 2.7, label: l.up ? 'Put it down' : 'Take one end. It needs two', hold: l.up ? 0.3 : 0.5, story: true, when: () => !g.foeNear(l.mesh.position, 25) || l.up, run: () => { if (l.up) { this.drop(l); this.place(l, 0.22); this.offer(l); return; } const k = g.me === g.denny ? 'd' : 'n'; l.grip[k] = 4; if (l.grip[k === 'd' ? 'n' : 'd'] <= 0) this.note(`${k === 'd' ? 'Denny' : 'Neander'} has hold of one end`); } }; g.asks = g.asks.filter((q) => !l.asks.includes(q)); l.asks = [a]; g.asks.push(a); }
   step(dt: number, both: boolean) {
     const g = this.g, d = g.denny, n = g.neander; if (!both) { if (this.logs.length && !g.frozen) this.clear(); return; }
     if (this.tok !== g.story.tok) { this.logs = []; this.told = false; this.tok = g.story.tok; if ((g.wild || g.save.day) && (REG || g.save.chapter >= 3)) this.lay(); }
     for (const l of this.logs) {
+      if (l.asks[0] && !g.asks.includes(l.asks[0])) g.asks.push(l.asks[0]);
       if (!l.up) { l.grip.d -= dt; l.grip.n -= dt; if (l.grip.d > 0 && l.grip.n > 0) { l.up = true; this.offer(l); this.note('Up. Together'); if (!this.told) { this.told = true; g.ui.tip('Walk side by side. If you drift apart it falls. A fire can use it, and so can anybody building <b>a raft</b>.', 8); } } continue; }
       const e = d.dist(n.pos); if (e > REACH + 1.2 || d.down || n.down || g.foeNear(d.pos, 20)) { this.drop(l); this.place(l, 0.22); this.offer(l); this.note(e > REACH ? 'It has slipped. Closer together' : 'They let go of it'); continue; }
       l.x = (d.pos.x + n.pos.x) / 2; l.z = (d.pos.z + n.pos.z) / 2; if (e > 0.6) l.yaw = d.yawTo(n.pos); this.place(l, 0.95); for (const h of [d, n] as Hunter[]) { h.pose.carry = true; h.lame = 0.62; h.crouch = h.aiming = false; }

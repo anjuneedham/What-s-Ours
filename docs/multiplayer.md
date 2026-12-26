@@ -7,7 +7,7 @@ Researched and tested 26 December 2026. Prices and store rules change: check the
 ## Short version
 
 - **Alone, the game is in good shape.** The biggest gaps were saves and settings. Three save slots, a backup code, a difficulty setting and a "no shaking" setting are now built.
-- **Together, the right shape is two friends, one story:** one is Denny, the other is Neander. We tested that idea instead of assuming it. It works, with one real weakness: Neander is missing from all of chapter 1 and from parts of chapters 2, 7 and 16, so the second player only watches there.
+- **Together, the right shape is two friends, one story:** one is Denny, the other is Neander. We tested that idea instead of assuming it. It works. Its one real weakness was that Neander's player only watched in chapter 1 and in parts of 2, 7 and 16. He now has his own part there.
 - **A working version exists**, switched off unless you ask for it. It runs between two windows on one computer, or two devices on the same Wi-Fi. It needs no server, no accounts and no money.
 - **Friends in different houses** need a small meeting-point server. For a few thousand pairs a day, expect **$0 to $5 a month**.
 - **No chat, no strangers, no accounts.** Players talk with the words Denny and Neander invented, and by pointing. That suits the story, and it avoids most of the safety and legal work that comes with young players.
@@ -40,9 +40,9 @@ Researched and tested 26 December 2026. Prices and store rules change: check the
 | **Hunts only** | Good, short | Fair: loses the friendship | Small, now that the story version works | Same | Low |
 | **Leaving marks for others** (handprints, stones on a cairn, a spear left standing) | Quiet, lovely | Very good: people really did leave marks | Small to medium | About $0 to $5 | Low if marks come from a fixed list |
 
-**Is co-op the natural fit?** Mostly yes. We had two test players go through all 30 chapters of the new story. The second player was in control for about 70% of the time. Both were watching a scene for 12%, and the second player was only following Denny for 13%, half of it in chapter 1. The story led Neander by the hand for the rest. Walking takes up most of this game, and walking is better with somebody.
+**Is co-op the natural fit?** Mostly yes. We had two test players go through all 30 chapters of the new story. The second player was in control for about 70% of the time. Both were watching a scene for 12%, and the second player was only following Denny for 13%, half of it in chapter 1. The story led Neander by the hand for the rest. (That was before Neander's player had his own parts; the full count has not been taken again.) Walking takes up most of this game, and walking is better with somebody.
 
-**What co-op costs the story:** the computer's Neander is quiet and careful; a friend may run in circles while he is meant to be grieving. So scenes take hold of both characters, and the first player's story always decides. Playing alone should stay the main way to meet it. Two people also have to find the same hours, and few pairs will finish. Good short sessions matter more than a perfect ending.
+**What co-op costs the story:** the computer's Neander is quiet and careful; a friend may run in circles while he is meant to be grieving. So scenes take hold of both characters, and the story keeps Denny's pace. Playing alone should stay the main way to meet it. Two people also have to find the same hours, and few pairs will finish. Good short sessions matter more than a perfect ending.
 
 ## 3. What it takes
 
@@ -56,7 +56,9 @@ Researched and tested 26 December 2026. Prices and store rules change: check the
 | Lost messages | Movement is repeated; important things are resent until they arrive. |
 | Someone drops out | After three seconds the computer takes over Neander. He is handed back when the friend returns, even after a reload. |
 | Scenes | Both see them. Skipping needs both. |
-| Choices and new words | The story's choices, and naming things, belong to Denny's player. Neander's can show which way he leans, and Denny's player sees it. Both devices remember the answer. |
+| Choices | The big ones belong to both (see section 4). Two stay Denny's own secret: the lost tooth, and the ash in chapter 23. |
+| New words | Denny's player picks. Neander's can show which one he likes. |
+| His own part | While the story is with Denny alone, Neander has his own goals and his own bag in the same world. Nothing he gathers there counts for Denny. If he leaves, her chapter carries on. |
 | Marks, tracks and clues | Things the story leaves on the ground appear on both screens. |
 | Knocked down | Either can help the other up. Both down means trying again. |
 | Pause | Denny's player pauses for both. |
@@ -109,9 +111,28 @@ The leads are minors, 14 to 17, so expect players that age and younger. The fixe
 
 **It does:** walking, jumping, rolling, crouching, aiming, throwing, jabbing, sprinting and swimming as Neander; shared animals, health, food, water, fires and goals; rafts that carry both; scenes, new words, helping each other up; all 30 chapters, with their choices and clues, and the places on the long road.
 
-**It does not:** have a button in the Android app yet, so for now it is for browsers; connect different houses; let players swap characters; give Neander's player anything to do in chapter 1; let Neander's player answer the story's choices; keep progress on Neander's device; carry on if Denny's player leaves.
+**Neander's own parts.** The people and events are invented for this game, like the rest of the story.
 
-**On the water,** either player can drink for both, build the raft, get on and step ashore, but only Denny's player pushes it. Each player has their own breath. If Neander's player swims until it runs out, he slows down but is not hurt, as Denny would be.
+| Chapter | While Denny is... | Neander's player... |
+| --- | --- | --- |
+| 1 | alone in the cave | spends the same day and night with his family: wood, his sister's carved tooth, a hunt, counting everyone, keeping the fire. He sees one light on the hill. |
+| 2 | watching his people pass | goes back to look for the tooth. What he finds depends on what Denny did with it. |
+| 7 | searching the snow | breaks the ice for a fish, loses his way and falls. Then his answers to her calls are what guide her. |
+| 16 | out for willow bark | keeps the fire with hurt ribs, mends her spear, and drives a hyena from the door. |
+| 23 | deciding whether to tell him | cuts the horn loose, and is not shown her secret. |
+
+**Settling a choice.** Each player puts a hand on an answer, or points at it. If they agree, it is done. If not, one can go over to the other's answer, or both hold an arm out: whoever lets it drop gives way. If neither does, it goes to the one who gave way last time. Nobody can block the other: if one does nothing for ten seconds, the other can hold an arm out and settle it alone.
+
+**Things that take two.**
+
+- **Drive and wait:** Denny's player drives the herd. Neander's goes to the place she pointed at, lies down, and makes the throw himself.
+- **The raft:** Denny steers, Neander has the pole. Without him it moves at under a third of the speed.
+- **The torch:** after dark, throwing is unsteady unless the other one stands close with a light.
+- **Heavy trunks:** each takes an end, and they walk side by side to a fire or to the water. Worth 12 wood. Only there when two are playing.
+
+**It does not:** have a button in the Android app yet, so for now it is for browsers; connect different houses; let players swap characters; keep the long road's meetings, injuries and planned-hunt cards fully in step on both screens; keep progress on Neander's device; carry on if Denny's player leaves.
+
+**On the water,** either player can drink for both, build the raft, get on and step ashore, but Denny steers and Neander pushes. Each player has their own breath. If Neander's player swims until it runs out, he slows down but is not hurt, as Denny would be.
 
 **When chapters change,** the two-player test must be run again. A new kind of thing on screen has to be added to what is sent.
 
@@ -119,16 +140,14 @@ The leads are minors, 14 to 17, so expect players that age and younger. The fixe
 
 1. **Now:** single-player launch work. Finish the reading and hands items above.
 2. **Same-Wi-Fi co-op with people you know.** Two real phones, then the 12 testers. *Go on if pairs ask to play a second time.*
-3. **Give Neander a chapter 1.** The same winter seen from his family's side, which also makes the solo story richer.
+3. **Give Neander a chapter 1.** Built, for two players. It could also become a chapter for one player later.
 4. **Room codes between houses.** Legal answers first, then the $0 to $5 server.
 5. **Marks left for others,** from a fixed list. Can come before step 4 if co-op proves less popular.
 
 ## 6. Only you can decide
 
-1. **What ages is it for?** This decides most of the legal work. We suggest 13 and over at first, if a lawyer agrees that fits the game.
-2. **Launch alone first, or wait for co-op?** We suggest alone first.
-3. **Friends only, forever?** We suggest yes: no strangers.
-4. **Who answers the story's big choices, such as the wolf's?** Now it is Denny's player alone. Both having to agree would be fairer, but one could hold up the other.
-5. **Will you pay for a lawyer's hour, and about $5 a month,** if online play goes ahead?
-6. **Should Neander's player get their own opening chapter?**
-7. **Should Neander's player keep a copy of the progress,** so they can carry on alone?
+**Decided:** ages 13 and up; alone first; friends only; both players share the big choices; Neander's player gets his own opening, and will keep a copy of the progress (still to build).
+
+**Still open:**
+
+1. **Will you pay for a lawyer's hour, and about $5 a month,** if online play goes ahead?
