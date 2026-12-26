@@ -1,5 +1,5 @@
 import { Murmur } from './murmur';
-import { Group } from 'three';
+import { Group, type Object3D } from 'three';
 import type { Animal, Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import type { Look } from '../actors/human';
@@ -54,7 +54,7 @@ export class Road {
   off(p: XZ, d: number, a: number): XZ { const b = this.g.me.yawTo(p); return this.dry({ x: p.x + Math.sin(b + a) * d, z: p.z + Math.cos(b + a) * d }); }
   put(m: Mold, p: XZ, yaw = 0, fur = 0.3, up = 0) { const o = m.build(fur), w = new Group(); w.add(o); w.position.set(p.x, ground(p.x, p.z) + up, p.z); w.rotation.y = yaw; this.g.scene.add(w); this.litter.push({ o: w, p }); return w; }
   /** Lie flat on the slope, for mud and footprints. */
-  lay(o: Group, p: XZ) { const e = 1.6; o.rotation.set(-Math.atan2(ground(p.x, p.z + e) - ground(p.x, p.z - e), 2 * e), 0, Math.atan2(ground(p.x + e, p.z) - ground(p.x - e, p.z), 2 * e)); o.position.y += 0.06; }
+  lay(o: Object3D, p: XZ) { const e = 1.6; o.rotation.set(-Math.atan2(ground(p.x, p.z + e) - ground(p.x, p.z - e), 2 * e), 0, Math.atan2(ground(p.x + e, p.z) - ground(p.x - e, p.z), 2 * e)); o.position.y += 0.06; }
   stone(m: Mold, x: number, y: number, z: number, rx: number, ry: number, rz: number, s: number, a = REG?.stone[1] ?? '#a0968a', b = REG?.stone[0] ?? '#6d655a') { const g = ball(0, 0, 0, 1, 1, 1, 11), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.36 * (0.5 + 0.5 * noise(p.getX(i) * 2 + s, p.getY(i) * 2 + p.getZ(i) * 1.7 + s)); p.setXYZ(i, p.getX(i) * k * rx, p.getY(i) * k * ry, p.getZ(i) * k * rz); } g.computeVertexNormals(); return m.add(g, (px, py, pz) => mix(a, b, 0.5 + noise(px * 1.7 + pz + s, py * 2.4) * 0.8), [x, y, z]); }
   person(l: Partial<Look>, p: XZ, at: XZ = this.g.me.pos) { const [h] = this.g.story.crowd([l], () => p); h.drawn = false; h.spears = 0; h.yaw = h.yawTo(at); h.face = at; this.litter.push({ p: h.pos, h }); return h; }
   beast(k: Kind, b: Brain, p: XZ, scale = 1) { const a = this.g.spawn(k, b, p.x, p.z); a.wild = true; this.mob.push(a); if (scale !== 1) a.model.root.scale.setScalar(scale); return a; }

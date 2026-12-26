@@ -209,19 +209,64 @@ export const CARDS: Card[] = [
       else { o2.goal = R.off(p, 70, 0); o2.goalSpeed = 3; back(); R.undo = null; R.say(o === 'call' ? 'She comes. Halfway, she stops, and looks round, and then she comes the rest.' : 'The other one goes. She stands and watches it, and then she comes and leans on the back of Denny’s knees.'); }
     },
   },
+  {
+    id: 'tornear', outs: ['give', 'stone', 'leave'], most: 1, teeth: true, when: (g) => food(g) >= 3 && g.save.chapter >= 7,
+    async run(R, g) {
+      // The one from the first night. She is not here to fight: there are too many of them for that, and one of her.
+      const m = g.me, h = own(R.beast('hyena', 'script', R.dry({ x: m.pos.x - Math.sin(g.cam.yaw) * 34, z: m.pos.z - Math.cos(g.cam.yaw) * 34 }), 1.25)); let hit = false, down: { x: number; z: number } | null = null, ate = 0; h.floor = 14; const h0 = h.hits;
+      const walk = R.every(() => { if (R.gone(h)) return true; if (h.hits > h0) hit = true; const d = h.dist(m.pos); if (hit) { h.goal = R.off(h.pos, 40, 0); h.goalSpeed = 5; return; } if (down) { if (h.dist(down) > 1.6) { h.goal = m.dist(down) > 13 ? down : null; h.goalSpeed = 1.6; } else { h.goal = null; ate++; h.model.pose.headDown = 1; } return; } h.goal = d > 22 ? { x: m.pos.x, z: m.pos.z } : d < 13 ? R.off(h.pos, 10, 0) : null; h.goalSpeed = Math.max(1.5, Math.min(6, m.speed + 0.3)); });
+      R.say('There is somebody walking behind them. When they stop, she stops. One ear is in two pieces.'); await R.wait(5);
+      const o = await R.pick('Torn Ear is following them', 'She is on her own, and she is very thin', () => h.pos, [{ id: 'give', t: 'Put some food down', how: 'use', at: () => ({ x: m.pos.x + Math.sin(m.yaw) * 1.2, z: m.pos.z + Math.cos(m.yaw) * 1.2 }), r: 2.6, hold: 1, when: () => food(g) >= 3 }, { id: 'stone', t: '', how: 'throw', on: h, r: 26, at: () => h.pos, done: () => hit }], 60, 60);
+      if (o === 'give') { down = { x: m.pos.x + Math.sin(m.yaw) * 1.2, z: m.pos.z + Math.cos(m.yaw) * 1.2 }; spend(g, 3); const b = new Mold().add(ball(0, 0.08, 0, 0.2, 0.09, 0.14), '#8a3426'); R.put(b, down); R.say('Three pieces, on the grass. Neander looks at them, and at her, and does not say it.'); await R.until(() => ate > 60 || R.gone(h) || m.dist(down!) > 80); if (R.gone(h)) { walk(); return; } h.model.pose.headDown = 0; R.say('She does not eat it. She picks it all up, and goes back the way she came. It was not for her, then.'); }
+      else if (o === 'stone') R.say('It hits her on the shoulder. She gives them a look, the kind you give weather, and turns round.'); else R.say('After a while there is nobody behind them. That is not the same as nobody being there.');
+      walk(); if (!R.gone(h)) { h.model.pose.headDown = 0; h.goal = R.off(h.pos, 70, 0.2); h.goalSpeed = 2.6; let t = 0; await R.until(() => (t += 1 / 30) > 14 || h.dist(m.pos) > 62); g.remove(h); }
+    },
+  },
+  {
+    id: 'sleeper', outs: ['wood', 'wake', 'leave'], most: 1, teeth: true, when: (g) => g.save.inv.wood >= 2,
+    async run(R, g) {
+      // She never finds out. That is the whole of it.
+      const p = R.ahead(46, 8), f = g.addFire(p.x, p.z); f.fuel = 26; const h = R.person({ female: true, height: 1.62, hair: '#1a100b', hairLen: 0.45, skin: '#6e452d' }, R.dry({ x: p.x + 1.9, z: p.z }), p); h.pose = { sit: true }; h.face = null; const eyes = [0, 1].map((i) => own(R.beast('wolf', 'script', R.dry({ x: p.x + Math.sin(2 + i * 1.3) * 17, z: p.z + Math.cos(2 + i * 1.3) * 17 })))); eyes.forEach((w) => { w.yaw = w.yawTo(p); w.model.pose.lie = 1; }); let up = false; const watch = R.every(() => { f.fuel = Math.max(f.fuel, f.fuel > 60 ? 0 : 16); if (g.me.dist(h.pos) < 7 && g.me.speed > 3.4) up = true; });
+      const o = await R.pick('A girl is asleep, sitting up', 'Her fire has nearly gone out. Two wolves are lying in the grass, waiting for it. Do not run', p, [{ id: 'wood', t: 'Put two sticks on, quietly', how: 'use', at: () => p, r: 2.3, hold: 1.6, when: () => g.save.inv.wood >= 2 && !up }, { id: 'wake', t: 'Wake her', how: 'use', at: () => h.pos, r: 1.7, hold: 0.6, when: () => !up }, { id: 'wake', t: '', how: 'use', at: () => ({ x: 0, z: 1e5 }), r: 0, done: () => up }]); watch();
+      if (o === 'wood') { g.save.inv.wood -= 2; g.ui.pop('−2 wood'); g.keep(); audio.play('chop', 0.3); f.fuel = 260; R.say('One, and then the other, so that they do not crack. The light goes out over the grass, and four green eyes get up, and go and be somewhere else.'); eyes.forEach((w, i) => { w.model.pose.lie = 0; w.goal = R.off(w.pos, 60, i - 0.5); w.goalSpeed = 2.4; }); await R.wait(8); R.say('She has not moved. She has her thumb inside her fist. They go away on the sides of their feet.'); }
+      if (o === 'wake') { h.pose = {}; h.face = g.me.pos; h.drawn = true; h.spears = 1; f.fuel = 120; R.say('She is on her feet with a spear in her hand before her eyes are open. Then she sees the wolves, and then she sees the fire, and she works it out in that order.'); eyes.forEach((w, i) => { w.model.pose.lie = 0; w.goal = R.off(w.pos, 60, i - 0.5); w.goalSpeed = 5; }); await R.wait(8); h.drawn = false; R.say('She is not at all pleased. She feeds the fire with her back to them. Then she holds one hand out behind her, open, for a moment.'); }
+      if (o === 'leave') R.say('From the next rise the fire is one red dot. Then it is behind the hill, and nobody knows.'); if (o !== 'leave') await R.wait(4);
+    },
+  },
+  {
+    id: 'song', outs: ['answer', 'leave'], most: 2, when: (g) => g.sky.hour > 17.5 || g.sky.hour < 7,
+    async run(R, g) {
+      const p = R.ahead(74, 34), f = g.addFire(p.x, p.z); f.fuel = 400; const L = [0, 1, 2].map((i) => { const h = R.person({ female: i === 1, height: [1.75, 1.6, 1.2][i], hairLen: 0.3, beard: i === 0, width: 0.98 }, R.dry({ x: p.x + Math.sin(i * 2.1) * 2.2, z: p.z + Math.cos(i * 2.1) * 2.2 }), p); h.pose.sit = i !== 2; return h; }), c0 = g.tally.call ?? 0; let n = 0, t = 3; const hum = R.every((dt) => { t -= dt; if (t < 0) { t = 5.5; for (const [i, q] of L.entries()) audio.speak(['hoo', 'ha', 'hee'][i], q.pitch); } n = (g.tally.call ?? 0) - c0; });
+      R.say('Somebody is singing, across there. Three people, and one of them is small, and is always a bit behind.');
+      const o = await R.pick('They stop, and wait, and start again', 'There is a gap in it, as if it was meant for somebody', () => (g.me.dist(p) < 60 ? p : g.me.pos), [{ id: 'answer', t: '', how: 'call', at: () => p, r: 80, done: () => n > 0 }], 90, 45); hum();
+      if (o === 'answer') { L.forEach((q) => { q.pose = {}; q.face = g.me.pos; }); R.say('Neander puts his own noise into the gap. It is much too low. Over there everybody stands up.'); await R.wait(6); audio.speak('hee', L[2].pitch); R.say('And then they sing it again, and leave the gap a bit bigger.'); await R.wait(8); R.say('It goes on like that for as long as they can hear it. They never find out who it was.'); }
+      else R.say('The song goes round again, with the hole still in it.');
+    },
+  },
+  {
+    id: 'front', outs: ['carry', 'leave'], most: 1, when: (g, R) => { const a = R.ahead(44); return !winter(g) && g.sky.storm < 0.35 && g.burn.can(a) && g.burn.can(R.off(a, 10, 1.5)); },
+    async run(R, g) {
+      const w = g.wind, p = R.ahead(42), side = { x: w.dir.z, z: -w.dir.x }, at = (k: number, b = 0) => ({ x: p.x + side.x * k - w.dir.x * b, z: p.z + side.z * k - w.dir.z * b }), c = own(R.beast('deer', 'script', R.dry(at(0)), 0.5)), doe = own(R.beast('deer', 'script', R.dry(at(12, -34)))); c.model.pose.lie = 1; let lit = false; R.say('The whole of the wind smells of burning. Things are coming the other way, big ones and small ones, and none of them so much as look at each other.');
+      for (let i = -4; i < 5; i++) if (g.burn.light(at(i * 3.2, 26), 90)) lit = true; if (!lit) { g.remove(c); g.remove(doe); R.say('And then it finds the wet ground, and stops, as if somebody had told it to.'); return; } let up = false; const h = g.me, bag = R.every(() => { doe.goal = null; if (R.gone(c)) return true; if (up) { c.goal = null; c.pos.set(h.pos.x + Math.sin(h.yaw) * 0.5, h.pos.y, h.pos.z + Math.cos(h.yaw) * 0.5); c.hop = 0.8; c.yaw = h.yaw + 1.57; } });
+      const o = await R.pick('A small one is lying in the grass', 'Its mother told it to stay there. The fire is coming', p, [{ id: 'carry', t: 'Pick it up and go', how: 'use', at: () => c.pos, r: 2.6, hold: 0.7 }], 50, 60);
+      if (o === 'carry') { up = true; audio.play('pick'); R.say('It weighs nothing. All of it is heart.'); const to = R.dry(at(12, -30)); await R.pick('Get it out of the way', 'Go with the wind, and then to one side', () => to, [{ id: 'there', t: 'Here', how: 'go', at: () => to, r: 6 }], 1e4, 80); up = false; c.model.pose.lie = 0; c.pos.y = 0; R.say('She puts it down. It stands there with its legs in four different places.'); await R.wait(5); if (!R.gone(doe)) { c.goal = { x: doe.pos.x, z: doe.pos.z }; c.goalSpeed = 3; } R.say('There is one waiting, over there, with its ears up. It smells the small one all over, and does not like what it smells, and takes it anyway.'); await R.wait(7); }
+      else R.say('When the smoke has gone by, the grass moves, and something small gets up on its own. It had been told to stay there.'); bag(); if (o !== 'carry' && !R.gone(c)) { c.model.pose.lie = 0; c.goal = { x: doe.pos.x, z: doe.pos.z }; c.goalSpeed = 7; await R.wait(2); }
+      for (const q of [c, doe]) if (!R.gone(q)) { q.goal = R.off(q.pos, 60, 0); q.goalSpeed = 4; } await R.wait(6); for (const q of [c, doe]) if (!R.gone(q)) g.remove(q);
+    },
+  },
 ];
 
 /** What each place tends to have in it. A card not listed never turns up there. */
 export const DECK: Record<string, Record<string, number>> = {
-  home: { folk: 10, ravens: 2, embers: 2, lame: 2, foal: 2, fog: 1, shelter: 1, carry: 2, groom: 3, stubborn: 2, spearhead: 2, hand: 2, stare: 1, ruka: 3 },
-  charysh: { folk: 6, foal: 4, spearhead: 3, lame: 3, ravens: 2, carry: 2, groom: 1, embers: 1 },
-  teletskoye: { folk: 10, embers: 3, fog: 3, shelter: 3, stubborn: 3, hand: 2, groom: 1, ravens: 1 },
-  belukha: { folk: 8, shelter: 4, stare: 3, ruka: 4, carry: 2, fog: 1 },
-  kurai: { folk: 6, cub: 4, lame: 3, ravens: 2, foal: 2, groom: 2, stubborn: 1 },
-  yenisei: { folk: 8, fog: 4, hand: 3, stare: 3, embers: 2, ravens: 2, carry: 1 },
-  baikal: { folk: 6, fog: 3, shelter: 3, ruka: 4, embers: 1, stubborn: 1 },
-  chara: { folk: 8, carry: 3, ravens: 2, stubborn: 2, lame: 2, hand: 2 },
-  lena: { folk: 10, groom: 3, embers: 3, foal: 3, spearhead: 3, carry: 3, stubborn: 2 },
-  batagay: { folk: 6, cub: 3, ravens: 3, lame: 2, stare: 2, embers: 1, hand: 2 },
-  putorana: { folk: 8, ruka: 3, lame: 2, fog: 2, ravens: 2, shelter: 2, stubborn: 2 },
+  home: { folk: 10, ravens: 2, embers: 2, lame: 2, foal: 2, fog: 1, shelter: 1, carry: 2, groom: 3, stubborn: 2, spearhead: 2, hand: 2, stare: 1, ruka: 3, tornear: 4, sleeper: 2, song: 3, front: 2 },
+  charysh: { folk: 6, foal: 4, spearhead: 3, lame: 3, ravens: 2, carry: 2, groom: 1, embers: 1, song: 3, front: 3, sleeper: 2 },
+  teletskoye: { folk: 10, embers: 3, fog: 3, shelter: 3, stubborn: 3, hand: 2, groom: 1, ravens: 1, song: 3, sleeper: 3 },
+  belukha: { folk: 8, shelter: 4, stare: 3, ruka: 4, carry: 2, fog: 1, sleeper: 2, song: 2 },
+  kurai: { folk: 6, cub: 4, lame: 3, ravens: 2, foal: 2, groom: 2, stubborn: 1, front: 4, sleeper: 2, song: 2 },
+  yenisei: { folk: 8, fog: 4, hand: 3, stare: 3, embers: 2, ravens: 2, carry: 1, song: 3, sleeper: 2 },
+  baikal: { folk: 6, fog: 3, shelter: 3, ruka: 4, embers: 1, stubborn: 1, song: 3, sleeper: 3 },
+  chara: { folk: 8, carry: 3, ravens: 2, stubborn: 2, lame: 2, hand: 2, sleeper: 3, song: 2 },
+  lena: { folk: 10, groom: 3, embers: 3, foal: 3, spearhead: 3, carry: 3, stubborn: 2, front: 3, song: 3, sleeper: 2 },
+  batagay: { folk: 6, cub: 3, ravens: 3, lame: 2, stare: 2, embers: 1, hand: 2, front: 2, sleeper: 3, song: 2 },
+  putorana: { folk: 8, ruka: 3, lame: 2, fog: 2, ravens: 2, shelter: 2, stubborn: 2, song: 3, sleeper: 2 },
 };

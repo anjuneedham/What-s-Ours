@@ -85,7 +85,7 @@ window.bot = (() => {
     const m = g.me, n = g.road?.now; if (!n) { S.opt = null; if (g.road?.card && m.pose.sit) { S.linger ??= Math.random() < 0.8; if (S.linger) { stop(); return true; } } else S.linger = undefined; return false; } if (n !== S.roadNow) { S.roadNow = n; S.roadT = 0; const L = [...n.opts.map((o) => o.id), ...(n.must ? [] : ['leave'])], want = S.choose?.(n.id, L); S.opt = want && L.includes(want) ? want : L[Math.floor(Math.random() * (L.length - (!n.must && Math.random() < 0.7 && L.length > 1 ? 1 : 0)))]; }
     const o = n.opts.find((q) => q.id === S.opt); S.roadT++; if (!o || S.roadT > 2700) return false; if (o.how === 'fight') return false; const at = o.at?.() ?? n.at, d = m.dist(at);
     if (g.asking?.road === o.id) { stop(); crouch(o.how === 'creep'); press('use'); return true; } rel('use');
-    if (o.how === 'use') { crouch(false); if (o.when && !o.when()) { d > 2 ? walk(at, 1.2) : stop(); return true; } walk(at, 0.5); return true; }
+    if (o.how === 'use') { crouch(false); if (o.when && !o.when()) { d > 2 ? walk(at, 1.2) : stop(); return true; } walk(at, 0.5, n.id !== 'sleeper'); return true; }
     if (o.how === 'call') { if (d > (o.r ?? 1e9)) walk(at, (o.r ?? 4) - 1); else { stop(); if (g.callT <= 0 && S.t % 40 === 0) { press('call'); rel('call'); } } return true; }
     if (o.how === 'go' || o.how === 'run') { if (o.id === 'true' && g.callT <= 0 && S.t % 120 === 0) { press('call'); rel('call'); } crouch(false); walk(at, 0.4); return true; }
     if (o.how === 'creep') { if (d > 24) { crouch(false); walk(at, 20); } else creep(at, 0.6); return true; }

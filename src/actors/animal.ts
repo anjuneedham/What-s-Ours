@@ -19,7 +19,7 @@ export class Animal {
   /** One of the valley's own animals, not part of the story: it hunts, grazes and dies whether or not anyone is watching. */
   wild = false; /** What it is running down, what it is eating, what it is getting away from, and how long it stays full. */
   game: Animal | null = null; eating: Animal | null = null; fear: { x: number; z: number } | null = null; scare: { x: number; z: number } | null = null; chase: Animal | null = null; killer: Animal | null = null; fed = 0; wait = Math.random() * 6; private fearT = 0; private runT = 0;
-  private side = Math.random() < 0.5 ? 1 : -1; private struck = false; private yell = 0; private biteT = 0; private step = 0; private hop = 0;
+  private side = Math.random() < 0.5 ? 1 : -1; private struck = false; private yell = 0; private biteT = 0; private step = 0; hop = 0;
 
   constructor(readonly kind: Kind, public brain: Brain, x: number, z: number) {
     this.model = new BeastModel(kind, Math.floor(Math.random() * 99)); this.stats = STATS[kind]; this.hp = this.stats.hp; this.home.set(x, 0, z); this.put(x, z);
