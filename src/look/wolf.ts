@@ -1,4 +1,4 @@
-import { BufferGeometry, DataTexture, DoubleSide, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, RGBAFormat, RepeatWrapping, SphereGeometry, Texture, Vector2, Vector3, BufferAttribute } from 'three';
+import { BufferGeometry, DataTexture, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, RGBAFormat, RepeatWrapping, SphereGeometry, Texture, Vector2, Vector3, BufferAttribute } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, smooth } from '../core/math';
 import { Mold, ball, loft, mix, spike } from '../actors/mold';
@@ -16,7 +16,7 @@ export function hairs() {
 }
 /** Fur over a baked skin: colour from the skin's own picture, combed the way it was sculpted. */
 export function pelt(map: Texture | null, n: number, dens = 4.6, tint = '1.') {
-  const m = new MeshStandardMaterial({ map, roughness: 0.86, side: DoubleSide, vertexColors: false }); m.customProgramCacheKey = () => `pelt${n}${dens}${tint}`;
+  const m = new MeshStandardMaterial({ map, roughness: 0.86, vertexColors: false }); m.customProgramCacheKey = () => `pelt${n}${dens}${tint}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { tH: { value: hairs() }, uTime: U.uTime });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL;attribute vec3 aD;varying float vH,vL;varying vec2 vT;uniform float uTime;')
@@ -25,10 +25,10 @@ export function pelt(map: Texture | null, n: number, dens = 4.6, tint = '1.') {
       vec3 sw=vec3(sin(uTime*2.1+position.z*7.),0.,cos(uTime*1.7+position.y*6.))*.06;transformed+=L*(normal*h*(.72-.3*h)+(aD*.95+sw)*h*h*.8);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH,vL;varying vec2 vT;uniform sampler2D tH;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-      vec4 k=texture2D(tH,vT*${dens.toFixed(2)});float lk=texture2D(tH,vT*1.1).b*.6+texture2D(tH,vT*2.7+.3).b*.4,fr=clamp(length(fwidth(vT))*${(dens * 60).toFixed(1)}-.25,0.,1.);
+      vec4 k=mix(texture2D(tH,vT*${(dens * 2.7).toFixed(2)}),texture2D(tH,vT*${dens.toFixed(2)}),smoothstep(.012,.03,vL));float lk=texture2D(tH,vT*1.1).b*.6+texture2D(tH,vT*2.7+.3).b*.4,fr=clamp(length(fwidth(vT))*${(dens * 60).toFixed(1)}-.25,0.,1.);
       if(vL<.0015||mix(k.r,.62,fr*.6)*(.42+1.0*lk)<vH*1.0)discard;
       diffuseColor.rgb*=${tint}*mix(.34+1.05*vH,1.02,fr*.3)*(.7+.6*k.g)*(.55+.9*lk);`)
-      .replace('#include <opaque_fragment>', `float rm=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.5);outgoingLight+=diffuseColor.rgb*vH*(rm*.9*reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.03))+pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),4.)*directionalLights[0].color*.25);\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `float rm=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.5);outgoingLight+=diffuseColor.rgb*vH*(rm*.9*reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.03))+pow(max(dot(normalize(vViewPosition),-directionalLights[0].direction),0.),4.)*directionalLights[0].color*.08);\n#include <opaque_fragment>`);
   };
   return m;
 }
