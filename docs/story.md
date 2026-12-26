@@ -37,6 +37,15 @@ Three people in this story each see something that would take someone away, and 
 | **Denny** | Somebody who stays | That she was called, and did not answer | That being left and being lost are not the same |
 | **Neander** | To be chosen, not only counted | That his people waited three nights for him in plain sight, and he lay on a hill and watched | That staying has to be done more than once |
 
+### What the player loved, and what the arc does with it
+
+The owner finished the game and named four things. They outrank the mystery: a clue that crowds one of them out goes.
+
+- **Two kinds of people choosing each other.** Friendship, and nothing else. The strength comes from devotion: she packs his things so that leaving will be easy, he empties the bag on her feet (27); he carries her blame, she nurses his ribs (16); a word of their own for the truth; and one lie that costs six days.
+- **The wolf decides.** Her pack returns on the morning after the longest night (28). Call her and she comes, and looks over her shoulder. Say nothing and she goes, for two nights, with the door left open. Nobody is told which was right.
+- **Kindness with nothing in it.** The old mammoth who is only finished (29). The burnt child (25). The truce by the river (25). None of them pays. Denny looks to see whether something was left for her, and is ashamed of looking.
+- **What it was like to live then.** Shadows on the wall (19), willow bark, cloaks made for each other, a fire laid for strangers.
+
 ### The others
 
 - **The One With the Stick.** Two feet and a round hole. Never met in the valley, only read. He drags Neander out of the wind, takes meat, sits and looks. The opposing force of the story, and he is not wicked: he does sums with people in them.
@@ -50,12 +59,15 @@ Three people in this story each see something that would take someone away, and 
 | Chapter | Choice | Comes back |
 | --- | --- | --- |
 | 2 | Leave the lost tooth where they will find it, or keep it | 2 (why he turns round), 9 (found in the ash, or handed over and paid for), 27 (what his sister does to Denny) |
+| 3 | He asks where the other nine are. Point down the river, or at the one warm bed | 20 (whether she has a first-night lie to take back) |
 | 12 | The store has been taken from, neatly. Leave meat out, or hide it all away | The day after, 19 (what is left at his seat), 28 (dry wood stacked at the door, or a bare one), Kurai |
 | 20 | Fight the wolves, or let them look | 28 (whether anyone answers her howl), Baikal |
 | 23 | His people's ash is still warm. Call him, or scatter it | 23 itself, the day after, 27 (they come because he told them where to; or he finds out, and goes) and Kurai |
-| Kurai | Sit down with the old man, or walk past him | The Lena |
-| Yenisei | What to paint on the wall beside the small hand | The Lena |
-| Baikal | What to leave on the grave: a tooth, or the stone from Neander | The Lena |
+| 24 | Tell the tall ones where you live, or point the wrong way | 25 (whether they can bring the burnt child to the door), 30 (whether their fires hold the far bank: two lions, or three) |
+| 28 | Call the wolf back, or let her go. Only if her pack was let look in 20 | The same nights. She is there afterwards either way |
+| *Planned:* Kurai | Sit down with the old man, or walk past him | The Lena |
+| *Planned:* Yenisei | What to paint on the wall beside the small hand | The Lena |
+| *Planned:* Baikal | What to leave on the grave: a tooth, or the stone from Neander | The Lena |
 
 No branch is a punishment and none closes the game. A save from before these existed has no answers in it, and gets the neutral version of every later scene.
 
@@ -75,47 +87,102 @@ Clues in **bold**. "New" marks scenes that did not exist before.
 | 8 | The top of everything | New: a thread of smoke. She asks. **He pushes her arm down** | What is he not saying? |
 | 9 | He follows the stones | New: she reads the camp: **three fires, one bed laid apart, with food by it**. They waited. He watched. The first quarrel, and the tooth | Then why did he stay? |
 | 10 | Where does red come from | New: **two fingers dragged down, a big hand's and a small one's**. The game from when she was little, and they play it | Who taught her that? |
-| 11 | A plan, before it happens | They take horses with an idea | |
+| 11 | A plan, before it happens | New: people made of sticks, so that the horses turn. They take them with an idea | |
 | 12 | Something is in the cave | New: the bear took the berries; **a blade took the meat**. New choice: feed whoever it is, or not | Is it one of hers? |
 | 13 | Prints like boats | New: **a stone point, stuck in a tree higher than he can reach** | Who is that tall? |
 | 14 | The great moose | New: they make the cloaks, each for the other | What makes that sound? |
 | 15 | The tall ones fail | New: the hurt one drops **a pebble with two red lines** | Where did he get her mark? |
-| 16 | He wants to bring it home | They lose, badly, and laugh | |
+| 16 | He wants to bring it home | They lose, badly, and laugh. New: in the morning he cannot get up, and she is the one who walks | Who does he have, if not her? |
 | 17 | A thin sound under the snow | She stands in front of his spear | |
 | 18 | Three days | The wolf chooses | |
-| 19 | Four paws and a nose | New: the wolf follows the stick to **his seat above the cave. The ash is warm** | Why does he only look? |
+| 19 | Four paws and a nose | New: the wolf follows the stick to **his seat above the cave. The ash is warm** | Why does he only look? New: that evening, shadows on the wall |
 | 20 | Her pack comes back for her | Choice. New: Denny shows Neander **the crack where she hid**, and how long they called | Did they stop, or were they stopped? |
 | 21 | Black glue | Four words, one thing | |
 | 22 | The good plan | The calf. They were asking the wrong question | |
 | 23 | One horn | New choice: **his people were here, two nights ago** | Will she tell him? |
 | 24 | Guests | New: she shows the pebble. **He has seen the woman who makes the marks. She walks like him** | Her mother does not limp. So who is it? |
-| 25 | Fire | The calf is alone | |
+| 25 | Fire | The calf is alone. New: somebody in the smoke with a stick; a truce, everyone at one river; the burnt child | Did it keep the stone? |
 | 26 | The bad flute | She remembers their faces | |
-| 27 | Smoke at the old camp | New: Torn Ear, old. New: if Denny hid it, his sister tells, and **he goes** | Will he come back? |
-| 28 | The longest night | New: what they did for others comes to the door, or does not | |
-| 29 | Empty hands | Gentle | |
+| 27 | Smoke at the old camp | New: Torn Ear, old. New: if Denny hid it, his sister tells, and **he goes**. Otherwise she packs for him, and he unpacks | Will he come back? |
+| 28 | The longest night | New: what they did for others comes to the door, or does not. New: her pack is still there in the morning, and she asks | Whose wolf is she? |
+| 29 | Empty hands | New: the herd stands round an old one until it is over, and they stay. Then: gentle | |
 | 30 | The crossing | New: the flood has turned the stone over. **Two red fingers, pointing down the river, since the first day** | The long road |
 
 ## 5. The free days
 
 A day is still small and optional, but each now carries a thread: she calls over the river (3), the seat in the moss (4), the stick's tracks after the blizzard (6), what was left on the flat stone (11), the pebble turned over and over (14), the smoke they do or do not mention (22), the wood pile (26).
 
-## 6. The long road
+## 6. The places for the curious
 
-Each place keeps its people, marks, beast and night, but not their order, and each has one scene that exists nowhere else.
+Five spots in the valley that nothing on screen marks. Walk near one and somebody remarks on it. They have no reward. In any order, they answer a question that the chapters never put: who was her father?
 
-| Place | Order that differs | New scene | What it settles |
+| Where | What it says |
+| --- | --- |
+| North-east, near Someone Else's Fire | Two hollows by a dead fire, one wide and one narrow |
+| By the white trees | One hand teaching another to draw water. It has been done before, here |
+| East, past the old camp | A carved tooth under a very old cairn, with the same line as Neander's: his people passed once before, and one stopped |
+| Under the Oldest Tree | A red grave, two knees worn into the ground, and two very small ones. Her mother could not leave him either |
+| Under the rocks east of the cave | Where the watcher sleeps. Nine people made of clay, and a new one with a big brow |
+
+## 7. The long road: what must survive, whatever shape a place gets
+
+The order and the kind of play belong to the Build work. These are the beats that later places, or the ending, lean on. Text is in `src/game/lands.ts`.
+
+**Everywhere:** the scratches (two fingers, a big hand's and a small one's), at least one deer tooth found, and the number **eleven** never shortened. Lena's is the twelfth.
+
+| Place | Must survive | Because |
+| --- | --- | --- |
+| Charysh | A small girl already knows the two-finger sign. The opening line changes if the stone was turned over | Her mother taught the game on the way, and proof that this is the right river |
+| Teletskoye | Twenty nights of scratches. Beds facing south. **Long feet and a round hole come up to her bed; after that the scratches stop.** The five beacon fires, the old woman with the white eye, {wait} | She was waiting for news, and it was the wrong news. Clues `nights`, `news` |
+| Belukha | The stone chair that looks back at the hill, with small finger marks. The hill can be seen, its smoke cannot | She looked. She could not have known |
+| Kurai | Eight become five and three. Five of her mother's people. The oldest one, with the stick, who pulled hardest. **He walked back four times, saw them, and said "cold".** `people.done` and `night.talk` change with `feed` and `smoke` | The answer to the watcher. Clue `stick`. Lena means nothing without it |
+| Yenisei | The child's hand print that is not hers | There is a brother |
+| Baikal | The red grave of her grandmother, and the blue feather | One of the three is dead, so it is two at the Lena. The red earth echoes the grave under the Oldest Tree |
+| Chara | The child's running prints, the horn, and that they are from this morning | They are nearly there |
+| Lena | The brother shouts {cave}. The broken leg. **"The hill is cold", "he would not look at me", "so I knew", "I left you every rock I could reach".** The twelfth tooth | The ending. Clue `cold` |
+| Batagay | A camp with every kind of people in it. The foal | After the answer: what it was for |
+| Putorana | The crooked toe. She looks back | The calf from chapter 22, grown |
+
+If a place is rebuilt, keep three fields that `remember()` in `lands.ts` rewrites from the player's choices: `charysh.open`, `kurai.people.done`, `kurai.night.talk`. A road clue shows on the wall when `save.lands[id].done` is true.
+
+## 8. Status
+
+**In the game:** everything in section 4 marked New; choices in 2, 3, 12, 20, 23, 24 and 28; section 5; section 6; the words in section 7; the clue list under What is known.
+
+**Only planned:** the three road choices at Kurai, Yenisei and Baikal; a playable game with the girl at Charysh; a fire in the stone chair at Belukha; answering the horn at Chara. They need the new shapes of those places.
+
+**Measured** with the test bot, which reads every line and does not wander. One run of each branch, and fights vary by a minute or so.
+
+| Ch | Before | Now (first answers) | Now (second answers) |
 | --- | --- | --- | --- |
-| Charysh | The people come first: a small girl finds you | Hide and seek with a child who knows the mark | Her mother taught it to every child she met |
-| Teletskoye | The fires come before the lake people | The beds and the stick: she waited twenty nights **for a report** | Who the watcher was working for |
-| Belukha | No hunt first; the night is on the way up | A fire in the stone chair | She looks back, and answers |
-| Kurai | The prints with the hole lead straight into a camp | The One With the Stick. Sit, or walk past | Why nobody came |
-| Yenisei | The stones before the people | Something of hers beside the small hand (choice) | He will know her by it |
-| Baikal | The night before the hunt | What to leave on the grave (choice) | |
-| Chara | Straight into the running prints | The horn, blown three times | Somebody answers |
-| Lena | The boy, then the beast, then the fire | What the old man said | "He would not look at me. So I knew." |
-| Batagay, Putorana | Shorter, after the end | | |
-
-## 7. Status
-
-See the end of this file for what is in the game and what is still only a plan.
+| 1 | 4.9 | 5.7 | 5.7 |
+| 2 | 1.4 | 1.8 | 1.9 |
+| 3 | 1.6 | 2.1 | 2.1 |
+| 4 | 2.1 | 2.8 | 2.8 |
+| 5 | 3.5 | 2.7 | 3.8 |
+| 6 | 2.0 | 2.7 | 2.5 |
+| 7 | 1.7 | 2.0 | 2.1 |
+| 8 | 2.0 | 2.4 | 2.4 |
+| 9 | 2.2 | 3.2 | 3.4 |
+| 10 | 2.2 | 2.8 | 2.9 |
+| 11 | 1.2 | 2.1 | 1.7 |
+| 12 | 1.0 | 1.8 | 1.8 |
+| 13 | 5.1 | 5.4 | 5.4 |
+| 14 | 0.8 | 1.3 | 1.3 |
+| 15 | 1.4 | 1.8 | 1.8 |
+| 16 | 2.6 | 5.4 | 5.2 |
+| 17 | 2.2 | 1.8 | 2.1 |
+| 18 | 1.9 | 1.4 | 1.4 |
+| 19 | 1.2 | 2.2 | 3.0 |
+| 20 | 0.8 | 1.8 | 1.7 |
+| 21 | 1.6 | 1.6 | 1.6 |
+| 22 | 3.2 | 3.2 | 3.2 |
+| 23 | 1.0 | 1.7 | 1.8 |
+| 24 | 1.2 | 2.1 | 2.1 |
+| 25 | 0.9 | 3.9 | 1.4 |
+| 26 | 1.5 | 1.3 | 1.4 |
+| 27 | 1.9 | 4.1 | 4.8 |
+| 28 | 1.8 | 2.9 | 2.0 |
+| 29 | 1.9 | 3.5 | 3.5 |
+| 30 | 2.1 | 2.9 | 2.9 |
+| **All** | **58.9** | **80.1** | **79.6** |
