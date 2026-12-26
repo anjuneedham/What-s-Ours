@@ -1,11 +1,27 @@
-import { BackSide, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { BackSide, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import { GLSL_NOISE, U } from './season';
 
+/** Air. Three's flat fog becomes haze that lies in the valleys, thins with height, never quite swallows a mountain in clear weather,
+ *  and catches the sun when you look toward it. In a storm (short fog range) it closes in completely, as before. */
+ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth;varying vec3 vFogV;\n#endif';
+ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogDepth=-mvPosition.z;vFogV=mvPosition.xyz*mat3(viewMatrix);\n#endif';
+ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nuniform vec3 fogColor;varying float vFogDepth;varying vec3 vFogV;uniform float fogNear;uniform float fogFar;\n#endif';
+ShaderChunk.fog_fragment = `#ifdef USE_FOG
+{float cl=smoothstep(110.,400.,fogFar),dd=length(vFogV),hy=cameraPosition.y+vFogV.y;
+ float thin=exp(-max(hy-12.,0.)/170.),fa=(1.-exp(-pow(dd/(fogFar*1.55),1.15)*mix(.55,1.25,thin)))*mix(.8,.93,thin),fb0=smoothstep(fogNear,fogFar,vFogDepth);
+ vec3 fc=fogColor,fd=vFogV/max(dd,.001);
+ #ifdef RE_Direct
+  #if NUM_DIR_LIGHTS > 0
+   float sg=max(dot(normalize((viewMatrix*vec4(fd,0.)).xyz),directionalLights[0].direction),0.);fc+=directionalLights[0].color*(pow(sg,6.)*.05+pow(sg,40.)*.05)*cl;
+  #endif
+ #endif
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fc,fc*vec3(.8,.93,1.1),cl*(1.-fa)),mix(fb0,fa,cl));}
+#endif`;
 const C = (s: string) => new Color(s);
 const NIGHT = { top: C('#070d1c'), hor: C('#1b2a42'), sun: C('#8fb0e6'), hemi: C('#4b6492'), gnd: C('#1c2230') };
-const DUSK = { top: C('#3a4a72'), hor: C('#e39a62'), sun: C('#ffab66'), hemi: C('#9a92a8'), gnd: C('#4b3a30') };
-const DAY = { top: C('#3f7fb8'), hor: C('#bcd3da'), sun: C('#fff0d2'), hemi: C('#b4cede'), gnd: C('#6a6047') };
+const DUSK = { top: C('#41557f'), hor: C('#dda274'), sun: C('#ffb070'), hemi: C('#a59db4'), gnd: C('#5a463a') };
+const DAY = { top: C('#4680ae'), hor: C('#c0d0d4'), sun: C('#ffeccb'), hemi: C('#b9cbd6'), gnd: C('#77694c') };
 
 export class Sky {
   sun = new DirectionalLight('#fff', 3);
@@ -27,12 +43,17 @@ export class Sky {
       void main(){vec3 v=normalize(d);float y=max(v.y,0.);
        vec3 c=mix(hor,top,pow(smoothstep(0.,.75,y),.62));
        float s=max(dot(v,dir),0.);
-       c+=sunC*(pow(s,900.)*4.*(1.-night)+pow(s,14.)*.22*(1.-night*.7))*(1.-storm);
+       c+=sunC*(pow(s,1400.)*5.*(1.-night)+pow(s,60.)*.22*(1.-night)+pow(s,9.)*.2*(1.-night*.75)*(1.-.6*y))*(1.-storm);
        float moon=smoothstep(.9991,.9994,s)*night;c+=vec3(.85,.9,1.)*moon*(.75+.25*vn(v.xy*90.));
-       vec2 q=v.xz/(y+.16);
-       float cl=smoothstep(mix(.52,.2,storm),mix(.86,.62,storm),fb(q*.95+uTime*.006)+.12*fb(q*4.));
-       vec3 cc=mix(mix(vec3(.95),hor,.45)*mix(1.,.16,night),hor*.8,storm);
-       c=mix(c,cc,cl*smoothstep(.02,.22,y)*.8);
+       // Clouds have a lit side and a belly: the same field read again a little nearer the sun.
+       vec2 q=v.xz/(y+.17);vec2 dr=vec2(uTime*.006,uTime*.003),sd=normalize(dir.xz+.001)*.16;
+       float n0=fb(q*.8+dr)+.16*fb(q*3.4+dr*2.),n1=fb((q+sd)*.8+dr);
+       float cl=smoothstep(mix(.5,.2,storm),mix(.78,.6,storm),n0);
+       float lit=clamp(.62+(n0-n1)*2.6-(cl-.5)*.35,0.,1.);
+       vec3 cc=mix(mix(hor*.62+top*.12,vec3(.98,.97,.94)*.5+hor*.3+sunC*.24,lit)*mix(1.,.13,night),hor*mix(.72,.86,lit),storm);
+       cc+=sunC*pow(s,10.)*(1.-cl)*.5*(1.-night)*(1.-storm);
+       float veil=smoothstep(.45,.8,fb(vec2(v.x*2.2+v.z,y*9.)+dr*3.))*smoothstep(.0,.12,y)*smoothstep(.5,.2,y)*.35;
+       c=mix(c,mix(hor,cc,.6),veil*(1.-storm)*(1.-night*.8));c=mix(c,cc,cl*smoothstep(.03,.2,y)*.85);
        vec2 g=v.xz/(1.+y)*170.;vec2 id=floor(g);float h=h21(id);
        float st=step(.982,h)*smoothstep(.42,.05,length(fract(g)-.5-.25*(vec2(h21(id+3.),h21(id+7.))-.5)))*(.5+.5*sin(uTime*2.+h*900.)*.6);
        c+=st*night*(1.-cl)*(1.-storm)*smoothstep(.02,.25,y);
@@ -64,10 +85,11 @@ export class Sky {
     const grey = this.a.setScalar(lerp(0.52, 0.085, this.night)); grey.b *= 1.12;
     this.u.top.value.lerp(grey, this.storm * 0.85); this.u.hor.value.lerp(grey, this.storm * 0.8);
     U.uHor.value.copy(this.u.hor.value); U.uTop.value.copy(this.u.top.value); this.u.night.value = this.night; this.u.storm.value = this.storm; this.u.aur.value = clamp(U.uSnow.value * 1.2);
-    const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470 * this.reach, 85, this.storm);
-    mix('sun', this.sun.color); this.sun.intensity = lerp(lerp(2.5, 3.4, day), 1.05, this.night) * (1 - this.storm * 0.75);
+    const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470 * (1 + (this.reach - 1) * 0.55), 85, this.storm);
+    U.uSun.value = (1 - this.night) * (1 - this.storm) * (1 - inCave); U.uSunDir.value.copy(this.dir);
+    mix('sun', this.sun.color); this.sun.intensity = lerp(lerp(2.7, 3.5, day), 1.05, this.night) * (1 - this.storm * 0.75);
     mix('hemi', this.hemi.color); mix('gnd', this.hemi.groundColor);
-    this.hemi.intensity = lerp(lerp(2.3, 1.6, day), 2.6, this.night) * lerp(1, 0.55, inCave);
+    this.hemi.intensity = lerp(lerp(2.4, 1.75, day), 2.6, this.night) * lerp(1, 0.55, inCave);
     // Snap the shadow frustum to its texels so edges don't crawl.
     const t = 76 / this.sun.shadow.mapSize.x;
     this.sun.target.position.set(Math.round(focus.x / t) * t, focus.y, Math.round(focus.z / t) * t);

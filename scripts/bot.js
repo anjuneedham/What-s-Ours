@@ -28,7 +28,7 @@ window.bot = (() => {
   const stalk = (q, near) => {
     const m = g.me, w = g.wind, d = m.dist(q.pos); if (d < 40 && d > near && w.matters && q.mode !== 'flee' && w.carries(m.pos, q.pos) > 0.3 && !(S.round > 900)) { S.round = (S.round ?? 0) + 1; const a = Math.atan2(m.pos.x - q.pos.x, m.pos.z - q.pos.z), b = Math.atan2(w.dir.x, w.dir.z), t = a + Math.sign(wrap(b - a)) * Math.min(0.6, Math.abs(wrap(b - a))), R = Math.max(30, d); crouch(false); return walk({ x: q.pos.x + Math.sin(t) * R, z: q.pos.z + Math.cos(t) * R }, 1); }
     if (S.round > 0) S.round--; return creep(q.pos, near); };
-  const shoot = (f) => { stop(); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.5; } };
+  const shoot = (f) => { stop(); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.2 - Math.random() * 0.7; } }; // Never the same rhythm twice: a miss would repeat for ever.
   const hunt = (kind) => {
     const m = g.me, inv = g.save.inv; if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; }
     const a = g.asking; if (a?.id.startsWith('meat')) { stop(); press('use'); return true; } rel('use');
@@ -43,7 +43,7 @@ window.bot = (() => {
     if (g.pointing && op) { g.cam.yaw = m.yawTo(op[(S.choice ?? 0) % op.length]); g.cam.pitch = 0; stop(); press('point'); return true; }
     if (/^(Hit|Throw at) the stump/.test(gt) && op) { if (g.asking?.story) { stop(); press('use'); return true; } if (!m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; } const d = m.dist(op[0]); if (d > 11) { walk(op[0], 10); return true; } if (d < 6) { walk({ x: m.pos.x * 2 - op[0].x, z: m.pos.z * 2 - op[0].z }, 0.1); return true; } stop(); const v = m.pos.clone(); v.set(op[0].x, v.y, op[0].z); v.y = g.groundAt ? g.groundAt(v.x, v.z) + 1.5 : m.pos.y + 1.5; aimAt(v); S.hold += 1 / 30; if (S.hold < 0) return true; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.6; } return true; }
     if (g.pointing && /smoke/.test(gt) && tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; stop(); press('point'); return true; }
-    if (op) { const o = op[(S.choice ?? 0) % op.length]; if (m.dist(o) > 1.4) { rel('use'); walk(o, 1); } else { stop(); press('use'); } return true; }
+    if (op) { const o = op[(S.choice ?? 0) % op.length]; if (m.dist(o) > 1.4) { rel('use'); walk(o, 1); } else { stop(); if (S.t % 60 === 0) rel('use'); else press('use'); } return true; }
     if (/^Call them/.test(gt)) { stop(); if (S.t % 40 === 0) { press('call'); rel('call'); } return true; }
     if (/^Step back/.test(gt)) { const q = S.seen ?? m.pos, dx = m.pos.x - q.x || 1, dz = m.pos.z - q.z; walk({ x: m.pos.x + dx * 4, z: m.pos.z + dz * 4 }, 0.1); return true; }
     if (/^Wait \|/.test(gt)) { stop(); return true; }

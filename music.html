@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Denny and Neander: the music</title>
+<style>
+:root{--bg:#1d1a17;--card:#292520;--ink:#efe6d6;--dim:#b3a48d;--line:#463e34;--red:#c4532f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding:0 16px 80px}main{max-width:980px;margin:auto}
+h1{font-size:26px;margin:22px 0 4px}h2{font-size:19px;margin:30px 0 4px}p{margin:4px 0 10px;color:var(--dim);max-width:70ch}
+.bar{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:2}#now{flex:1;min-width:200px;font-variant-numeric:tabular-nums}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 13px;min-height:44px;cursor:pointer}button:hover{border-color:var(--dim)}button.on{background:var(--red);border-color:var(--red)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}.card b{display:block}.card p{font-size:14px;margin:3px 0 8px}.card button{background:var(--bg)}label{display:flex;gap:8px;align-items:center;color:var(--dim)}input[type=range]{width:150px;accent-color:var(--red)}a{color:var(--ink)}
+</style><main><h1>The music of Denny and Neander</h1><p>Everything here is computed in your browser as you press it. The first press of anything can take a moment while its sounds are worked out. Headphones show the most; also try it on a phone speaker.</p>
+<div class="bar"><button id="stop">Stop everything</button><div id="now">Nothing playing</div><button id="save">Save 60 s of this moment</button></div>
+<h2>Moments</h2><p>What the game asks for. Pieces end and are followed by silence; here the silence is cut to four seconds unless you ask for the real thing.</p><div class="row" id="states"></div>
+<div class="row"><label>Place <select id="place"></select></label><label>Hunter <select id="foe"></select></label><label>Theme <select id="theme"></select></label></div>
+<div class="row"><label>Years together <input id="stage" type="range" min="0" max="4" value="4"><span id="stageT"></span></label><label>Danger <input id="heat" type="range" min="0" max="1" step="0.05" value="0.6"></label><label><input id="real" type="checkbox"> real silences</label></div><p id="about"></p>
+<h2>Written scenes</h2><p>The moments that have music of their own.</p><div class="row" id="suites"></div><h2>Layers</h2><p>Switch parts off to hear the others.</p><div class="row" id="stems"></div>
+<h2>Themes</h2><p>Each one alone, the way it grows, and both together.</p><div class="grid" id="themes"></div>
+<h2>The band</h2><p>One note, or a few steps of the chosen place's scale.</p><div class="row" id="inst"></div>
+<h2>Sounds</h2><div class="row" id="sfx"></div><h2>Signs</h2><div class="row" id="signs"></div><h2>Words</h2><div class="row" id="words"></div>
+</main><script type="module" src="/src/audio/page.ts"></script></html>
