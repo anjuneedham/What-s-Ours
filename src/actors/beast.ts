@@ -112,9 +112,9 @@ export class BeastModel {
   private extras(m: Mold, r: () => number) {
     const k = this.kind, T = this.sh.torso;
     // The skirt: long guard hair hung in curtains below the shell of the coat.
-    if (this.big) for (let i = 0; i < 300; i++) {
-      const z = lerp(-1.8, 1.5, r()), s = i % 2 ? 1 : -1, a = 1.25 + r() * 0.75, q = Math.max(1, T.findIndex((g) => g[2] > z)), A = T[q - 1], B = T[q], f = clamp((z - A[2]) / (B[2] - A[2])), rx = lerp(A[3], B[3], f), ry = lerp(A[4]!, B[4]!, f), x = s * Math.sin(a) * rx, y = lerp(A[1], B[1], f) + Math.cos(a) * ry, l = 0.5 + r() * 0.5;
-      m.add(loft([[x, y + 0.1, z, 0.03, 0.02], [x * 1.05 + s * 0.05, y - l * 0.45, z - 0.04, 0.055, 0.02], [x * 1.03 + s * 0.04, y - l, z - 0.09, 0.004]], 4), mix('#2e1b0e', '#7d4c28', r() * 0.9).getStyle());
+    if (this.big) for (let i = 0; i < 440; i++) {
+      const z = lerp(-1.9, 1.1, r()), s = i % 2 ? 1 : -1, a = 1.0 + r() * 0.95, q = Math.max(1, T.findIndex((g) => g[2] > z)), A = T[q - 1], B = T[q], f = clamp((z - A[2]) / (B[2] - A[2])), rx = lerp(A[3], B[3], f), ry = lerp(A[4]!, B[4]!, f), x = s * Math.sin(a) * rx, y = lerp(A[1], B[1], f) + Math.cos(a) * ry, l = 0.62 + r() * 0.62;
+      m.add(loft([[x, y + 0.1, z, 0.03, 0.02], [x * 1.05 + s * 0.05, y - l * 0.45, z - 0.04, 0.06, 0.022], [x * 1.03 + s * 0.04, y - l, z - 0.09, 0.004]], 4), mix(i % 3 ? '#4a2b16' : '#24140a', '#a0683a', r() * 0.9).getStyle());
     }
     if (k === 'moose') for (let i = 0; i < 34; i++) { const z = 0.75 + r() * 0.3, x = (r() - 0.5) * 0.1; m.add(loft([[x, 0.0, z, 0.02], [x * 1.3, -0.2, z - 0.02, 0.025, 0.012], [x, -0.36 - r() * 0.16, z - 0.04, 0.003]], 4), mix('#2c1c12', '#5b3f2a', r()).getStyle()); }
   }
