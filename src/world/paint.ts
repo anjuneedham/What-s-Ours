@@ -20,12 +20,12 @@ function pack(n: (i: number, x: number, y: number) => [number, number, number, n
 }
 /** Cliff face: u runs along it, v up it. rg = slope of the surface, b = its height (light ledges, dark cracks), a = grain. */
 function paintRock() {
-  const warp = fractal(3, 3, 4, 11), soft = fractal(6, 5, 5, 23), crack = fractal(9, 3, 4, 37, true, 0.6), fine = fractal(32, 32, 4, 51), r = rng(5), K = 15, hard = Array.from({ length: K }, () => r()), wide = Array.from({ length: K }, () => 0.35 + r() * 0.65), h = new Float32Array(S * S);
+  const warp = fractal(3, 3, 4, 11), soft = fractal(6, 5, 5, 23), crack = fractal(10, 4, 4, 37, true, 0.6), block = fractal(7, 9, 5, 61, true, 0.55), fine = fractal(32, 32, 4, 51), r = rng(5), K = 15, hard = Array.from({ length: K }, () => r()), wide = Array.from({ length: K }, () => 0.35 + r() * 0.65), h = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = y * S + x, s = (y / S) * K + (warp[i] - 0.5) * 3.4 + (soft[i] - 0.5) * 0.9, l = Math.floor(s), f = s - l, m = ((l % K) + K) % K;
     // A bed of hard stone stands out, wears back under its own lip, and the soft bed above it slopes away.
     const lip = f < wide[m] ? 0.55 + 0.45 * (f / wide[m]) : 1 - (f - wide[m]) / (1.001 - wide[m]); const bed = hard[m] * lip;
-    const c = Math.max(0, (crack[i] - 0.8) * 5); h[i] = 0.3 * bed + 0.62 * soft[i] + 0.17 * fine[i] - 0.34 * c * c * (0.4 + hard[m]);
+    const c = Math.max(0, (crack[i] - 0.8) * 5); h[i] = 0.17 * bed + 0.45 * soft[i] + 0.42 * block[i] + 0.17 * fine[i] - 0.34 * c * c * (0.4 + hard[m]);
   }
   let lo = 9, hi = -9; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < h.length; i++) h[i] = (h[i] - lo) / (hi - lo);
   return pack((i, x, y) => { const dx = h[y * S + ((x + 1) & M)] - h[y * S + ((x - 1) & M)], dy = h[((y + 1) & M) * S + x] - h[((y - 1) & M) * S + x]; return [0.5 + dx * 3.2, 0.5 + dy * 3.2, h[i], fine[i]]; });

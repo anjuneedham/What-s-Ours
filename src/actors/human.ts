@@ -1,20 +1,28 @@
 import { Bone, BufferGeometry, Group, Material, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { clamp, damp, lerp, noise, rng } from '../core/math';
 import { Mold, ball, loft, mix, spike } from './mold';
-import { H, beardGeo, bodyGeo, clothGeo, clothMat, furMat, hairGeo, hairMat, maneGeo, skinMat, smallMat, type Base } from './people';
+import { coat, thin } from './fur';
+import { clothe, wear, type Wear } from './wardrobe';
+import { H, beardGeo, bodyGeo, clothMat, furMat, hairGeo, hairMat, maneGeo, skinMat, smallMat, type Base } from './people';
 
 export interface Look {
-  height: number; width: number; skin: string; hair: string; hairLen: number; beard: boolean; brow: number; hide: string; hide2: string; female: boolean; seed: number; ochre?: boolean; tied?: boolean; base?: Base; style?: string;
+  height: number; width: number; skin: string; hair: string; hairLen: number; beard: boolean; brow: number; hide: string; hide2: string; female: boolean; seed: number; ochre?: boolean; tied?: boolean; base?: Base; style?: string; wear?: Wear;
 }
+export type Mood = 'calm' | 'glad' | 'sad' | 'stern' | 'afraid';
+/** Smile, scowl, raised brows, worry. */
+const MOODS: Record<Mood, [number, number, number, number]> = { calm: [0.12, 0, 0, 0], glad: [1, 0, 0.25, 0], sad: [0, 0, 0.1, 1], stern: [0, 0.9, 0, 0], afraid: [0, 0, 0.9, 0.6] };
+/** Hers is light and lopsided, one pale pelt off the left shoulder and paint at the hem; his is dark, heavy and buttoned up to the ears. */
+const DW: Wear = { pelt: 'left', fur: '#a98a62', mark: 0, pale: 0.6, len: 0.034, sleeve: 'half', hide: '#b08c64', legs: '#7a5536', boots: '#6d4a2c', trim: 1, paint: '#7a2f18' };
+const NW: Wear = { pelt: 'ruff', fur: '#5a4632', mark: 1, pale: 0.5, len: 0.052, sleeve: 'long', hide: '#76614c', legs: '#54432f', boots: '#46362a', trim: 0, paint: '#2e2016' };
 /** Denny: her mother's people gave her dark skin, hair and eyes; her father gave her the brow, the breadth and the rust in her hair. */
-const DENNY: Look = { height: 1.42, width: 0.96, skin: '#8a5a3c', hair: '#33190f', hairLen: 0.3, beard: false, brow: 0.45, hide: '#a5794b', hide2: '#6d4a2c', female: true, seed: 3, base: 'girl', style: 'long01' };
-const NEANDER: Look = { height: 1.48, width: 1.1, skin: '#b8805a', hair: '#8a3f1b', hairLen: 0.2, beard: false, brow: 0.7, hide: '#6f5a45', hide2: '#46362a', female: false, seed: 8, base: 'boy', style: 'short04' };
+const DENNY: Look = { height: 1.42, width: 0.96, skin: '#8a5a3c', hair: '#33190f', hairLen: 0.3, beard: false, brow: 0.45, hide: '#a5794b', hide2: '#6d4a2c', female: true, seed: 3, base: 'girl', style: 'long01', wear: DW };
+const NEANDER: Look = { height: 1.48, width: 1.1, skin: '#b8805a', hair: '#8a3f1b', hairLen: 0.2, beard: false, brow: 0.7, hide: '#6f5a45', hide2: '#46362a', female: false, seed: 8, base: 'boy', style: 'short04', wear: NW };
 /** They grow up over the story: one look per year, from fourteen to seventeen. */
 export const GROW: [Look, Look][] = [
   [DENNY, NEANDER],
-  [{ ...DENNY, height: 1.5, width: 1, hairLen: 0.35, brow: 0.52, ochre: true }, { ...NEANDER, height: 1.55, width: 1.15, hairLen: 0.23, brow: 0.8 }],
-  [{ ...DENNY, height: 1.56, width: 1.03, hairLen: 0.4, brow: 0.6, ochre: true, tied: true, style: 'ponytail01', hide: '#94704a' }, { ...NEANDER, height: 1.61, width: 1.2, hairLen: 0.26, brow: 0.9, hide: '#7a5f42' }],
-  [{ ...DENNY, height: 1.6, width: 1.05, hairLen: 0.44, brow: 0.66, ochre: true, tied: true, style: 'braid01', hide: '#8a6540', hide2: '#4f3522' }, { ...NEANDER, height: 1.66, width: 1.24, hairLen: 0.29, brow: 1, beard: true, hide: '#6b523a' }],
+  [{ ...DENNY, height: 1.5, width: 1, hairLen: 0.35, brow: 0.52, ochre: true, wear: { ...DW, trim: 2, paint: '#9c2f14' } }, { ...NEANDER, height: 1.55, width: 1.15, hairLen: 0.23, brow: 0.8, wear: { ...NW, pelt: 'both', trim: 4 } }],
+  [{ ...DENNY, height: 1.56, width: 1.03, hairLen: 0.4, brow: 0.6, ochre: true, tied: true, style: 'ponytail01', hide: '#94704a', wear: { ...DW, sleeve: 'long', fur: '#bda581', len: 0.038, trim: 2, paint: '#9c2f14', hide: '#a3805a' } }, { ...NEANDER, height: 1.61, width: 1.2, hairLen: 0.26, brow: 0.9, hide: '#7a5f42', wear: { ...NW, pelt: 'both', fur: '#6b4a30', mark: 0, len: 0.058, trim: 1, hide: '#80684c', tall: true } }],
+  [{ ...DENNY, height: 1.6, width: 1.05, hairLen: 0.44, brow: 0.66, ochre: true, tied: true, style: 'braid01', hide: '#8a6540', hide2: '#4f3522', wear: { ...DW, sleeve: 'long', fur: '#d2c2a2', len: 0.04, trim: 2, paint: '#9c2f14', hide: '#94704c', boots: '#4f3522', tall: true } }, { ...NEANDER, height: 1.66, width: 1.24, hairLen: 0.29, brow: 1, beard: true, hide: '#6b523a', wear: { ...NW, pelt: 'long', fur: '#4a3426', mark: 4, len: 0.066, trim: 4, paint: '#8c3a1e', hide: '#735a40', tall: true } }],
 ];
 
 export function makeSpear() {
@@ -30,6 +38,8 @@ export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: num
 const DOWN = new Vector3(0, -1, 0);
 export class HumanModel {
   root = new Group(); j = {} as Record<J, Object3D>; hand = new Object3D(); handL = new Object3D(); spearHand = makeSpear(); spearWrap = makeSpear(); cloak: Mesh; talk = 0;
+  /** Set by a scene to hold an expression; left empty, the face follows what the body is doing. */
+  mood: Mood | null = null; private brow: SkinnedMesh; private gaze = 0; private seed = Math.random() * 99;
   private x = {} as Record<string, Object3D>; private ph = 0; private t = Math.random() * 9; private k = 1; private face: SkinnedMesh; private blinkT = 2 + Math.random() * 3; private grip: { o: Object3D; ax: Vector3; q: number }[] = []; private curl = 0;
 
   constructor(readonly look: Look) {
@@ -49,10 +59,11 @@ export class HumanModel {
       Object.assign(j, { ['arm' + S]: arm, ['fore' + S]: fore, ['leg' + S]: leg, ['shin' + S]: shin });
     }
     const sk = new Skeleton(bones, inv), ball0 = new Sphere(new Vector3(0, 0.85, 0), 1.7), put = (g: BufferGeometry, m: Material, shadow = true) => { const s = new SkinnedMesh(g, m); s.bind(sk, new Matrix4()); s.boundingSphere = ball0; s.castShadow = shadow; s.receiveShadow = true; body.add(s); return s; };
-    const drift = L.base ? 0 : Math.round((0.12 + r() * 0.62) * 8) / 8; this.face = put(bodyGeo(base, drift), skinMat(base, L.skin, !!L.ochre));
-    const cols = [L.hide, L.hide2, '#' + mix(L.hide2, '#b99a72', 0.3 + r() * 0.25).getHexString(), '#2e2016']; put(clothGeo(base, 'cloth', cols, L.seed), clothMat()); put(clothGeo(base, 'fur', cols, L.seed), furMat());
+    const drift = L.base ? 0 : Math.round((0.12 + r() * 0.62) * 8) / 8; this.face = put(bodyGeo(base, drift), skinMat(base, L.skin, !!L.ochre, L.beard && L.height < 1.68));
+    const on = clothe(base, L), W0 = wear(L); put(on.cloth, clothMat(W0.paint)); if (on.fur) thin(put(on.fur, coat(), false));
     const styles = Object.keys(B.hair).filter((h) => !h.startsWith('@')), style = L.style && B.hair[L.style] ? L.style : L.tied ? styles.find((s) => s.startsWith('ponytail')) ?? styles[1] : styles[Math.floor(r() * styles.length)];
-    const sx = L.female ? 'f' : 'm'; put(hairGeo(base, style), hairMat(style, L.hair)); if (L.hairLen) put(maneGeo(base, L.hair, L.tied ? 0.09 : L.hairLen, L.tied ? 0.14 : L.female ? 0.5 : 0.95, L.seed), furMat()); put(hairGeo(base, '@eyes'), smallMat('eye_' + sx), false); put(hairGeo(base, L.female ? '@browf' : '@brow'), smallMat('brow_' + sx, L.hair), false); if (L.female) put(hairGeo(base, '@lash'), smallMat('lash'), false); if (L.beard) put(beardGeo(base, L.hair, L.height > 1.68 ? 0.5 : 0.12), furMat(), false);
+    const sx = L.female ? 'f' : 'm'; if (!W0.hood) { put(hairGeo(base, style), hairMat(style, L.hair)); if (L.hairLen) put(maneGeo(base, L.hair, L.tied ? 0.09 : L.hairLen, L.tied ? 0.2 : L.female ? 0.6 : 0.95, L.seed, !L.female), furMat()); }
+    put(hairGeo(base, '@eyes'), smallMat('eye_' + sx), false); this.brow = put(hairGeo(base, L.female ? '@browf' : '@brow'), smallMat('brow_' + sx, L.hair), false); if (L.female) put(hairGeo(base, '@lash'), smallMat('lash'), false); if (L.beard && L.height >= 1.68) put(beardGeo(base, L.hair, 0.5), furMat(), false);
     const W = L.width;
     if (L.ochre) { const nk = new Mold(), e = J('neck'); for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.27; nk.add(ball(Math.sin(a) * 0.082, -0.035 - Math.cos(a) * 0.05, Math.cos(a) * 0.088 + 0.028, 0.0085, 0.014, 0.007, 6), i === 4 ? '#a63d1c' : '#e6dcc4'); } const m = nk.build(0.2); m.position.copy(e).sub(J('chest')); chest.add(m); }
     const pouch = new Mold().add(ball(0, 0, 0, 0.055, 0.07, 0.036), '#5b3f28').add(ball(0, 0.045, 0.012, 0.05, 0.02, 0.034), '#3a2718').build(0.4); pouch.position.set(0.15, 0.03, 0.085); hips.add(pouch);
@@ -93,6 +104,11 @@ export class HumanModel {
     if (p.sit) { hipY = 0.2; lt = [-1.5, -1.42]; kn = [1.75, 1.6]; lean = 0.24; aL = [-0.75, 0, -0.1]; aR = [-0.75, 0, 0.1]; fL = fR = -0.75; headX = 0.08 + br; }
     if (p.stagger) { lean = -0.3; aL = [-0.8, 0, 0.9]; aR = [-0.8, 0, -0.9]; }
     if (p.down) { hipY = 0.16; roll = 0; lean = 0.1; lt = [-0.2, 0.15]; kn = [0.4, 0.25]; aL = [-0.3, 0, 1.0]; aR = [0.1, 0, -0.8]; headX = -0.1; }
+    // Hands talk as much as mouths do here; standing people shift their weight and look about.
+    const busy = p.aim || p.throwT !== undefined && p.throwT < 0.45 || p.jabT !== undefined && p.jabT < 0.42 || p.point != null || p.reach || p.carry || p.stagger || p.down || p.dodgeT !== undefined && p.dodgeT < 0.55, still = 1 - mv, T = this.t + this.seed;
+    if (!busy && this.talk > 0 && mv < 0.4) { const g = 0.5 + 0.5 * Math.sin(T * 3.1) * Math.sin(T * 1.27 + 1), q = 0.5 + 0.5 * Math.sin(T * 2.3 + 2) * Math.cos(T * 1.7); if (!p.torch) { aL = [-0.45 - 0.4 * q, 0.15, 0.12 + 0.22 * q]; fL = -0.95 - 0.55 * q; } if (!this.spearHand.visible) { aR = [-0.5 - 0.5 * g, -0.15, -0.12 - 0.25 * g]; fR = -1.0 - 0.6 * g; } headX += 0.07 * Math.sin(T * 4.4); spineY += 0.06 * Math.sin(T * 1.6); }
+    else if (!busy && !p.sit && !cr) { const w = Math.sin(T * 0.37) * still; roll += w * 0.035; lt[0] -= Math.max(0, w) * 0.16; kn[0] += Math.max(0, w) * 0.3; lt[1] -= Math.max(0, -w) * 0.16; kn[1] += Math.max(0, -w) * 0.3; }
+    if (!busy) { const n = noise(T * 0.31, this.seed); this.gaze = damp(this.gaze, (Math.abs(n) > 0.18 ? n * 0.95 : 0) * still * (this.talk > 0 ? 0.3 : 1), 3, dt); headY += this.gaze; headX += noise(T * 0.23, this.seed + 5) * 0.12 * still; }
     let tip = p.down ? -1.45 : 0, ds = 0;
     if (p.dodgeT !== undefined && p.dodgeT < 0.55) { const t = p.dodgeT / 0.55; ds = Math.sin(t * Math.PI); hipY -= ds * 0.42; lean += ds * 1.0; tip = t * Math.PI * 2; lt = [-1.7 * ds, -1.6 * ds]; kn = [2 * ds, 2 * ds]; aL = [-1.1, 0, 0]; aR = [-1.1, 0, 0]; }
     j.hips.position.y = damp(j.hips.position.y, hipY * this.k, 16, dt);
@@ -104,7 +120,9 @@ export class HumanModel {
     // Feet stay flat while they carry weight and roll through at the toe; hands close on what they hold.
     for (const [S, i] of [['L', 0], ['R', 1]] as const) { const flat = -(lt[i] + kn[i]), lift = clamp(kn[i] - 0.35); ex('foot' + S, p.down ? 0.4 : lerp(flat, 0.35, lift * mv), 0, 0, 18); ex('clav' + S, 0, 0, 0); }
     const hold = this.spearHand.visible || p.aim || p.carry || p.torch ? 1 : 0.28; this.curl = damp(this.curl, hold, 12, dt); for (const q of this.grip) q.o.quaternion.setFromAxisAngle(q.ax, q.q * this.curl);
-    this.blinkT -= dt; if (this.blinkT < -0.14) this.blinkT = 1.8 + Math.random() * 3.6; const mi = this.face.morphTargetInfluences!; mi[0] = p.down ? 1 : this.blinkT < 0 ? Math.sin((-this.blinkT / 0.14) * Math.PI) : 0; this.talk -= dt; mi[1] = this.talk > 0 ? 0.28 + 0.26 * Math.sin(this.t * 13) + 0.16 * Math.sin(this.t * 21.7) : damp(mi[1], 0, 14, dt);
+    this.blinkT -= dt; if (this.blinkT < -0.14) this.blinkT = 1.8 + Math.random() * 3.6; const mi = this.face.morphTargetInfluences!; mi[0] = p.down ? 1 : this.blinkT < 0 ? Math.max(0.1, Math.sin((-this.blinkT / 0.14) * Math.PI)) : 0.1; this.talk -= dt; mi[1] = this.talk > 0 ? 0.28 + 0.26 * Math.sin(this.t * 13) + 0.16 * Math.sin(this.t * 21.7) : damp(mi[1], 0, 14, dt);
+    const m0 = this.mood ? MOODS[this.mood] : p.stagger ? MOODS.afraid : p.aim || (p.jabT ?? 9) < 0.5 || (p.throwT ?? 9) < 0.5 ? MOODS.stern : p.sit ? ([0.45, 0, 0, 0] as const) : run > 0.6 ? ([0, 0.35, 0, 0] as const) : MOODS.calm, bi = this.brow.morphTargetInfluences!, say = this.talk > 0 ? Math.max(0, Math.sin(this.t * 2.6)) * 0.45 : 0;
+    for (let i = 0; i < 4; i++) mi[i + 2] = bi[i + 2] = p.down ? 0 : damp(mi[i + 2], Math.min(1.1, m0[i] + (i === 2 ? say : 0)), 7, dt);
     set('armL', ...aL, kArm); set('armR', ...aR, kArm); set('foreL', fL, 0, 0, kArm); set('foreR', fR, 0, 0, kArm);
     set('legL', lt[0]); set('legR', lt[1]); set('shinL', kn[0]); set('shinR', kn[1]);
     this.spearHand.rotation.x = damp(this.spearHand.rotation.x, spear, 18, dt);

@@ -155,7 +155,7 @@ function earth() {
       // Stone: beds and cracks near to, whole buttresses far off.
       float steep=smoothstep(.87,.74,flat0+.13*(mid-.5)+.09*(s2.g-.5))*(1.-dune);
       vec2 r1=vec2(.5),r2=vec2(.5);vec3 nr=n0;
-      if(steep>.01){vec3 vq=vW;vq.y+=34.*(s0.r-.5)+2.5*(s1.r-.5);r1=stone(vq*vec3(1.,.8,1.),nr,170.,1.05);r2=stone(vq,nr,dist>130.?41.:17.,.95);}
+      if(steep>.01){vec3 vq=vW;vq.y+=9.*(s0.r-.5)+.45*vW.x*.3;r1=stone(vq*vec3(1.,.8,1.),nr,170.,1.05);r2=stone(vq,nr,dist>130.?41.:17.,.95);}
       float bedK=r1.x*.55+r2.x*.45;vec3 rock=mix(uRockA*.8,uRockB*1.12,smoothstep(.22,.72,bedK+.16*(big-.5)));
       rock=mix(rock,rock*vec3(1.16,.98,.82),smoothstep(.5,.8,s0.g)*.6);rock*=(.5+.8*r2.x)*(.82+.36*r2.y);
       rock=mix(rock,uGrassA*.62,smoothstep(.62,.8,flat0+.2*(r2.x-.5))*smoothstep(.35,.62,mid)*.8*(1.-uSnow)*(1.-smoothstep(uPeak*.7,uPeak,vW.y)));
@@ -168,9 +168,9 @@ function earth() {
       float cave=uHome*(1.-smoothstep(9.,24.,length((vW.xz-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)})))));
       col=mix(col,dirt*1.25,cave*.9);
       // Snow lies in hollows and on ledges first; wind keeps the steep and the sharp bare.
-      float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=flat0+.34*(r2.x-.5)*steep+.2*(r1.x-.5)*steep;
+      float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=flat0+.5*(r2.x-.5)*steep+.42*(r1.x-.5)*steep-.22*steep*smoothstep(.75,.4,flat0);
       float peak=smoothstep(uPeak,uPeak+26.,line)*smoothstep(.42,.62,lie);
-      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8)*step(.01,uSnow))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y);
+      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8)*step(.01,uSnow))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.34,.66,lie),steep);
       vec3 ice=mix(vec3(.55,.64,.78),vec3(.76,.79,.83),smoothstep(.25,.7,s2.r*.5+mid*.5))*(.93+.12*grit);
       col=mix(col,ice,snow);nb.xz+=(vec2(s2.r,s1.r)-.5)*.34*snow*(1.-steep)+(vec2(s2.g,s2.r)-.45)*.16*(1.-snow)*(1.-steep)*(1.-smoothstep(60.,200.,dist));
       col*=cloudy(vW.xz,uSoil,uTime,uSun);
