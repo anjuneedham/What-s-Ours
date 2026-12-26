@@ -43,8 +43,10 @@ export class Panel {
   }
   /** The other player said something. Only the number of a word crosses the wire. */
   heard(who: Hunter, m: Msg, find: (id: unknown) => Animal | null | undefined) { const id = SAY[Math.floor(num(m[1], 0, SAY.length - 1))]; if (!this.g.save.words[id]) return ''; this.voice(who, id, m[5] === 1 ? { x: num(m[2]), z: num(m[3]) } : null, find(m[4]) ?? null); return id; }
-  private voice(who: Hunter, id: string, at: XZ | null, a: Animal | null) { const w = this.g.save.words[id]; const p = audio.speak as (w: string, p?: number) => void; p.call(audio, w, who.pitch); who.model.talk = 0.6; this.who = who; this.bubT = 2.6; this.el.bub.textContent = w + '!'; if (at) { this.ping = { p: at, a }; this.pingT = 7; this.el.png.innerHTML = glyphSvg(id); } }
+  private voice(who: Hunter, id: string, at: XZ | null, a: Animal | null) { const w = this.g.save.words[id]; const p = audio.speak as (w: string, p?: number) => void; p.call(audio, w, who.pitch); who.model.talk = 0.6; this.who = who; this.bubT = 2.6; this.el.bub.textContent = w + '!'; if (at) this.mark(id, at, a); }
 
+  /** Hang a sign in the air for a while. */
+  mark(id: string, at: XZ, a: Animal | null = null) { this.ping = { p: { x: at.x, z: at.z }, a }; this.pingT = 7; this.el.png.innerHTML = glyphSvg(id); }
   private pin(k: string, p: { x: number; z: number; y?: number }, up: number, edge: boolean) { const s = this.g.screen(p, up); if (s.behind && !edge) { this.show(k, false); return; } this.show(k, true); let x = s.x, y = s.y; if (s.behind) { x = innerWidth - x; y = innerHeight - 110; } this.el[k].style.transform = `translate(calc(${clamp(x, 60, innerWidth - 60).toFixed(0)}px - 50%),${clamp(y, 90, innerHeight - 110).toFixed(0)}px)`; }
   update(dt: number) {
     const g = this.g, L = this.link, on = !!L?.on; this.noteT -= dt; this.coolT -= dt; this.bubT -= dt; this.pingT -= dt; const free = on && g.running && !g.ui.open && !g.cam.cut; const far = on && g.duo ? this.me.dist(this.you.pos) : 0, slow = L ? Math.round(L.rtt * 1000) : 0, name = this.you?.name ?? '';

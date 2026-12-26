@@ -12,6 +12,7 @@ import { WORDS } from '../game/words';
 import { SEASONS, type Season } from '../world/season';
 import { REG, ground } from '../world/terrain';
 import type { Link, Msg } from './link';
+import { PropsIn } from './props';
 import { BRAINS, F, KINDS, POSE, clean, cleanLook, cleanSave, list, num, plain, r2, r3, type Body, type Snap } from './pack';
 import type { Panel } from './panel';
 
@@ -27,13 +28,14 @@ const mix = (a: number, b: number, k: number) => (Math.abs(b - a) > 9 ? b : lerp
 export class Guest {
   ctl = false; private shots: Shot[] = []; private play = 0; private late = 0.03; private off = 0; private first = true;
   private q = 0; private cmds: [number, number, number, number][] = []; private hist: { q: number; x: number; z: number }[] = []; private err = { x: 0, z: 0 }; private cmd: [number, number] | null = null; private sendT = 0; private spent = 0; private hp = -1;
+  readonly props: PropsIn;
   private beasts = new Map<number, Animal>(); private folk = new Map<number, Hunter>(); private spears = new Map<number, Spear>(); private step0: (dt: number) => void; private busyT = 0; private cutId = -1; private la = new Vector3(); private lb = new Vector3(); private was = { cine: false, coin: -1, place: '', word: 0 };
 
   constructor(private g: Game, private link: Link, private panel: Panel) {
     this.step0 = g.step.bind(g); g.save = fresh(); g.ui.el('over').innerHTML = ''; g.ui.open = ''; g.story.tok = 1; g.duo = false;
     link.onJoin = () => { this.shots = []; this.first = true; this.cmds = []; this.hist = []; this.q = 0; this.ctl = false; panel.note('You are Neander'); };
     link.onLost = () => { this.ctl = false; panel.note(link.reason === 'bye' ? 'Denny has stopped playing' : 'Lost sight of Denny. Looking'); }; link.onFast = (f) => this.snap(f as Snap); link.onTell = (m) => this.hear(m);
-    this.wrap(); g.step = (dt) => this.step(dt);
+    this.props = new PropsIn(g); this.wrap(); g.step = (dt) => this.step(dt);
   }
 
   /* ---------- the ordinary game, with its deciding taken out ---------- */
@@ -57,6 +59,7 @@ export class Guest {
 
   private hear(m: Msg) {
     const g = this.g, u = g.ui;
+    if (this.props.hear(m)) return;
     switch (m[0]) {
       case 'ui': { const o = m[1] as Record<string, unknown>, c = list(o.card, 3); u.goal(plain(o.goal), clean(o.sub)); u.say(clean(o.say)); u.card(plain(c[0]), plain(c[1]), c[2] === true); break; }
       case 'pop': u.pop(plain(m[1], 60), m[2] === true); break; case 'tip': u.tip(clean(m[1]), num(m[2], 1, 30)); break; case 'found': u.found(plain(m[1]), plain(m[2], 400), plain(m[3], 300)); break;
@@ -69,7 +72,7 @@ export class Guest {
   }
   private world(w: { save: unknown; season: unknown }) {
     const g = this.g, inv = g.save.inv, s: Save = cleanSave(w.save), se = (typeof w.season === 'string' && Object.hasOwn(SEASONS, w.season) ? w.season : 'summer') as Season; s.inv = inv; g.save = s;
-    const place = `${s.chapter}/${s.day}/${s.land}`; if (place !== this.was.place) { this.was.place = place; for (const k of g.story.marks) g.scene.remove(k); g.story.marks = []; const y = GROW[yearOf(s.land ? 30 : s.day ? s.day + 1 : s.chapter)]; g.denny.grow(y[0], g); g.neander.grow(y[1], g); for (const h of this.folk.values()) g.scene.remove(h.model.root); this.folk.clear(); g.extras = []; }
+    const place = `${s.chapter}/${s.day}/${s.land}`; if (place !== this.was.place) { this.was.place = place; for (const k of g.story.marks) g.scene.remove(k); g.story.marks = []; this.props.clear(); const y = GROW[yearOf(s.land ? 30 : s.day ? s.day + 1 : s.chapter)]; g.denny.grow(y[0], g); g.neander.grow(y[1], g); for (const h of this.folk.values()) g.scene.remove(h.model.root); this.folk.clear(); g.extras = []; }
     if ((REG?.id ?? '') !== s.land) { g.land(s.land || null); if (s.land) g.trip = new Trip(g, s.land); g.setSeason(se); } else if (g.season !== se) g.setSeason(se);
     if (Object.keys(s.words).length !== this.was.word) { this.was.word = Object.keys(s.words).length; g.dressWall(); }
   }
@@ -84,6 +87,7 @@ export class Guest {
     this.shots.push({ t, at: now, s, a: A, e: E, p: S }); if (this.shots.length > 24) this.shots.shift(); this.mine(s, this.first); this.first = false;
     for (const z of list(s.z, 14)) { const [k, v] = list(z, 2); if (typeof k !== 'string') continue; if (k[0] === '~') { if (/^~[a-z' -]{1,60}$/i.test(k)) audio.speak(k.slice(1), num(v, 60, 400)); } else if (/^\w{1,20}$/.test(k)) audio.play(k, num(v, 0, 1.5)); }
     for (const p of rows(s.p, 10)) if (/^#[0-9a-f]{6}$/i.test(String(p[3]))) this.g.fx.puff(new Vector3(+p[0], +p[1], +p[2]), String(p[3]), num(p[4], 0, 20), num(p[5], 0, 4));
+    this.props.moved(rows(s.m, 12));
     this.g.asks = list(s.k, 12).map((v) => { const r = list(v, 6), id = plain(r[0], 60), at = { x: num(r[1]), z: num(r[2]) }; return { id, at: () => at, r: num(r[3], 0, 30), label: plain(r[4], 80), hold: num(r[5], 0, 5), story: true, run: () => this.link.tell('use', id) }; });
   }
   /** Neander himself: compare where they say he was after our command number q with where we thought he was. */
@@ -105,7 +109,7 @@ export class Guest {
     const g = this.g, last = this.shots[this.shots.length - 1]; if (!last || !this.link.on) { if (g.running) g.frozen = true; return; } const u = last.s.u, w = last.s.w;
     const want = last.t + (this.link.clock - last.at) - clamp(0.075 + this.late * 2.5, 0.09, 0.35), e = want - this.play; if (Math.abs(e) > 0.7) this.play = want; else this.play += dt * (1 + clamp(e * 2, -0.4, 0.4)); this.play = Math.min(this.play, last.t);
     const pr = this.pair()!, [A, B, k] = pr; this.now = pr;
-    g.running = u[4] === 1; g.frozen = u[0] === 1 || u[3] === 1 || !this.ctl; g.duo = u[6] === 1; g.duel = u[7] === 1; g.storyTorch = u[9] === 1; g.clock = false; g.wild = false; g.food = w[3]; g.warm = w[4]; g.sky.hour = w[0]; g.sky.storm = g.sky.stormTo = w[1]; g.fx.snowing = w[2]; g.ui.fade(u[2]); if (this.was.cine !== (u[1] === 1)) g.ui.cine((this.was.cine = u[1] === 1));
+    g.running = u[4] === 1; g.frozen = u[0] === 1 || u[3] === 1 || !this.ctl; g.duo = u[6] === 1; g.duel = u[7] === 1; g.storyTorch = u[9] === 1; g.pointing = u[10] === 1; g.clock = false; g.wild = false; g.food = w[3]; g.warm = w[4]; g.sky.hour = w[0]; g.sky.storm = g.sky.stormTo = w[1]; g.fx.snowing = w[2]; g.ui.fade(u[2]); if (this.was.cine !== (u[1] === 1)) g.ui.cine((this.was.cine = u[1] === 1));
     Object.keys(g.save.inv).forEach((q, i) => ((g.save.inv as Record<string, number>)[q] = last.s.i[i] ?? 0)); const t = last.s.g; g.target = t ? () => ({ x: t[0], z: t[1] }) : null;
     // Before they have met, or while he is lost in the snow, walk with Denny and look around.
     const me = g.neander.model.root.visible && (g.duo || g.duel) ? g.neander : g.denny; if (g.me !== me) { g.me = me; g.mate = me === g.denny ? g.neander : g.denny; }

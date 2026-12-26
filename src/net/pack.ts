@@ -4,6 +4,7 @@ import type { Look } from '../actors/human';
 import type { Hunter } from '../actors/hunter';
 import { clamp } from '../core/math';
 import { NOTES, fresh, type Save, type Skill } from '../game/state';
+import { CLUES } from '../game/threads';
 import { WORDS } from '../game/words';
 import { REGIONS } from '../world/regions';
 import { WONDERS } from '../world/wonders';
@@ -48,6 +49,7 @@ export function cleanSave(v: unknown): Save {
   const sk = rec(o.skills); for (const k of Object.keys(s.skills) as Skill[]) s.skills[k] = num(sk[k], 0, 1e5);
   const inv = rec(o.inv); for (const k of Object.keys(s.inv) as (keyof Save['inv'])[]) s.inv[k] = Math.floor(num(inv[k], 0, 999));
   s.notes = ids(o.notes, (x) => Object.hasOwn(NOTES, x)); s.wonders = ids(o.wonders, (x) => Object.hasOwn(WONDERS, x)); s.places = ids(o.places, (x) => /^\w+$/.test(x)); s.gifts = ids(o.gifts, (x) => /^\w+$/.test(x)); s.cairns = ints(o.cairns);
+  s.clues = ids(o.clues, (x) => Object.hasOwn(CLUES, x)); for (const [k, x] of Object.entries(rec(o.chose)).slice(0, 60)) if (/^\w{1,30}$/.test(k) && typeof x === 'string' && /^\w{1,30}$/.test(x)) s.chose[k] = x;
   s.land = typeof o.land === 'string' && Object.hasOwn(REGIONS, o.land) ? o.land : '';
   const l = rec(o.lands); for (const id of Object.keys(REGIONS)) if (l[id]) { const q = rec(l[id]); s.lands[id] = { step: Math.floor(num(q.step, 0, 20)), done: q.done === true, seen: q.seen === true, finds: ints(q.finds), stones: ints(q.stones), signs: Math.floor(num(q.signs, 0, 20)), ...(q.old === 'slain' || q.old === 'spared' ? { old: q.old } : {}) }; }
   return s;
@@ -61,7 +63,7 @@ export function cleanLook(v: unknown): Look {
 export interface Ask1 { id: string; x: number; z: number; r: number; label: string; hold: number }
 export interface Snap {
   /** Host's game time, last command carried out. */ t: number; q: number;
-  h: [Body, Body]; a: Beast[]; s: (number | string)[][]; e: (number | Body)[][]; f: number[][]; w: number[]; k: unknown[][]; g: number[] | null; c: number[] | null; u: number[]; i: number[]; z: [string, number][]; p: (number | string)[][];
+  h: [Body, Body]; a: Beast[]; s: (number | string)[][]; e: (number | Body)[][]; f: number[][]; w: number[]; k: unknown[][]; g: number[] | null; c: number[] | null; u: number[]; i: number[]; z: [string, number][]; p: (number | string)[][]; m: (number | string)[][];
 }
 export interface Cmds { c: [number, number, number, number][]; y: number; f: number; p: number; o: number }
 /** Words that can be said at any time once they have been invented: this is the whole of the talking. */
