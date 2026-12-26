@@ -16,6 +16,8 @@ export class Animal {
   target: Hunter | null = null; goal: { x: number; z: number } | null = null; goalSpeed = 0;
   slow = 0; hits = 0; charges = 0; unease = 0; alert = 0; quarry: Animal | null = null; sulk = 0;
   onFlee: (() => void) | null = null;
+  /** One of the valley's own animals, not part of the story: it hunts, grazes and dies whether or not anyone is watching. */
+  wild = false;
   private side = Math.random() < 0.5 ? 1 : -1; private struck = false; private yell = 0; private biteT = 0; private step = 0; private hop = 0;
 
   constructor(readonly kind: Kind, public brain: Brain, x: number, z: number) {
@@ -86,8 +88,8 @@ export class Animal {
   private noticed(dt: number, g: Game, range: number) {
     const sk = (1 - level(g.save.skills.track) * 0.07) * (g.has('larch') ? 0.85 : 1); let gain = -0.18;
     for (const h of g.party()) {
-      const d = this.dist(h.pos), loud = (h.crouch ? 0.42 : h.speed > 3.2 ? 1.5 : h.speed > 0.4 ? 0.95 : 0.6) * range * sk * (h === g.me ? 1 : 0.7);
-      if (d < loud) gain = Math.max(gain, 0.35 + (1 - d / loud) * 2.4);
+      const d = this.dist(h.pos), loud = (h.crouch ? 0.42 : h.speed > 3.2 ? 1.5 : h.speed > 0.4 ? 0.95 : 0.6) * range * sk * (h === g.me ? 1 : 0.7) * g.wind.sound(h.pos, this.pos), nose = g.wind.scent(h.pos, this.pos) * sk * (h === g.me ? 1 : 0.5);
+      if (d < loud) gain = Math.max(gain, 0.35 + (1 - d / loud) * 2.4); if (d < nose) gain = Math.max(gain, 0.22 + (1 - d / nose) * 0.7);
     }
     this.alert = clamp(this.alert + gain * dt); return this.alert;
   }
@@ -113,7 +115,7 @@ export class Animal {
     if (!this.target || this.target.down) this.target = g.nearest(this.pos, true);
     const h = this.target; if (!h || g.frozen) { this.go(dt, this.yaw, 0); return; }
     const d = this.dist(h.pos), a = this.yawTo(h.pos);
-    if (!this.hostile) { if (d < 20) { this.hostile = true; this.voice(0.8); } else { this.wander(dt, 16, st.walk); return; } }
+    if (!this.hostile) { if (d < 18 + clamp(g.wind.scent(h.pos, this.pos) * 0.35, -4, 10)) { this.hostile = true; this.voice(0.8); } else { this.wander(dt, 16, st.walk); return; } }
     if (d > 60) { this.hostile = false; this.mode = 'idle'; return; }
     const fire = g.fireNear(h.pos, 6.5) ?? (h.torch > 0 ? h.pos : null), scared = fire ? this.dist(fire) : 99, bold = h.torch > 0 && !g.fireNear(h.pos, 6.5);
     switch (this.mode) {

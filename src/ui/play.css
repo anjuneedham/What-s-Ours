@@ -1,0 +1,5 @@
+/* Wind, road cards and talking with hands */
+.feather { position: absolute; left: 50%; bottom: calc(18px + var(--b)); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; font-size: 15px; font-weight: 700; text-shadow: 0 1px 3px #000; color: var(--bone); min-height: 58px; }
+.feather svg { width: 44px; height: 44px; filter: drop-shadow(0 1px 2px #000); transition: transform .25s linear; } .feather span { min-height: 1.3em; }
+.feather.bad { color: #ff8a4a; } .feather.good { color: #b9d18a; }
+@media (max-height: 460px) { .feather svg { width: 32px; height: 32px; } .feather { font-size: 14px; bottom: calc(8px + var(--b)); } }

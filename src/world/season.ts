@@ -1,10 +1,13 @@
-import { Color, Vector3 } from 'three';
+import { Color, Vector2, Vector3 } from 'three';
 
 /** Uniforms shared by terrain, grass, foliage and water, so one change turns the whole valley. */
 export const U = {
   uTime: { value: 0 },
   uSnow: { value: 0 },
   uWind: { value: 0.4 },
+  /** Where the wind is going, and how far it has blown so far. */
+  uDir: { value: new Vector2(0.8, 0.6) },
+  uDrift: { value: new Vector2() },
   uGrassA: { value: new Color('#5d7a34') },
   uGrassB: { value: new Color('#8d9a4a') },
   uEye: { value: new Vector3() },

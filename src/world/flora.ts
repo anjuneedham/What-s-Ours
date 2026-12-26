@@ -23,13 +23,13 @@ function leafMat(sway: number, map: Texture | null = null, both = false) {
   const m = new MeshLambertMaterial({ vertexColors: true, side: map || both ? DoubleSide : FrontSide, map, alphaTest: map ? 0.42 : 0 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime,uWind;varying float vUp;varying float vDz;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime,uWind;uniform vec2 uDir;varying float vUp;varying float vDz;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvDz=-mvPosition.z;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       vec2 ph=instanceMatrix[3].xz*.13;
       float sw=(sin(uTime*1.3+ph.x+ph.y)+.4*sin(uTime*3.7+ph.x*3.+position.y))*uWind*${sway.toFixed(3)}*position.y*position.y*.02;
-      transformed.x+=sw;transformed.z+=sw*.6;
+      transformed.xz+=uDir*sw*1.17;
       vUp=normalize(mat3(instanceMatrix)*normal).y;
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;varying float vDz;uniform float uSnow;')
@@ -250,7 +250,7 @@ export class Flora {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U, G, { hm });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec4 aO;uniform sampler2D hm;uniform float uTime,uWind,uSnow;uniform vec3 uEye;uniform float uHalf,uStep,uHome,uDry,uSand,uPeak;varying float vT;varying vec2 vR;${GLSL_NOISE}
+        attribute vec4 aO;uniform sampler2D hm;uniform float uTime,uWind,uSnow;uniform vec2 uDir,uDrift;uniform vec3 uEye;uniform float uHalf,uStep,uHome,uDry,uSand,uPeak;varying float vT;varying vec2 vR;${GLSL_NOISE}
         float hat(vec2 p){return texture2D(hm,((p+uHalf)/uStep+.5)/${(TEXEL.N + 1).toFixed(1)}).r;}`)
         .replace('#include <begin_vertex>', `
         vec2 w=mod(aO.xy-uEye.xz+${(S / 2).toFixed(1)},${S.toFixed(1)})-${(S / 2).toFixed(1)}+uEye.xz;
@@ -260,8 +260,8 @@ export class Flora {
         float sc=(.32+.5*aO.w)*dens*(1.-smoothstep(${(S * 0.33).toFixed(1)},${(S * 0.49).toFixed(1)},d))*smoothstep(1.,1.8,y)*(1.-smoothstep(.5,.75,sl))*(1.-smoothstep(uPeak-6.,uPeak+6.,y))*step(uDry,vn(w*.5+20.)*.999)*(1.-uSand*(1.-smoothstep(170.,260.,length(w-vec2(60.,70.)))));
         sc*=smoothstep(.7,2.7,d);sc*=max(1.-uHome,smoothstep(16.,30.,length(w-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)}))))*(1.-uSnow*.35);
         float ca=cos(aO.z),sa=sin(aO.z);vec3 q=position*vec3(1.25,1.,1.25)*sc;q.xz=mat2(ca,-sa,sa,ca)*q.xz;
-        float g=vn(w*.07-uTime*vec2(.55,.3))*2.-.6;
-        q.xz+=vec2(.8,.45)*position.y*position.y*sc*(g+.22*sin(uTime*5.+aO.z*3.))*(.25+uWind);
+        float g=vn(w*.07-uDrift*.66)*2.-.35;
+        q.xz+=uDir*.95*position.y*position.y*sc*(g+.22*sin(uTime*5.+aO.z*3.))*(.25+uWind);
         vT=position.y;vR=vec2(aO.w,smoothstep(.25,.7,fb(w*.035)));
         vec3 transformed=vec3(w.x+q.x,y+q.y-.03,w.y+q.z);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vT;varying vec2 vR;uniform vec3 uGrassA,uGrassB;uniform float uSnow;')

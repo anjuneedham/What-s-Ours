@@ -24,19 +24,23 @@ window.bot = (() => {
   };
   const crouch = (on) => { if (g.me.crouch !== on) { press('crouch'); rel('crouch'); } };
   const creep = (p, near) => { crouch(true); return walk(p, near, false); };
+  /** Come at an animal with the wind in your face: go round to the side its scent blows to, then in. */
+  const stalk = (q, near) => {
+    const m = g.me, w = g.wind, d = m.dist(q.pos); if (d < 40 && d > near && w.matters && q.mode !== 'flee' && w.carries(m.pos, q.pos) > 0.3 && !(S.round > 900)) { S.round = (S.round ?? 0) + 1; const a = Math.atan2(m.pos.x - q.pos.x, m.pos.z - q.pos.z), b = Math.atan2(w.dir.x, w.dir.z), t = a + Math.sign(wrap(b - a)) * Math.min(0.6, Math.abs(wrap(b - a))), R = Math.max(30, d); crouch(false); return walk({ x: q.pos.x + Math.sin(t) * R, z: q.pos.z + Math.cos(t) * R }, 1); }
+    if (S.round > 0) S.round--; return creep(q.pos, near); };
   const shoot = (f) => { stop(); aimAt(f.model.headPos()); S.hold += 1 / 30; if (S.hold < 0) return; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.5; } };
   const hunt = (kind) => {
     const m = g.me, inv = g.save.inv; if (m.armed === 'spear' && !m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; }
     const a = g.asking; if (a?.id.startsWith('meat')) { stop(); press('use'); return true; } rel('use');
     const q = g.animals.filter((a) => a.kind === kind && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; const dead = g.animals.filter((a) => a.kind === kind && a.dead && !a.taken).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (dead && /meat/i.test(goalText())) { walk(dead.pos, 1); return true; }
-    if (!q) return false; const d = m.dist(q.pos); if (d > 34) { crouch(false); rel('attack'); walk(q.pos, 30); } else if (d > (q.mode === 'flee' ? 24 : 13)) { rel('attack'); S.hold = 0; creep(q.pos, 12); } else shoot(q); return true;
+    if (!q) return false; const d = m.dist(q.pos); if (d > 34) { crouch(false); rel('attack'); walk(q.pos, 30); } else if (d > (q.mode === 'flee' ? 24 : 13)) { rel('attack'); S.hold = 0; stalk(q, 12); } else shoot(q); return true;
   };
   /** Things a person works out from the goal text. */
   const clever = (gt) => {
     const m = g.me;
     const tg = g.target?.(); if (tg) S.seen = { x: tg.x, z: tg.z };
     if (/Which way is/.test(gt)) { if (tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; press('point'); } stop(); return true; }
-    if (/Within seven paces/.test(gt) && tg) { if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else creep(tg, 5); return true; }
+    if (/Within seven paces/.test(gt) && tg) { const q = g.animals.filter((a) => a.brain === 'prey' && !a.dead).sort((a, b) => a.dist(tg) - b.dist(tg))[0]; if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else q ? stalk(q, 5) : creep(tg, 5); return true; }
     if (/Crouch, come from downwind/.test(gt)) return hunt('deer');
     if (/for bait/.test(gt)) return hunt(/horse/.test(gt) ? 'horse' : 'deer');
     if (/Get out of sight/.test(gt) && tg) { walk(tg, 2); return true; }
@@ -54,7 +58,7 @@ window.bot = (() => {
     }
     if (/Show him the cave/.test(gt)) { g.cam.yaw = m.yawTo({ x: 0, z: -175 }); g.cam.pitch = 0; stop(); press('point'); return true; } rel('point');
     if (/Keep the fire alive/.test(gt)) { if (g.asking?.id === 'feed' && g.hearth.fuel < 30) { stop(); press('use'); } else { rel('use'); walk({ x: 1, z: -174.6 }, 0.5); } return true; }
-    if (/hear it drink/.test(gt)) { const t = g.target?.(); if (t) { if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else creep(t, 5); } return true; }
+    if (/hear it drink/.test(gt)) { const t = g.target?.(); if (t) { const q = g.animals.filter((a) => a.brain === 'prey' && !a.dead).sort((a, b) => a.dist(t) - b.dist(t))[0]; if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else q ? stalk(q, 5) : creep(t, 5); } return true; }
     if (/Hunt two deer|need meat|four pieces/.test(gt)) return hunt('deer');
     if (/Find him in the white/.test(gt)) { if (g.warm < 45 && g.save.inv.wood >= 3 && !m.inCave) { stop(); if (g.asking?.id === 'camp') { press('use'); return true; } } rel('use'); if (g.fireNear(m.pos, 5) && !m.inCave && g.warm < 92) { stop(); return true; } if (g.callT <= 0 && S.t % 90 === 0) { press('call'); rel('call'); } const t = g.target?.(); if (t) S.last = t; walk(S.last ?? { x: 0, z: -140 }, 1); return true; }
     if (/Hide in the gully/.test(gt)) { if (g.me.dist({ x: 40, z: 118 }) > 5) { walk({ x: 40, z: 118 }, 4); return true; } stop(); crouch(true); press('call'); rel('call'); return true; }
