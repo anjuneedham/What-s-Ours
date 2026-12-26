@@ -1,0 +1,122 @@
+import { Vector3 } from 'three';
+import { clamp, damp, turnTo, wrapAngle } from '../core/math';
+import { audio } from '../core/audio';
+import type { Game } from '../game/game';
+import { LIMIT, ground } from '../world/terrain';
+import { HumanModel, type Look, type Pose } from './human';
+import type { Animal } from './animal';
+
+/** Anyone on two legs. Denny and Neander are Hunters; crowds use only the walking part. */
+export class Hunter {
+  model: HumanModel; torch = 0; pos = new Vector3(); yaw = 0; speed = 0; hp = 100; maxHp = 100;
+  spears = 0; quiver = 1; armed: 'none' | 'stone' | 'spear' = 'none'; drawn = false;
+  pose: Pose = {};
+  aiming = false; aimT = 0; aimPitch = 0; crouch = false;
+  throwT = 9; jabT = 9; dodgeT = 9; staggerT = 0; down = false; downT = 0; safeT = 0;
+  private knock = new Vector3(); private dodgeDir = 0; private stepT = 0; private fly = 0; private air = 0;
+  /** AI */
+  mode: 'follow' | 'stay' | 'none' = 'none';
+  goal: { x: number; z: number; run?: boolean; r?: number } | null = null; face: { x: number; z: number } | null = null;
+  strike: Animal | null = null; private aiT = 2; private side = 1; private windT = -1; private windAt: Animal | null = null; private windHead = false;
+  inCave = false; crowd = false;
+
+  constructor(readonly name: string, public look: Look, readonly pitch: number) { this.model = new HumanModel(look); }
+  put(x: number, z: number, yaw = this.yaw) { this.pos.set(x, ground(x, z), z); this.yaw = yaw; this.goal = null; this.speed = 0; this.knock.set(0, 0, 0); this.sync(); return this; }
+  private sync() { this.model.root.position.copy(this.pos); this.model.root.position.y += this.air; this.model.root.rotation.y = this.yaw; }
+  get busy() { return this.dodgeT < 0.55 || this.staggerT > 0 || this.down; }
+  dist(o: { x: number; z: number }) { return Math.hypot(o.x - this.pos.x, o.z - this.pos.z); }
+  yawTo(o: { x: number; z: number }) { return Math.atan2(o.x - this.pos.x, o.z - this.pos.z); }
+  chest(v = new Vector3()) { return v.copy(this.pos).setY(this.pos.y + 1.05); }
+
+  /** Steer: desired world velocity as heading + speed. */
+  move(dt: number, heading: number, want: number, g: Game) {
+    if (this.pos.y < 0.05 && !this.crowd && !g.has('otter')) want *= 0.62;
+    this.speed = damp(this.speed, want, want > this.speed ? 7 : 11, dt);
+    if (want > 0.05 && !this.aiming) this.yaw = turnTo(this.yaw, heading, 11, dt);
+    this.pos.x += Math.sin(heading) * this.speed * dt; this.pos.z += Math.cos(heading) * this.speed * dt;
+    this.stepT -= this.speed * dt;
+    if (this.stepT < 0 && this.speed > 0.6) {
+      this.stepT = this.crouch ? 0.9 : 1.15; const v = this === g.me ? (this.crouch ? 0.35 : 1) : 0.3;
+      if (!this.crowd) { audio.play(this.pos.y < 0.1 ? 'splash' : g.snowy ? 'snow' : 'step', v); if (this.pos.y < 0.1) g.fx.puff(this.pos, '#cfe3e6', 5, 0.9); else if (g.snowy && this.speed > 3) g.fx.puff(this.pos, '#eef3f8', 2, 0.5); }
+    }
+  }
+  startDodge(heading: number) { if (this.busy) return false; this.dodgeT = 0; this.dodgeDir = heading; this.yaw = heading; this.aiming = false; audio.play('throw', 0.4); return true; }
+  hurt(d: number, from: Vector3, push: number, g: Game) {
+    if (this.down || this.safeT > 0) return false;
+    if (this.dodgeT < 0.45) { if (this === g.me) g.clearEye(); return false; }
+    if (this !== g.me) d *= 0.6; d *= g.has('hide') ? 0.88 : 1;
+    this.hp -= d; this.staggerT = 0.35 + push * 0.045; this.safeT = 0.9; this.aiming = false; this.windT = -1;
+    const a = Math.atan2(this.pos.x - from.x, this.pos.z - from.z); this.knock.set(Math.sin(a) * push, 0, Math.cos(a) * push); this.fly = push > 9 ? 4.5 : 0;
+    audio.play('hurt'); g.fx.puff(this.chest(), '#8a2f1c', 7, 1.4); if (this === g.me) g.jolt(0.5 + d / 60);
+    if (this.hp <= 0) { this.hp = 0; this.torch = 0; this.down = true; this.downT = 0; }
+    return true;
+  }
+  /** Swap in an older body, keeping the actor. */
+  grow(look: Look, g: Game) { if (look === this.look) return; g.scene.remove(this.model.root); this.look = look; this.model = new HumanModel(look); g.scene.add(this.model.root); this.sync(); }
+  revive(hp = 45) { this.down = false; this.hp = Math.max(this.hp, hp); this.safeT = 2; }
+
+  update(dt: number, g: Game) {
+    this.throwT += dt; this.jabT += dt; this.dodgeT += dt; this.staggerT -= dt; this.safeT -= dt;
+    this.aimT = this.aiming ? this.aimT + dt : 0;
+    if (this.dodgeT < 0.55) { const v = (g.has('crag') ? 8.6 : 7.4) * Math.cos((this.dodgeT / 0.55) * 1.2); this.pos.x += Math.sin(this.dodgeDir) * v * dt; this.pos.z += Math.cos(this.dodgeDir) * v * dt; }
+    if (this.knock.lengthSq() > 0.01) { this.pos.addScaledVector(this.knock, dt); this.knock.multiplyScalar(Math.exp(-3.2 * dt)); }
+    if (this.fly || this.air > 0) { this.air += this.fly * dt; this.fly -= 14 * dt; if (this.air <= 0) { this.air = 0; this.fly = 0; audio.play('ground'); g.fx.puff(this.pos, g.snowy ? '#eef3f8' : '#8d7a58', 9, 1.6); } }
+    if (this !== g.me || g.auto) this.think(dt, g);
+    else if (this.busy) this.speed = damp(this.speed, 0, 9, dt);
+    this.pos.x = clamp(this.pos.x, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z, -LIMIT, LIMIT);
+    if (!this.crowd) this.inCave = g.flora.collide(this.pos, 0.36);
+    this.pos.y = Math.max(ground(this.pos.x, this.pos.z), -0.55);
+    if (this.down && !this.crowd) { this.downT += dt; if (this !== g.me && !g.me.down && this.downT > 9) this.revive(40); }
+    const p = this.pose, m = this.model;
+    p.aim = this.aiming && this.throwT > 0.4; p.throwT = this.throwT; p.jabT = this.jabT; p.dodgeT = this.dodgeT; p.down = this.down; p.stagger = this.staggerT > 0; p.crouch = this.crouch && !this.down; p.torch = this.torch > 0; if (this.torch > 0) { this.torch -= dt; const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } p.pitch = this.aimPitch;
+    const has = this.armed === 'spear' && this.spears > 0;
+    m.spearHand.visible = has && this.drawn && this.throwT > 0.45 && !p.sit; m.spearWrap.visible = has && (!this.drawn || this.spears > 1 || !!p.sit);
+    this.sync(); m.animate(dt, this.busy ? 0 : this.speed, p);
+  }
+
+  /** Walk a goal; returns true on arrival. */
+  private walk(dt: number, g: Game) {
+    const q = this.goal!; const d = this.dist(q), r = q.r ?? 0.5;
+    if (d < r) { this.move(dt, this.yaw, 0, g); return true; }
+    this.move(dt, this.yawTo(q), q.run ? Math.min(6, 2.2 + d) : Math.min(this.crouch ? 1.4 : 1.9, 0.5 + d), g); return false;
+  }
+  private think(dt: number, g: Game) {
+    if (this.busy) { this.speed = damp(this.speed, 0, 8, dt); return; }
+    if (this.windT >= 0) { this.wind(dt, g); return; }
+    if (this.goal) { if (this.walk(dt, g)) { this.goal = null; if (this.face) this.yaw = turnTo(this.yaw, this.yawTo(this.face), 8, dt); } return; }
+    if (this.mode === 'none' || this.mode === 'stay') { this.move(dt, this.yaw, 0, g); if (this.face) this.yaw = turnTo(this.yaw, this.yawTo(this.face), 6, dt); return; }
+    // Follow, and fight when something comes for either of them.
+    const me = g.me; this.crouch = me.crouch && this.dist(me.pos) < 9;
+    const foe = this.strike && !this.strike.dead ? this.strike : g.foeNear(this.pos, 24);
+    if (this.strike?.dead) this.strike = null;
+    if (foe) {
+      this.drawn = true; this.crouch = false;
+      const d = this.dist(foe.pos), want = foe.stats.len > 1 ? 14 : 8.5;
+      this.aiT -= dt;
+      if (foe.charging && d < 9 && Math.random() < dt * 2.4) { this.startDodge(this.yawTo(foe.pos) + (Math.PI / 2) * this.side); this.side *= -1; return; }
+      const call = foe === this.strike;
+      if ((this.aiT < 0 || call) && d < (call ? 30 : 17) && d > 2 && (this.armed !== 'spear' || this.spears > 0)) { this.windT = 0; this.windAt = foe; this.windHead = call; this.strike = null; this.aiT = this.armed === 'spear' ? 4.6 + Math.random() * 2 : 2.6; return; }
+      if (call && d >= 30) { this.move(dt, this.yawTo(foe.pos), 5.4, g); return; }
+      const lost = this.armed === 'spear' && this.spears === 0 ? g.spearOf(this) : null;
+      if (lost && this.dist(lost) < 14) { this.move(dt, this.yawTo(lost), 5, g); return; }
+      const a = this.yawTo(foe.pos), off = d < want - 1.5 ? Math.PI * 0.85 : d > want + 3 ? 0.2 : Math.PI / 2;
+      this.move(dt, a + off * this.side, d < want - 1.5 ? 4.6 : 2.4, g); if (Math.random() < dt * 0.4) this.side *= -1;
+      return;
+    }
+    if (!g.duel) this.drawn = me.drawn && me.aiming;
+    const d = this.dist(me.pos), a = me.yaw + 2.5; const tx = me.pos.x + Math.sin(a) * 2.3, tz = me.pos.z + Math.cos(a) * 2.3;
+    if (d > 75) { this.put(me.pos.x - Math.sin(g.cam.yaw) * 9, me.pos.z - Math.cos(g.cam.yaw) * 9); return; }
+    const e = Math.hypot(tx - this.pos.x, tz - this.pos.z);
+    if (e > 1.6 || (e > 0.7 && this.speed > 0.4)) this.move(dt, Math.atan2(tx - this.pos.x, tz - this.pos.z), e > 6 ? 6 : Math.min(me.speed + 0.6, 1.2 + e), g);
+    else { this.move(dt, this.yaw, 0, g); if (Math.abs(wrapAngle(this.yawTo(me.pos) - this.yaw)) > 1.6 && me.speed < 0.2) this.yaw = turnTo(this.yaw, this.yawTo(me.pos), 2, dt); }
+  }
+  private wind(dt: number, g: Game) {
+    const f = this.windAt!; this.windT += dt; this.move(dt, this.yaw, 0, g); this.aiming = true; this.yaw = turnTo(this.yaw, this.yawTo(f.pos), 10, dt);
+    if (f.dead) { this.windT = -1; this.aiming = false; return; }
+    if (this.windT > 0.75) {
+      const at = this.windHead ? f.model.headPos() : f.chest(); const err = this.windHead ? 0.1 : 0.42;
+      const t = this.dist(f.pos) / 27; at.x += f.vel.x * t + (Math.random() - 0.5) * err * 2; at.z += f.vel.z * t + (Math.random() - 0.5) * err * 2; at.y += (Math.random() - 0.5) * err;
+      g.launch(this, at, 1, this.windHead ? f : null); this.windT = -1; this.aiming = false;
+    }
+  }
+}

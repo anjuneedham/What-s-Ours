@@ -1,0 +1,87 @@
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Mesh, NormalBlending, PointLight, Points, ShaderMaterial, Vector3 } from 'three';
+import { TAU } from '../core/math';
+import { Mold, loft } from '../actors/mold';
+import { ground } from './terrain';
+import { GLSL_NOISE, U } from './season';
+
+const N = 700;
+class Pool {
+  pts: Points; private p = new Float32Array(N * 3); private c = new Float32Array(N * 4); private s = new Float32Array(N);
+  private d = Array.from({ length: N }, () => ({ v: new Vector3(), l: 0, m: 1, g: 0, s0: 0, s1: 0, a: 1 })); private i = 0;
+  constructor(add: boolean) {
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(this.p, 3)); g.setAttribute('c', new BufferAttribute(this.c, 4)); g.setAttribute('s', new BufferAttribute(this.s, 1));
+    const m = new ShaderMaterial({
+      transparent: true, depthWrite: false, blending: add ? AdditiveBlending : NormalBlending,
+      vertexShader: 'attribute vec4 c;attribute float s;varying vec4 vc;void main(){vc=c;vec4 q=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*q;gl_PointSize=s*620./max(.5,-q.z);}',
+      fragmentShader: `varying vec4 vc;void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,${add ? '0.' : '.35'},d)*vc.a;if(a<.01)discard;gl_FragColor=vec4(vc.rgb,a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+    });
+    this.pts = new Points(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 12;
+  }
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, col: Color, life: number, s0: number, s1: number, g: number, a: number) {
+    const i = (this.i = (this.i + 1) % N), d = this.d[i]; d.v.set(vx, vy, vz); d.l = d.m = life; d.g = g; d.s0 = s0; d.s1 = s1; d.a = a; this.p.set([x, y, z], i * 3); this.c.set([col.r, col.g, col.b, a], i * 4);
+  }
+  update(dt: number) {
+    for (let i = 0; i < N; i++) {
+      const d = this.d[i]; if (d.l <= 0) { this.s[i] = 0; this.c[i * 4 + 3] = 0; continue; }
+      d.l -= dt; d.v.y -= d.g * dt; this.p[i * 3] += d.v.x * dt; this.p[i * 3 + 1] += d.v.y * dt; this.p[i * 3 + 2] += d.v.z * dt;
+      const t = 1 - d.l / d.m; this.s[i] = d.s0 + (d.s1 - d.s0) * t; this.c[i * 4 + 3] = Math.max(0, d.a * (1 - t));
+    }
+    for (const k of ['position', 'c', 's']) this.pts.geometry.attributes[k].needsUpdate = true;
+  }
+}
+
+export class Fx {
+  group = new Group(); private soft = new Pool(false); private glow = new Pool(true); private snow: Points; snowing = 0; private cs = new Map<string, Color>();
+  constructor(flakes: number) {
+    const g = new BufferGeometry(), p = new Float32Array(flakes * 3); for (let i = 0; i < p.length; i++) p[i] = Math.random() * 44;
+    g.setAttribute('position', new BufferAttribute(p, 3));
+    const m = new ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uEye: U.uEye, amt: { value: 0 } },
+      vertexShader: `uniform float uTime,amt;uniform vec3 uEye;varying float a;void main(){vec3 q=position;float k=fract(position.x*7.31+position.z*3.17);
+       q+=vec3(uTime*(3.+k*2.+amt*5.),-uTime*(1.5+k*1.6),uTime*1.6)+vec3(sin(uTime+k*30.)*.5,0.,cos(uTime*.8+k*20.)*.5);
+       q=mod(q-uEye+22.,44.)-22.+uEye;vec4 v=viewMatrix*vec4(q,1.);a=step(k,amt)*smoothstep(22.,14.,-v.z)*smoothstep(.4,1.5,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=(16.+22.*k)/max(1.,-v.z)*2.;}`,
+      fragmentShader: 'varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;float q=smoothstep(1.,.3,d)*a*.85;if(q<.01)discard;gl_FragColor=vec4(.93,.95,1.,q);}',
+    });
+    this.snow = new Points(g, m); this.snow.frustumCulled = false; this.snow.renderOrder = 13; this.group.add(this.soft.pts, this.glow.pts, this.snow);
+  }
+  private col(c: string) { if (!this.cs.has(c)) this.cs.set(c, new Color(c)); return this.cs.get(c)!; }
+  puff(p: Vector3, c: string, n: number, v: number) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = v * (0.3 + Math.random()); this.soft.emit(p.x, p.y + 0.08, p.z, Math.sin(a) * s, Math.random() * v * 1.2, Math.cos(a) * s, this.col(c), 0.35 + Math.random() * 0.5, 0.05, 0.16 + v * 0.06, 3.5, 0.65); } }
+  flame(x: number, y: number, z: number, k: number) {
+    const a = Math.random() * TAU, r = Math.random() * 0.24 * k;
+    this.glow.emit(x + Math.sin(a) * r, y + 0.1, z + Math.cos(a) * r, -Math.sin(a) * r * 0.8, 0.9 + Math.random() * 1.1 * k, -Math.cos(a) * r * 0.8, this.col(Math.random() < 0.5 ? '#ff7a1c' : '#ffb347'), 0.35 + Math.random() * 0.45 * k, 0.42 * k, 0.05, -0.6, 0.5);
+    if (Math.random() < 0.09) this.glow.emit(x, y + 0.4, z, (Math.random() - 0.5) * 0.9, 1.6 + Math.random(), (Math.random() - 0.5) * 0.9, this.col('#ffcf7a'), 1.5, 0.035, 0.01, -0.3, 1);
+    if (Math.random() < 0.12) this.soft.emit(x, y + 0.9, z, 0.25 + (Math.random() - 0.5) * 0.3, 0.9, (Math.random() - 0.5) * 0.3, this.col('#6d6a66'), 3, 0.25, 1.1, -0.05, 0.16);
+  }
+  update(dt: number) { this.soft.update(dt); this.glow.update(dt); (this.snow.material as ShaderMaterial).uniforms.amt.value = this.snowing; this.snow.visible = this.snowing > 0.01; }
+}
+
+export class Fire {
+  group = new Group(); light = new PointLight('#ff9440', 0, 17, 1.5); fuel = 0; private t = 0;
+  constructor(readonly x: number, readonly z: number, readonly y = ground(x, z), readonly temp = false) {
+    const m = new Mold();
+    for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU; m.add(loft([[-0.09, 0, 0, 0.04], [0, 0.02, 0, 0.11, 0.09], [0.1, 0, 0, 0.05]], 7, 'z'), i % 2 ? '#6b635a' : '#4d4740', [Math.sin(a) * 0.55, 0.04, Math.cos(a) * 0.55], [0, a, 0]); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.05; m.add(loft([[0, 0, 0, 0.05], [0, 0.4, 0.02, 0.045], [0, 0.72, 0, 0.03]], 7), i % 2 ? '#2a1c12' : '#4a3220', [Math.sin(a) * 0.32, 0.02, Math.cos(a) * 0.32], [Math.cos(a) * -0.75, 0, Math.sin(a) * 0.75]); }
+    m.add(loft([[0, 0, 0, 0.42], [0, 0.03, 0, 0.36]], 14), '#1b1512'); this.group.add(m.build(0.3)); this.group.position.set(x, this.y, z);
+    this.light.position.set(0, 0.95, 0); this.group.add(this.light);
+  }
+  get lit() { return this.fuel > 0; }
+  update(dt: number, fx: Fx, keep: number) {
+    this.t += dt; if (this.fuel > 0) this.fuel = Math.max(0, this.fuel - dt * keep); const k = this.lit ? 0.55 + 0.45 * Math.min(1, this.fuel / 60) : 0;
+    this.light.intensity = k * (30 + Math.sin(this.t * 11) * 3 + Math.sin(this.t * 23.7) * 3); if (k && Math.random() < dt * 60) fx.flame(this.x, this.y, this.z, k);
+  }
+}
+
+/** Hoof prints pressed into the ground, brightening with the Tracking skill. */
+export function print(x: number, z: number, yaw: number, size: number) {
+  const m = new Mold(); for (const s of [-1, 1]) m.add(loft([[0, 0, -0.14, 0.03, 0.008], [0, 0, 0, 0.055, 0.012], [0, 0, 0.13, 0.02, 0.006]], 7), '#2a1c10', [s * 0.062, 0, 0], [0, s * 0.08, 0]);
+  const k = m.build(0); k.castShadow = false; k.scale.setScalar(size); k.position.set(x, ground(x, z) + 0.025, z); k.rotation.y = yaw; return k;
+}
+/** A soft column of ochre light over whatever the story is pointing at. */
+export function beacon() {
+  const g = loft([[0, 0, 0, 0.5], [0, 14, 0, 0.35]], 16);
+  const m = new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uTime: U.uTime, a: { value: 1 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;uniform float uTime,a;${GLSL_NOISE} void main(){float k=pow(1.-p.y/14.,2.2)*(.6+.4*vn(vec2(atan(p.x,p.z)*3.,p.y*.8-uTime)));gl_FragColor=vec4(vec3(1.,.55,.2)*k*a*.42,1.);}` });
+  const b = new Mesh(g, m); b.frustumCulled = false; return b;
+}

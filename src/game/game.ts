@@ -1,1184 +1,344 @@
-/**
- * The running game: scene flow, level loading, objectives and rendering.
- */
-
-import { PALETTE, TILE } from '../art/palette';
-import type { GameAssets } from '../art/assets';
-import type { CharacterSet } from '../art/procgen/character';
-import { buildCharacter } from '../art/procgen/character';
-import { AudioBus, type MusicId } from '../core/audio';
+import { ACESFilmicToneMapping, Group, Mesh, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { Animal, type Brain } from '../actors/animal';
+import type { Kind } from '../actors/beast';
+import { GROW, makeSpear } from '../actors/human';
+import { Hunter } from '../actors/hunter';
+import { Mold, ball, loft, spike } from '../actors/mold';
+import { audio, near } from '../core/audio';
 import { Input } from '../core/input';
-import { Rng } from '../core/rng';
-import { Viewport, clamp } from '../core/viewport';
-import { Hud } from '../ui/hud';
-import {
-  drawLevelSelect,
-  drawResults,
-  drawShop,
-  layoutLevelSelect,
-  layoutResults,
-  layoutShop,
-  type LevelSelectView,
-  type ResultsModel,
-  type ShopView,
-} from '../ui/menus';
-import {
-  DialogueBox,
-  drawPause,
-  drawSettings,
-  drawTitle,
-  pauseButtons,
-  settingsButtons,
-  titleButtons,
-} from '../ui/screens';
-import { hitTest, panel, text, type MenuButton } from '../ui/widgets';
-import { createAds, type Ads } from '../store/ads';
-import { createBilling, type Billing } from '../store/billing';
-import { CATALOG, PRODUCT_IDS, findProduct } from '../store/catalog';
-import { buildArea } from './arena';
-import { findCosmetic, lookFor } from './cosmetics';
-import { conversationFor } from './dialogue';
-import { Effects } from './effects';
-import { Enemy, Npc, Pickup, Player, Projectile, type Arena } from './entities';
-import { ALL_LEVELS, REGIONS, objectiveText, totalEnemies, type EnemyGroup, type LevelDef } from './levels';
-import { BASE_STATS, Progress, readSave, writeSave } from './progress';
-import { Run } from './run';
-import { World } from './world';
+import { TAU, clamp, damp, lerp, noise, rng, smooth } from '../core/math';
+import { UI } from '../ui/ui';
+import { Wall, caveSolid, makeCave } from '../world/cave';
+import { Flora } from '../world/flora';
+import { Fire, Fx, beacon } from '../world/fx';
+import { P } from '../world/places';
+import { SEASONS, U, type Season } from '../world/season';
+import { Sky } from '../world/sky';
+import { ground, makeTerrain, makeWater, riverZ } from '../world/terrain';
+import { NOTES, fresh, kitFor, level, load, store, yearOf, type Save, type Skill } from './state';
+import { Story } from './story';
+import { WORDS } from './words';
+import { Birds, CAIRNS, WONDERS, makeCairns, makeWonders } from '../world/wonders';
 
-type Scene = 'title' | 'map' | 'playing' | 'paused' | 'settings' | 'results' | 'shop';
-type Mode = 'campaign' | 'endless';
+export interface Ask { id: string; at: () => { x: number; z: number }; r: number; label: string | (() => string); hold?: number; when?: () => boolean; run: () => void; story?: boolean }
+interface Spear { mesh: Mesh; pos: Vector3; vel: Vector3; owner: Hunter; kind: 'spear' | 'stone'; state: 'fly' | 'stuck' | 'lie'; t: number; dmg: number; on: Animal | null; local: Vector3; sure: Animal | null }
+interface Node { kind: 'berries' | 'wood' | 'flint' | 'willow'; x: number; z: number; mesh: Group; full: boolean; at: number }
 
-interface Hint {
-  text: string;
-  remaining: number;
-}
+const V = () => new Vector3();
+const T1 = V(), T2 = V(), T3 = V();
 
-/** Google's public test unit. Swap for a real one before release. */
-const REWARDED_AD_UNIT = 'ca-app-pub-3940256099942544/5224354917';
+export class Game {
+  scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.1, 1200); gl: WebGLRenderer;
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story;
+  save: Save = load() ?? fresh();
+  denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
+  me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
+  extras: Hunter[] = []; animals: Animal[] = []; wolf: Animal | null = null;
+  fires: Fire[] = []; hearth!: Fire;
+  spears: Spear[] = []; nodes: Node[] = []; asks: Ask[] = []; asking: Ask | null = null; askT = 0;
+  cam = { yaw: Math.PI, pitch: 0.12, dist: 4.4, cut: null as null | { a: Vector3; b: Vector3; la: () => Vector3; lb: () => Vector3; t: number; d: number; fov: number } };
+  food = 90; warm = 95; pain = 0; shake = 0; clock = false; frozen = false; peace = false; pointing = false; pointed = 0; low = false; season: Season = 'summer'; wild = false; running = false;
+  onWipe: (() => void) | null = null; onRestart: (() => void) | null = null; checkpoint = P.caveMouth as { x: number; z: number }; wiping = false;
+  target: (() => { x: number; z: number; y?: number } | null) | null = null; targetText = '';
+  tally: Record<string, number> = {}; clear = 0; slow = 1; private edge = 0; private birds = new Birds(); private cairns = makeCairns();
+  callT = 0; private pressT = -1; private lastStrike = -9; private lastBy: Animal | null = null; private beam = beacon(); private time = 0; private wildT = 40; private slowFrames = 0;
+  private aimPos = V(); private hot: '' | 'body' | 'head' = ''; private hint = new Set<string>();
 
-const VILLAGERS = [
-  { id: 'elder', look: 'elder', name: 'Elder Guabina', wander: 0 },
-  { id: 'gatherer', look: 'gatherer', name: 'Yari', wander: 1.5 },
-  { id: 'fisher', look: 'fisher', name: 'Bahari', wander: 1.2 },
-  { id: 'child', look: 'child', name: 'Ciba', wander: 2 },
-] as const;
-
-export class Game implements Arena {
-  readonly viewport: Viewport;
-  readonly input: Input;
-  readonly audio = new AudioBus();
-  readonly effects: Effects;
-
-  progress = new Progress();
-  run: Run;
-  world!: World;
-  player!: Player;
-  enemies: Enemy[] = [];
-  projectiles: Projectile[] = [];
-  npcs: Npc[] = [];
-  pickups: Pickup[] = [];
-
-  private billing: Billing;
-  private ads: Ads;
-
-  private scene: Scene = 'title';
-  private mode: Mode = 'campaign';
-  private level: LevelDef | null = null;
-  private hud = new Hud();
-  private dialogue = new DialogueBox();
-
-  private menuButtons: MenuButton[] = [];
-  private levelSelect: LevelSelectView | null = null;
-  private shopView: ShopView | null = null;
-  private results: ResultsModel | null = null;
-  private regionIndex = 0;
-  private scroll = 0;
-  private shopNotice: string | null = null;
-  private shopNoticeTimer = 0;
-  private starReveal = 0;
-  private busy = false;
-
-  private cameraX = 0;
-  private cameraY = 0;
-  private elapsed = 0;
-  private lastFrame = 0;
-  private inventoryOpen = false;
-  private hint: Hint | null = null;
-  private hintQueue: string[] = [];
-  private endTimer = 0;
-  private combatTimer = 0;
-  private endlessWave = 0;
-  /** Guards the boss objective against a commander that never found a spawn. */
-  private bossSpawned = false;
-  private endlessTimer = 0;
-  private ctx: CanvasRenderingContext2D;
-
-  /** Built lazily per outfit; each set is ~100 frames of drawing. */
-  private sheetCache = new Map<string, CharacterSet>();
-  /** Reused draw slots, so a full scene does not allocate every frame. */
-  private drawPool: Array<{ y: number; kind: number; index: number }> = [];
-
-  constructor(
-    private readonly canvas: HTMLCanvasElement,
-    private readonly assets: GameAssets,
-  ) {
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) throw new Error('2D canvas context unavailable');
-    this.ctx = ctx;
-    this.viewport = new Viewport(canvas);
-    this.input = new Input(canvas);
-    this.effects = new Effects(assets);
-    this.audio.setManifest(assets.manifest);
-
-    const saved = readSave();
-    if (saved) this.progress.applySave(saved);
-    this.applySettings();
-    this.run = new Run(null, this.progress);
-
-    this.billing = createBilling(new Map(CATALOG.map((p) => [p.id, p.fallbackPrice])));
-    this.ads = createAds({ rewardedUnitId: REWARDED_AD_UNIT, testing: true });
-    void this.initStore();
-
-    window.addEventListener('resize', () => this.viewport.resize());
-    window.addEventListener('orientationchange', () => this.viewport.resize());
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.scene === 'playing') this.setScene('paused');
-      // Silence everything while backgrounded rather than letting the loop run on.
-      void this.audio.setSuspended(document.hidden);
-    });
-
-    // Android's hardware back button, when running inside Capacitor.
-    const capacitorApp = (globalThis as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor?.Plugins
-      ?.App as { addListener?: (event: string, cb: () => void) => void } | undefined;
-    capacitorApp?.addListener?.('backButton', () => this.goBack());
-
-    const unlock = () => void this.audio.unlock();
-    canvas.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
-
-    // A quiet arena sits behind the menus so the screen is never empty.
-    this.loadArena(ALL_LEVELS[0], true);
-    this.setScene('title');
+  constructor(canvas: HTMLCanvasElement) {
+    const small = matchMedia('(pointer: coarse)').matches; this.low = small;
+    this.gl = new WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' }); this.gl.toneMapping = ACESFilmicToneMapping; this.gl.toneMappingExposure = 1.02;
+    this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFSoftShadowMap;
+    this.sky = new Sky(this.scene, small ? 1024 : 2048); this.flora = new Flora(small ? 5200 : 15000); this.fx = new Fx(small ? 1100 : 2600);
+    this.scene.add(this.sky.group, makeTerrain(), makeWater(), makeCave(), this.wall.group, this.flora.group, this.fx.group, this.beam, this.birds.mesh, makeWonders(), ...this.cairns, this.denny.model.root, this.neander.model.root);
+    this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
+    this.makeNodes(); this.ui = new UI(this);
+    this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
+    const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
+    b('bsp', 'attack', true); b('bdo', 'dodge'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
+    this.story = new Story(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
+    this.dressWall();
+    this.scenery(); this.ui.title();
   }
+  /** Something worth looking at behind the title. */
+  scenery() { this.sky.hour = 17.5; this.hearth.fuel = 1e4; this.denny.put(-2.6, -144.4, 0.35); this.neander.put(-1.1, -144.2, 0.1); this.denny.mode = this.neander.mode = 'none'; this.cam.cut = null; }
 
-  start(): void {
-    this.lastFrame = performance.now();
-    requestAnimationFrame(this.frame);
+  begin(over: boolean) { if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.scene.remove(this.wall.group); this.wall = new Wall(); this.scene.add(this.wall.group); } this.running = true; this.jump(this.save.done ? 30 : this.save.chapter); }
+  dressWall() { this.wall.hand('father'); if (this.save.painted) { this.wall.hand('denny'); this.wall.hand('neander'); } for (const id of Object.keys(this.save.words)) this.wall.paint(id); }
+  jump(ch: number) { this.story.start(ch); }
+  quality(l: boolean) { this.low = l; this.resize(); }
+  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, this.low ? 1.1 : 2)); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
+
+  /* ---------- bookkeeping ---------- */
+  reset(ch: number) {
+    kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
+    this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
+    this.ui.cine(false); this.ui.fade(0); this.ui.say(''); this.ui.goal('');
+    const yr = GROW[yearOf(ch)]; this.denny.grow(yr[0], this); this.neander.grow(yr[1], this);
+    for (const h of [this.denny, this.neander]) { h.maxHp = this.vigor(ch); h.hp = h.maxHp; h.torch = 0; h.down = false; h.mode = 'follow'; h.goal = null; h.face = null; h.pose = {}; h.crouch = false; h.aiming = false; h.drawn = false; h.strike = null; }
+    this.me = this.denny; this.mate = this.neander; this.gear(); this.dressWall(); this.keep();
   }
-
-  /**
-   * One step back, wherever we are.
-   *
-   * Wired to Escape and to Android's hardware back button. Play's quality
-   * guidelines expect back to move up a level rather than close the app, and
-   * expect it never to strand the player in a screen with no way out.
-   */
-  goBack(): void {
-    switch (this.scene) {
-      case 'playing':
-        this.setScene('paused');
-        break;
-      case 'paused':
-        this.setScene('playing');
-        break;
-      case 'settings':
-        this.setScene('paused');
-        break;
-      case 'shop':
-      case 'results':
-        this.setScene('map');
-        break;
-      case 'map':
-        this.setScene('title');
-        break;
-      case 'title':
-        break;
-    }
+  vigor(ch = this.save.chapter) { return 90 + yearOf(ch) * 15 + this.save.cairns.length * 3; }
+  has(w: string) { return this.save.wonders.includes(w); }
+  count(k: string, n = 1) { this.tally[k] = (this.tally[k] ?? 0) + n; }
+  /** A roll timed into the blow: the world slows and the next strike is sure. */
+  clearEye() { this.clear = 1.5; this.edge = 4; this.ui.pop('Clear eye'); audio.play('clear'); this.count('clear'); if (!this.hint.has('clear')) { this.hint.add('clear'); this.ui.tip('You rolled through the blow. For a breath everything slows, and your <b>next hit</b> lands half as hard again.', 6); } }
+  gear() {
+    const s = this.save; this.denny.armed = s.dennySpear && (s.chapter > 4 || this.tally.madeSpear) ? 'spear' : 'stone'; this.neander.armed = 'spear'; for (const h of [this.denny, this.neander]) { h.quiver = s.quiver; h.spears = h.armed === 'spear' ? h.quiver : 0; h.model.cloak.visible = s.cloak && s.chapter >= 13; }
   }
+  keep() { this.save.best = Math.max(this.save.best, this.save.chapter); store(this.save); }
+  gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
+  note(id: string) { if (NOTES[id] && !this.save.notes.includes(id)) { this.save.notes.push(id); this.ui.pop('Added to the wall'); this.keep(); } }
+  place(id: string) { if (!this.save.places.includes(id)) { this.save.places.push(id); this.keep(); } }
+  setSeason(s: Season) { this.season = s; const p = SEASONS[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
+  get snowy() { return U.uSnow.value > 0.6; }
+  party() { return this.duo || this.duel ? [this.denny, this.neander] : [this.me]; }
+  nearest(p: Vector3, up = false, not?: Hunter): Hunter { let b = this.me, d = 1e9; for (const h of this.party()) { if (h === not || (up && h.down)) continue; const e = h.dist(p) - (h === this.me ? 2 : 0); if (e < d) { d = e; b = h; } } return b; }
+  foeNear(p: Vector3, r: number) { let b: Animal | null = null, d = r; for (const a of this.animals) if (a.hostile && !a.dead) { const e = a.dist(p); if (e < d) { d = e; b = a; } } return b; }
+  fireNear(p: Vector3, r: number) { return this.fires.find((f) => f.lit && Math.hypot(f.x - p.x, f.z - p.z) < r) ?? null; }
+  /** Predators take turns so a pack stays readable. */
+  mayStrike(a: Animal) { if (this.time - this.lastStrike < 1.5 && this.lastBy !== a) return false; this.lastStrike = this.time; this.lastBy = a; return true; }
+  spawn(k: Kind, b: Brain, x: number, z: number) { const a = new Animal(k, b, x, z); this.animals.push(a); this.scene.add(a.model.root); return a; }
+  remove(a: Animal) { this.scene.remove(a.model.root); this.animals = this.animals.filter((q) => q !== a); if (this.wolf === a) this.wolf = null; for (const s of this.spears) if (s.on === a) { s.on = null; s.state = 'lie'; s.pos.y = ground(s.pos.x, s.pos.z) + 0.05; } }
+  killed(a: Animal) { this.count('kill:' + a.kind); if (a.stats.meat && a.kind !== 'wolf') { const id = 'meat' + Math.random(); this.asks.push({ id, at: () => a.pos, r: 2.4 + a.stats.len, label: `Take meat from the ${a.stats.name.toLowerCase()}`, hold: 0.9, story: true, when: () => a.dead && a.taken < 1, run: () => { a.taken = 1; { const n = a.stats.meat + (this.has('lick') ? 2 : 0); this.save.inv.meat += n; this.count('meat', n); } audio.play('pick'); this.ui.pop('Meat taken'); this.asks = this.asks.filter((q) => q.id !== id); if (this.wolf?.brain === 'pal') this.gain('bond', 1); this.keep(); } }); } }
+  jolt(v: number) { this.shake = Math.min(1.2, this.shake + v); if (v > 0.5) this.pain = Math.min(0.9, this.pain + v * 0.5); }
+  addFire(x: number, z: number, temp = true) { const f = new Fire(x, z, undefined, temp); this.fires.push(f); this.scene.add(f.group); return f; }
+  dropFire(f: Fire) { this.scene.remove(f.group); this.fires = this.fires.filter((q) => q !== f); }
 
-  private async initStore(): Promise<void> {
-    try {
-      await this.billing.init(PRODUCT_IDS);
-      const owned = await this.billing.restore();
-      this.progress.syncEntitlements(owned, (id) => findProduct(id)?.grants ?? []);
-      this.save();
-    } catch (error) {
-      console.warn('[store] unavailable', error);
-    }
-    void this.ads.init();
-  }
-
-  private applySettings(): void {
-    this.audio.musicVolume = this.progress.settings.music;
-    this.audio.sfxVolume = this.progress.settings.sfx;
-    this.audio.muted = this.progress.settings.muted;
-    this.audio.applyVolumes();
-  }
-
-  private save(): void {
-    writeSave(this.progress.toSave());
-  }
-
-  // --- scenes --------------------------------------------------------------
-
-  private setScene(scene: Scene): void {
-    this.scene = scene;
-    this.inventoryOpen = false;
-    this.scroll = 0;
-    this.input.setMenuMode(scene !== 'playing');
-    if (scene !== 'playing') this.input.setButtons([]);
-  }
-
-  private playerSheets(): CharacterSet {
-    const id = this.progress.equipped;
-    let sheets = this.sheetCache.get(id);
-    if (!sheets) {
-      sheets = buildCharacter(lookFor(id));
-      this.sheetCache.set(id, sheets);
-    }
-    return sheets;
-  }
-
-  // --- level loading -------------------------------------------------------
-
-  /**
-   * Builds the arena and places everything in it.
-   *
-   * Spawn points come from the flood fill rather than from the level file, so a
-   * generated layout can never strand an enemy behind rock and make a "defeat
-   * them all" objective impossible.
-   */
-  private loadArena(level: LevelDef | null, backdropOnly = false): void {
-    const seed = level ? level.seed : 90000 + Math.floor(this.endlessWave);
-    const biome = level ? level.biome : 'camp';
-    const size = level ? level.size : 'medium';
-    const name = level ? level.name : 'Endless';
-    const area = buildArea(level?.id ?? 'endless', name, biome, size, seed);
-
-    this.world = new World(area, this.assets);
-    this.effects.clear();
-    this.projectiles = [];
-    this.enemies = [];
-    this.npcs = [];
-    this.pickups = [];
-
-    const startSpot = this.world.findOpenSpot(area.start.tx * TILE, area.start.ty * TILE, 8);
-    this.player = new Player(startSpot.x, startSpot.y, this.run);
-    this.snapCamera();
-    if (backdropOnly) return;
-
-    const rng = new Rng(seed ^ 0x9e37);
-    const reachable = this.world.reachableTiles(startSpot.x, startSpot.y, 9);
-    const taken: Array<{ x: number; y: number }> = [{ x: startSpot.x, y: startSpot.y }];
-
-    const pick = (minFromPlayer: number, minApart: number): { x: number; y: number } | null => {
-      for (let attempt = 0; attempt < 300; attempt++) {
-        const index = reachable[rng.int(0, reachable.length - 1)];
-        const spot = this.world.tileCentre(index);
-        if (Math.hypot(spot.x - startSpot.x, spot.y - startSpot.y) < minFromPlayer) continue;
-        if (taken.some((t) => Math.hypot(t.x - spot.x, t.y - spot.y) < minApart)) continue;
-        taken.push(spot);
-        return spot;
-      }
-      return null;
+  /* ---------- things to gather ---------- */
+  private makeNodes() {
+    const r = rng(808); const put = (kind: Node['kind'], x: number, z: number) => {
+      const m = new Mold(), g = new Group();
+      if (kind === 'berries') { for (let i = 0; i < 34; i++) { const a = r() * TAU, d = 0.3 + r() * 0.3, y = 0.25 + r() * 0.5; m.add(ball(Math.sin(a) * d, y, Math.cos(a) * d, 0.042, 0.042, 0.042, 7), i % 4 ? '#b3201f' : '#d8452e'); } for (let i = 0; i < 46; i++) { const a = r() * TAU, d = r() * 0.5, y = 0.1 + r() * 0.65; m.add(spike([Math.sin(a) * d, y, Math.cos(a) * d], [Math.sin(a) * (d + 0.18), y + 0.06, Math.cos(a) * (d + 0.18)], 0.055, 0.02, 4), i % 3 ? '#4d7a34' : '#6f9440'); } }
+      if (kind === 'wood') for (let i = 0; i < 7; i++) m.add(loft([[-0.62 + r() * 0.2, 0.06, 0, 0.04], [0, 0.09, 0.03, 0.05], [0.62 - r() * 0.2, 0.06, 0, 0.026]], 7, 'z'), i % 2 ? '#7a6048' : '#5a4634', [0, i * 0.045, (r() - 0.5) * 0.3], [0, (r() - 0.5) * 1.3, 0]);
+      if (kind === 'flint') for (let i = 0; i < 6; i++) m.add(loft([[0, 0, 0, 0.13, 0.06], [0.02, 0.13, 0, 0.1, 0.04], [0.04, 0.26, 0.01, 0.02, 0.01]], 5), i % 2 ? '#3a3f45' : '#59616a', [(r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7], [(r() - 0.5) * 1.4, r() * 6, (r() - 0.5) * 1.4]);
+      if (kind === 'willow') for (let i = 0; i < 26; i++) { const a = r() * TAU, h = 0.8 + r() * 0.6; m.add(spike([Math.sin(a) * 0.1, 0, Math.cos(a) * 0.1], [Math.sin(a) * 0.5, h, Math.cos(a) * 0.5], 0.022, 0.1), i % 2 ? '#a9a23f' : '#7c8f3b'); }
+      g.add(m.build(0.3)); g.position.set(x, ground(x, z), z); g.rotation.y = r() * 6; this.scene.add(g); this.nodes.push({ kind, x, z, mesh: g, full: true, at: 0 });
     };
-
-    if (level) {
-      for (const group of level.enemies) this.spawnGroup(group, level.tier, pick);
-      for (const supply of level.pickups) {
-        for (let i = 0; i < supply.count; i++) {
-          const spot = pick(TILE * 3, TILE * 2);
-          if (spot) this.pickups.push(new Pickup(`${level.id}:${supply.item}:${i}`, supply.item, spot.x, spot.y));
-        }
-      }
-      this.bossSpawned = this.enemies.some((e) => e.isBoss);
-      if (level.villagers) {
-        for (const villager of VILLAGERS) {
-          const spot = pick(TILE * 2, TILE * 2.5);
-          if (spot) this.npcs.push(new Npc(villager.id, villager.name, villager.look, spot.x, spot.y, villager.wander));
-        }
-      }
-      this.hintQueue = [...level.hints];
-    } else {
-      this.hintQueue = ['Survive as long as you can. Every fifth wave, the island gives something back.'];
-    }
+    for (const [x, z] of [[-38, 14], [-33, 24], [-52, 12], [-28, 10], [-44, 32], [-22, 20]]) put('berries', x, z);
+    for (const [x, z] of [[-9, -143], [10, -141], [-17, -134], [19, -131], [4, -126], [-25, -124], [28, -122], [-7, -118], [14, -112], [34, -138]]) put('wood', x, z);
+    for (const [x, z] of [[116, -86], [121, -91], [114, -93]]) put('flint', x, z);
+    for (const [x, z] of [[-150, 60], [-160, 48], [-14, 128], [6, 134], [44, 128], [-30, 138], [24, 122]]) put('willow', x, z);
+    for (let i = 0; i < 60; i++) { const x = (r() * 2 - 1) * 210, z = (r() * 2 - 1) * 200; if (ground(x, z) < 1.4 || ground(x, z) > 24 || Math.abs(z - riverZ(x)) < 9 || Math.hypot(x, z + 175) < 32) continue; put(i % 2 ? 'berries' : 'wood', x, z); }
   }
-
-  private spawnGroup(
-    group: EnemyGroup,
-    tier: number,
-    pick: (minFromPlayer: number, minApart: number) => { x: number; y: number } | null,
-  ): void {
-    for (let i = 0; i < group.count; i++) {
-      const spot = pick(TILE * (group.kind === 'commander' ? 9 : 7), TILE * 1.8);
-      if (!spot) continue;
-      this.enemies.push(new Enemy(group.kind, spot.x, spot.y, group.kind === 'commander' ? 5 : 3, tier));
-    }
+  private dress(n: Node) { n.mesh.visible = n.full; }
+  private gatherAsk(): Ask | null {
+    const m = this.me; let b: Node | null = null, d = 2.1; for (const n of this.nodes) if (n.full) { const e = m.dist(n); if (e < d) { d = e; b = n; } } if (!b) return null; const n = b;
+    const text = { berries: 'Pick berries', wood: 'Gather wood', flint: 'Take flint', willow: 'Cut young willow' }[n.kind];
+    return { id: 'n' + n.x, at: () => n, r: 2.1, label: text, hold: n.kind === 'berries' ? 0 : 0.35, run: () => { n.full = false; n.at = this.time; this.dress(n); const inv = this.save.inv; if (n.kind === 'berries') inv.berries += 2; this.count(n.kind); if (n.kind === 'wood') inv.wood += this.has('hearth') ? 3 : 2; if (n.kind === 'flint') inv.stone += 1; if (n.kind === 'willow') inv.willow += 1; audio.play(n.kind === 'flint' ? 'chop' : 'pick'); this.ui.pop({ berries: '+2 berries', wood: this.has('hearth') ? '+3 wood' : '+2 wood', flint: '+1 flint', willow: '+1 willow' }[n.kind]); } };
   }
-
-  private startLevel(level: LevelDef | null): void {
-    this.mode = level ? 'campaign' : 'endless';
-    this.level = level;
-    this.endlessWave = level ? 0 : 1;
-    this.endlessTimer = 0;
-    this.run = new Run(level, this.progress);
-    this.loadArena(level);
-    if (!level) this.releaseEndlessWave();
-    this.endTimer = 0;
-    this.hint = null;
-    this.nextHint();
-    this.setScene('playing');
-  }
-
-  private nextHint(): void {
-    const next = this.hintQueue.shift();
-    if (next) this.hint = { text: next, remaining: 6 };
-  }
-
-  // --- Arena hooks ---------------------------------------------------------
-
-  onEnemyDefeated(enemy: Enemy): void {
-    if (enemy.counted) return;
-    enemy.counted = true;
-    this.run.enemiesDefeated++;
-
-    const levels = this.progress.addXp(enemy.stats.xp);
-    this.effects.text(enemy.x, enemy.y - 44, `+${enemy.stats.xp} XP`, PALETTE.xp);
-    if (levels > 0) {
-      this.audio.play('levelup');
-      this.effects.spawn('levelUp', this.player.x, this.player.y + 6, { overhead: false, duration: 0.9 });
-      this.effects.text(this.player.x, this.player.y - 52, `Level ${this.progress.level}`, PALETTE.gold);
+  private standing(): Ask | null {
+    const m = this.me, inv = this.save.inv;
+    if (this.duo && this.mate.down && m.dist(this.mate.pos) < 2.2) return { id: 'up', at: () => this.mate.pos, r: 2.2, label: `Help ${this.mate.name} up`, hold: 1.2, run: () => this.mate.revive(60) };
+    const f = this.fires.find((q) => m.dist(q) < 2.6);
+    if (f && !this.frozen) {
+      if (f.lit && inv.meat > 0) return { id: 'cook', at: () => f, r: 2.6, label: `Cook meat (${inv.meat})`, hold: 0.8, run: () => { inv.cooked += inv.meat; inv.meat = 0; this.count('cook'); this.gain('fire', 2); audio.play('pick'); } };
+      if (inv.wood > 0 && f.fuel < 150) return { id: 'feed', at: () => f, r: 2.6, label: f.lit ? 'Feed the fire (1 wood)' : 'Light the fire (1 wood)', hold: 0.6, run: () => { inv.wood--; f.fuel += 55; this.count('feed'); this.gain('fire', 1); audio.play('chop'); } };
     }
-  }
-
-  // --- frame ---------------------------------------------------------------
-
-  private frame = (now: number): void => {
-    // Clamp dt so a backgrounded tab cannot teleport entities through walls.
-    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
-    this.lastFrame = now;
-    this.elapsed += dt;
-
-    this.update(dt);
-    this.updateMusic(dt);
-    this.render();
-    this.input.endFrame();
-    requestAnimationFrame(this.frame);
-  };
-
-  private update(dt: number): void {
-    if (this.shopNoticeTimer > 0) {
-      this.shopNoticeTimer -= dt;
-      if (this.shopNoticeTimer <= 0) this.shopNotice = null;
-    }
-
-    switch (this.scene) {
-      case 'title':
-        this.updateMenu(titleButtons(this.viewport, this.progress.totalStars > 0), (id) => {
-          if (id === 'new' || id === 'continue') this.setScene('map');
-        });
-        break;
-
-      case 'map':
-        this.updateLevelSelect();
-        break;
-
-      case 'shop':
-        this.updateShop();
-        break;
-
-      case 'paused':
-        if (this.input.wasPressed('pause')) {
-          this.goBack();
-          return;
-        }
-        this.updateMenu(pauseButtons(this.viewport), (id) => {
-          if (id === 'resume') this.setScene('playing');
-          if (id === 'settings') this.setScene('settings');
-          if (id === 'restart') this.startLevel(this.level);
-          if (id === 'title') {
-            this.save();
-            this.setScene('map');
-          }
-        });
-        break;
-
-      case 'settings':
-        if (this.input.wasPressed('pause')) {
-          this.goBack();
-          return;
-        }
-        this.updateMenu(settingsButtons(this.viewport), (id) => {
-          const settings = this.progress.settings;
-          if (id === 'music') settings.music = stepVolume(settings.music);
-          else if (id === 'sfx') settings.sfx = stepVolume(settings.sfx);
-          else if (id === 'mute') settings.muted = !settings.muted;
-          else if (id === 'back') this.setScene('paused');
-          this.applySettings();
-          this.save();
-        });
-        break;
-
-      case 'results':
-        this.starReveal += dt;
-        this.effects.update(dt);
-        if (this.input.wasPressed('pause')) {
-          this.goBack();
-          return;
-        }
-        this.updateResults();
-        break;
-
-      case 'playing':
-        this.updatePlaying(dt);
-        break;
-    }
-  }
-
-  private updateMenu(buttons: MenuButton[], onPick: (id: string) => void): void {
-    this.menuButtons = buttons;
-    if (this.input.wasPressed('interact')) {
-      const primary = buttons.find((b) => b.primary && !b.disabled) ?? buttons[0];
-      if (primary) {
-        this.audio.play('uiClick');
-        onPick(primary.id);
-        return;
-      }
-    }
-    const tap = this.input.consumeTap();
-    if (!tap) return;
-    const id = hitTest(buttons, tap);
-    if (!id) return;
-    this.audio.play('uiClick');
-    onPick(id);
-  }
-
-  private updateLevelSelect(): void {
-    this.scroll += this.input.consumeScroll();
-    const view = layoutLevelSelect(this.viewport, this.progress, this.regionIndex, this.scroll);
-    this.scroll = -Math.max(0, Math.min(view.maxScroll, -this.scroll));
-    this.levelSelect = view;
-    this.menuButtons = view.buttons;
-
-    if (this.input.wasPressed('pause')) {
-      this.goBack();
-      return;
-    }
-    const tap = this.input.consumeTap();
-    if (!tap) return;
-    const id = hitTest(view.buttons, tap);
-    if (!id) return;
-    this.audio.play('uiClick');
-
-    if (id.startsWith('region:')) {
-      this.regionIndex = Number(id.split(':')[1]);
-      this.scroll = 0;
-      return;
-    }
-    if (id.startsWith('level:')) {
-      const level = ALL_LEVELS.find((l) => l.id === id.slice('level:'.length));
-      if (level && this.progress.isLevelUnlocked(level.id)) this.startLevel(level);
-      return;
-    }
-    if (id === 'shop') this.setScene('shop');
-    if (id === 'endless' && this.progress.endlessUnlocked) this.startLevel(null);
-    if (id === 'title') this.setScene('title');
-  }
-
-  private updateShop(): void {
-    this.scroll += this.input.consumeScroll();
-    const view = layoutShop(this.viewport, this.progress, this.billing.prices(), this.scroll);
-    this.scroll = -Math.max(0, Math.min(view.maxScroll, -this.scroll));
-    this.shopView = view;
-    this.menuButtons = view.buttons;
-
-    if (this.input.wasPressed('pause')) {
-      this.goBack();
-      return;
-    }
-    const tap = this.input.consumeTap();
-    if (!tap || this.busy) return;
-    const id = hitTest(view.buttons, tap);
-    if (!id) return;
-    this.audio.play('uiClick');
-
-    if (id === 'back') {
-      this.setScene('map');
-      return;
-    }
-    if (id === 'restore') {
-      void this.restorePurchases();
-      return;
-    }
-    if (id.startsWith('buy:')) {
-      void this.purchase(id.slice('buy:'.length));
-      return;
-    }
-    if (id.startsWith('cosmetic:')) {
-      this.handleCosmetic(id.slice('cosmetic:'.length));
-    }
-  }
-
-  private handleCosmetic(cosmeticId: string): void {
-    const cosmetic = findCosmetic(cosmeticId);
-    if (this.progress.isCosmeticUnlocked(cosmetic)) {
-      this.progress.equip(cosmetic.id);
-      this.notify(`Wearing ${cosmetic.name}`);
-      this.save();
-      return;
-    }
-    if (cosmetic.unlock.kind === 'shells') {
-      if (this.progress.buyCosmetic(cosmetic)) {
-        this.progress.equip(cosmetic.id);
-        this.notify(`${cosmetic.name} unlocked`);
-        this.save();
-      } else {
-        this.notify(`Not enough shells — you need ${cosmetic.unlock.shells}.`);
-      }
-      return;
-    }
-    if (cosmetic.unlock.kind === 'stars') {
-      this.notify(`Earn ${cosmetic.unlock.stars} stars to unlock this.`);
-      return;
-    }
-    if (cosmetic.unlock.kind === 'entitlement') void this.purchase(cosmetic.unlock.id);
-  }
-
-  private async purchase(productId: string): Promise<void> {
-    const product = findProduct(productId);
-    if (!product) return;
-    this.busy = true;
-    this.notify('Contacting the store…', 30);
-    try {
-      const result = await this.billing.purchase(productId);
-      if (result.status === 'owned') {
-        this.progress.grant(product.grants);
-        this.save();
-        this.notify(`${product.title} unlocked. Thank you.`);
-      } else if (result.status === 'cancelled') {
-        this.notify('Purchase cancelled.');
-      } else if (result.status === 'pending') {
-        this.notify('Purchase pending. It will unlock once it clears.');
-      } else {
-        this.notify(result.message ?? 'The store is unavailable right now.');
-      }
-    } catch (error) {
-      this.notify(error instanceof Error ? error.message : 'Purchase failed.');
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  private async restorePurchases(): Promise<void> {
-    this.busy = true;
-    this.notify('Restoring…', 30);
-    try {
-      const owned = await this.billing.restore();
-      this.progress.syncEntitlements(owned, (id) => findProduct(id)?.grants ?? []);
-      this.save();
-      this.notify(owned.length > 0 ? `Restored ${owned.length} purchase(s).` : 'No purchases found on this account.');
-    } catch {
-      this.notify('Could not reach the store.');
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  private notify(message: string, seconds = 4): void {
-    this.shopNotice = message;
-    this.shopNoticeTimer = seconds;
-  }
-
-  // --- playing -------------------------------------------------------------
-
-  private updatePlaying(dt: number): void {
-    this.progress.playtimeSeconds += dt;
-    this.run.elapsed += dt;
-    this.effects.update(dt);
-
-    if (this.input.wasPressed('pause')) {
-      this.setScene('paused');
-      return;
-    }
-
-    if (this.dialogue.active) {
-      this.dialogue.update(dt);
-      if (this.input.consumeTap() || this.input.wasPressed('interact')) {
-        if (this.dialogue.advance() === 'end') this.dialogue.close();
-      }
-      for (const npc of this.npcs) npc.update(0, this.world);
-      return;
-    }
-
-    if (this.input.wasPressed('inventory')) {
-      this.inventoryOpen = !this.inventoryOpen;
-      this.audio.play('uiClick');
-    }
-    if (this.inventoryOpen) {
-      if (this.input.consumeTap()) this.inventoryOpen = false;
-      return;
-    }
-
-    const nearby = this.nearestNpc();
-    if (nearby && (this.input.wasPressed('interact') || this.input.consumeTap())) {
-      nearby.lookAt(this.player.x, this.player.y);
-      this.dialogue.open(conversationFor(nearby.id, nearby.name, this.progress));
-      return;
-    }
-
-    this.player.update(dt, this.input, this);
-    for (const enemy of this.enemies) enemy.update(dt, this);
-    for (const npc of this.npcs) npc.update(dt, this.world);
-    for (const pickup of this.pickups) pickup.update(dt, this);
-    for (const bolt of this.projectiles) bolt.update(dt, this);
-
-    this.enemies = this.enemies.filter((e) => !e.expired);
-    this.projectiles = this.projectiles.filter((b) => b.alive);
-    this.pickups = this.pickups.filter((p) => !p.taken);
-
-    this.releaseWaves(dt);
-    this.updateCamera(dt);
-
-    if (this.hint) {
-      this.hint.remaining -= dt;
-      if (this.hint.remaining <= 0) {
-        this.hint = null;
-        this.nextHint();
-      }
-    }
-
-    if (this.player.dead) {
-      this.endTimer += dt;
-      if (this.endTimer > 1.6) this.finishLevel(false);
-      return;
-    }
-    if (this.run.complete) {
-      this.endTimer += dt;
-      if (this.endTimer > 2.2) this.finishLevel(true);
-      return;
-    }
-    this.endTimer = 0;
-    this.checkObjective();
-  }
-
-  /** Timed reinforcements for survive levels, and the endless ladder. */
-  private releaseWaves(dt: number): void {
-    if (this.mode === 'endless') {
-      this.endlessTimer -= dt;
-      const cleared = this.enemies.every((e) => e.dead);
-      if (cleared || this.endlessTimer <= 0) {
-        this.endlessWave++;
-        this.releaseEndlessWave();
-      }
-      return;
-    }
-    const level = this.level;
-    if (!level) return;
-    while (this.run.wavesReleased < level.waves.length && level.waves[this.run.wavesReleased].at <= this.run.elapsed) {
-      const wave = level.waves[this.run.wavesReleased];
-      this.run.wavesReleased++;
-      for (const group of wave.groups) {
-        this.spawnAwayFromPlayer(group, level.tier, level.seed ^ (this.run.wavesReleased * 7919));
-      }
-      this.effects.text(this.player.x, this.player.y - 60, 'More coming', PALETTE.danger);
-      this.audio.play('enemyAttack');
-    }
-  }
-
-  private releaseEndlessWave(): void {
-    const wave = this.endlessWave;
-    // Ramp: more bodies, then harder bodies, with a commander every fifth wave.
-    const tier = 1 + Math.floor(wave / 4) * 0.5;
-    const soldiers = 2 + Math.floor(wave * 0.7);
-    const archers = Math.floor(wave / 3);
-    this.spawnAwayFromPlayer({ kind: 'soldier', count: soldiers }, tier, wave * 104729 + 1);
-    if (archers > 0) this.spawnAwayFromPlayer({ kind: 'crossbowman', count: archers }, tier, wave * 104729 + 2);
-    if (wave % 5 === 0) this.spawnAwayFromPlayer({ kind: 'commander', count: 1 }, tier, wave * 104729 + 3);
-    this.endlessTimer = 26;
-    this.effects.text(this.player.x, this.player.y - 60, `Wave ${wave}`, PALETTE.gold);
-  }
-
-  private spawnAwayFromPlayer(group: EnemyGroup, tier: number, seed: number): void {
-    const reachable = this.world.reachableTiles(this.player.x, this.player.y, 9);
-    if (reachable.length === 0) return;
-    const rng = new Rng(seed ^ group.count);
-    for (let i = 0; i < group.count; i++) {
-      for (let attempt = 0; attempt < 120; attempt++) {
-        const spot = this.world.tileCentre(reachable[rng.int(0, reachable.length - 1)]);
-        // Far enough not to appear on top of the player, close enough to matter.
-        const d = Math.hypot(spot.x - this.player.x, spot.y - this.player.y);
-        if (d < TILE * 7 || d > TILE * 18) continue;
-        this.enemies.push(new Enemy(group.kind, spot.x, spot.y, 3, tier));
-        break;
-      }
-    }
-  }
-
-  private checkObjective(): void {
-    const level = this.level;
-    if (!level) return;
-    const objective = level.objective;
-    let done = false;
-
-    switch (objective.kind) {
-      case 'clear':
-        done = this.run.wavesReleased >= level.waves.length && this.enemies.every((e) => e.dead);
-        break;
-      case 'boss':
-        done = this.bossSpawned && this.enemies.filter((e) => e.isBoss).every((e) => e.dead);
-        break;
-      case 'survive':
-        done = this.run.elapsed >= objective.seconds;
-        break;
-      case 'collect':
-        done = this.run.count(objective.item) >= objective.count;
-        break;
-    }
-
-    if (!done) return;
-    this.run.complete = true;
-    this.player.celebrate();
-    this.audio.play('questComplete');
-    this.endTimer = 0;
-  }
-
-  private finishLevel(victory: boolean): void {
-    const level = this.level;
-    this.starReveal = 0;
-
-    if (this.mode === 'endless') {
-      const reached = Math.max(0, this.endlessWave - 1);
-      const best = Math.max(this.progress.endlessBestWave, reached);
-      const shells = reached * 8;
-      this.progress.endlessBestWave = best;
-      this.progress.shells += shells;
-      this.save();
-      this.results = {
-        levelName: 'Endless',
-        victory: false,
-        stars: 0,
-        newStars: 0,
-        seconds: this.run.elapsed,
-        parSeconds: 0,
-        shellsEarned: shells,
-        levelsGained: 0,
-        canRevive: false,
-        hasNext: false,
-        endlessWave: reached,
-        endlessBest: best,
-      };
-      this.setScene('results');
-      return;
-    }
-
-    if (!level) return;
-    const stars = victory ? this.run.stars() : 0;
-    const gained = victory ? this.progress.applyResult(level, stars, this.run.elapsed) : { newStars: 0, shells: 0 };
-    this.save();
-
-    this.results = {
-      levelName: level.name,
-      victory,
-      stars,
-      newStars: gained.newStars,
-      seconds: this.run.elapsed,
-      parSeconds: level.parSeconds,
-      shellsEarned: gained.shells,
-      levelsGained: 0,
-      canRevive: !victory && this.run.revives < 1 && this.ads.isReady('revive'),
-      hasNext: this.nextLevel() !== null,
-    };
-    this.audio.play(victory ? 'questComplete' : 'defeat');
-    this.setScene('results');
-  }
-
-  private nextLevel(): LevelDef | null {
-    const level = this.level;
-    if (!level) return null;
-    const region = REGIONS.find((r) => r.id === level.region);
-    if (!region) return null;
-    const index = region.levels.findIndex((l) => l.id === level.id);
-    const next = region.levels[index + 1];
-    if (next) return next;
-    const regionIndex = REGIONS.indexOf(region);
-    const following = REGIONS[regionIndex + 1];
-    if (following && this.progress.ownsRegion(following.id)) return following.levels[0];
+    if (f?.lit && inv.wood > 0 && m.torch < 20 && this.save.chapter >= 5) return { id: 'torch', at: () => f, r: 2.6, label: 'Light a torch (1 wood)', hold: 0.5, run: () => { inv.wood--; m.torch = 100; this.count('torch'); audio.play('chop'); if (!this.hint.has('torch')) { this.hint.add('torch'); this.ui.tip('Hunters in the dark keep their distance from a torch. It burns out.'); } } };
+    if (inv.wood >= 3 && !f && !m.inCave && !this.frozen && (this.warm < 60 || this.sky.night > 0.5) && !this.fireNear(m.pos, 14) && m.pos.y > 0.6 && !this.foeNear(m.pos, 20)) return { id: 'camp', at: () => m.pos, r: 1, label: 'Make a fire here (3 wood)', hold: 1.1, run: () => { inv.wood -= 3; const old = this.fires.filter((q) => q.temp); if (old.length > 2) this.dropFire(old[0]); const n = this.addFire(m.pos.x + Math.sin(m.yaw) * 1.5, m.pos.z + Math.cos(m.yaw) * 1.5); n.fuel = 110; this.gain('fire', 3); audio.play('chop'); } };
     return null;
   }
-
-  private updateResults(): void {
-    const model = this.results;
-    if (!model) return;
-    const buttons = layoutResults(this.viewport, model);
-    this.updateMenu(buttons, (id) => {
-      if (id === 'retry') this.startLevel(this.level);
-      if (id === 'map') this.setScene('map');
-      if (id === 'next') {
-        const next = this.nextLevel();
-        if (next) this.startLevel(next);
-        else this.setScene('map');
-      }
-      if (id === 'revive') void this.watchAdAndRevive();
-    });
+  eat() {
+    const i = this.save.inv, m = this.me, x = this.has('honey') ? 1.35 : 1; if (this.food > 96 && m.hp > m.maxHp - 4) { this.ui.pop('Not hungry'); return; }
+    if (i.cooked) { i.cooked--; this.food += 34 * x; m.hp += 34 * x; this.warm += 6; } else if (i.berries) { i.berries--; this.food += 9 * x; m.hp += 7 * x; } else if (i.meat) { i.meat--; this.food += 14; m.hp += 2; } else { this.ui.pop('Nothing to eat'); return; }
+    this.food = Math.min(100, this.food); m.hp = Math.min(m.maxHp, m.hp); audio.play('pick'); this.count('eat');
   }
 
-  private async watchAdAndRevive(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      const earned = await this.ads.show('revive');
-      if (!earned) {
-        this.notify('No reward this time — the ad did not finish.');
-        return;
-      }
-      this.run.revive();
-      this.player.standAgain(this.run);
-      this.endTimer = 0;
-      this.effects.spawn('heal', this.player.x, this.player.y - 10);
-      this.setScene('playing');
-    } finally {
-      this.busy = false;
-    }
+  /* ---------- spears ---------- */
+  launch(h: Hunter, at: Vector3, power: number, sure: Animal | null = null) {
+    const stone = h.armed !== 'spear'; if (!stone && h.spears < 1) return; if (!stone) h.spears--;
+    h.throwT = 0; h.aiming = false; audio.play('throw', h === this.me ? 1 : 0.5);
+    const from = T1.set(h.pos.x + Math.sin(h.yaw) * 0.45 - Math.cos(h.yaw) * 0.25, h.pos.y + 1.55, h.pos.z + Math.cos(h.yaw) * 0.45 + Math.sin(h.yaw) * 0.25).clone();
+    const d = from.distanceTo(at), v = lerp(19, 29, power), t = d / v, vel = at.clone().sub(from).divideScalar(Math.max(t, 0.02)); vel.y += 4.9 * t;
+    const mesh = stone ? new Mold().add(ball(0, 0, 0, 0.055, 0.045, 0.06, 7), '#6d6a64').build(0.2) : makeSpear(); this.scene.add(mesh);
+    const lv = level(this.save.skills.aim); this.spears.push({ mesh, pos: from, vel, owner: h, kind: stone ? 'stone' : 'spear', state: 'fly', t: 0, dmg: (stone ? 7 : 21) * lerp(0.55, 1, power) * (1 + lv * 0.07) * (stone ? 1 : [1, 1, 1.18, 1.42, 1.65][this.save.tier]) * (this.has('star') ? 1.12 : 1), on: null, local: V(), sure });
   }
-
-  private nearestNpc(): Npc | null {
-    let best: Npc | null = null;
-    let bestDist = 38;
-    for (const npc of this.npcs) {
-      const d = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
-      if (d < bestDist) {
-        best = npc;
-        bestDist = d;
-      }
+  spearOf(h: Hunter) { const s = this.spears.find((q) => q.owner === h && q.kind === 'spear' && q.state === 'lie'); return s ? s.pos : null; }
+  /** Distance along a segment to a sphere, or null. */
+  private pierce(a: Vector3, dir: Vector3, len: number, c: Vector3, r: number) { const o = T3.subVectors(c, a), t = o.dot(dir), q = o.lengthSq() - t * t; if (q > r * r || t < -r) return null; const e = t - Math.sqrt(r * r - q); return e > len ? null : Math.max(0, e); }
+  private hitTest(a: Vector3, dir: Vector3, len: number, pad = 0): { an: Animal; head: boolean; t: number } | null {
+    let best: { an: Animal; head: boolean; t: number } | null = null;
+    for (const an of this.animals) {
+      if (an.dead || an.brain === 'pal' || an.brain === 'hurtwolf' || an.dist(a) > len + 6) continue;
+      const h = this.pierce(a, dir, len, an.model.headPos(T2), an.stats.head + pad); if (h !== null && (!best || h - 0.35 < best.t)) best = { an, head: true, t: h };
+      for (const c of an.bodies()) { const b = this.pierce(a, dir, len, c, an.stats.body + pad); if (b !== null && (!best || b < best.t - (best.an === an && best.head ? 0.55 : 0))) best = { an, head: false, t: b }; }
     }
     return best;
   }
-
-  // --- camera and music ----------------------------------------------------
-
-  private cameraTarget(): { x: number; y: number } {
-    const viewW = this.viewport.viewWorldWidth;
-    const viewH = this.viewport.viewWorldHeight;
-    return {
-      x: clamp(this.player.x - viewW / 2, 0, Math.max(0, this.world.widthPx - viewW)),
-      y: clamp(this.player.y - viewH / 2, 0, Math.max(0, this.world.heightPx - viewH)),
-    };
+  private strikeHit(an: Animal, head: boolean, dmg: number, by: Hunter) {
+    const s = this.save.skills, hl = level(s.head); let d = head ? dmg * (2.3 + hl * 0.2 + (this.has('ochre') ? 0.3 : 0)) : dmg; if (an.open) d *= 1.3; if (an.stats.len > 0.7 && this.has('bones')) d *= 1.2; if (by === this.me && this.edge > 0) { d *= 1.5; this.edge = 0; } if (head) this.count('head'); this.count('hit'); if (an.stats.hp > 1e6) this.count('mammoth'); an.hurt(d, head, by, this);
+    if (head) { this.ui.pop('Head', true); this.shake += 0.12; if (by === this.me) this.gain('head', 2); } else if (by === this.me && !an.dead && an.stats.hp < 1e6 && !this.hint.has('hide')) { this.hint.add('hide'); this.ui.tip('The hide turns most of it. <b>The head</b> takes far more harm.'); }
+    if (by === this.me && by.armed === 'spear') this.gain('aim', 1);
   }
-
-  private snapCamera(): void {
-    const target = this.cameraTarget();
-    this.cameraX = target.x;
-    this.cameraY = target.y;
-  }
-
-  private updateCamera(dt: number): void {
-    const target = this.cameraTarget();
-    // Critically damped follow: quick, but never snaps on a single fast step.
-    const k = 1 - Math.exp(-11 * dt);
-    this.cameraX += (target.x - this.cameraX) * k;
-    this.cameraY += (target.y - this.cameraY) * k;
-  }
-
-  private updateMusic(dt: number): void {
-    let track: MusicId;
-    if (this.scene === 'title' || this.scene === 'map' || this.scene === 'shop') track = 'menu';
-    else if (this.scene === 'results') track = this.results?.victory ? 'victory' : 'gameover';
-    else {
-      const threatened = this.enemies.some(
-        (e) => !e.dead && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 220,
-      );
-      this.combatTimer = threatened ? 2.5 : Math.max(0, this.combatTimer - dt);
-      track = this.combatTimer > 0 ? 'combat' : this.world.def.music;
-    }
-    this.audio.playMusic(track);
-  }
-
-  // --- rendering -----------------------------------------------------------
-
-  private render(): void {
-    const ctx = this.ctx;
-    const vp = this.viewport;
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PALETTE.outline;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
-
-    if (this.scene === 'title') {
-      drawTitle(ctx, vp, this.menuButtons, this.elapsed);
-      return;
-    }
-
-    if (this.scene === 'map' || this.scene === 'shop') {
-      // The live arena, blurred behind a scrim, keeps the menus in the world.
-      this.renderWorld(ctx);
-      ctx.save();
-      ctx.fillStyle = 'rgba(13, 31, 38, 0.86)';
-      ctx.fillRect(0, 0, vp.width, vp.height);
-      ctx.restore();
-      if (this.scene === 'map' && this.levelSelect) {
-        drawLevelSelect(ctx, vp, this.levelSelect, this.progress, this.assets);
-      }
-      if (this.scene === 'shop' && this.shopView) {
-        drawShop(ctx, vp, this.shopView, this.progress, this.assets, this.billing.label, this.shopNotice);
-      }
-      return;
-    }
-
-    this.renderWorld(ctx);
-
-    const overlay = this.scene === 'results';
-    if (!overlay) {
-      const live = this.scene === 'playing' && !this.dialogue.active && !this.inventoryOpen;
-      const nearby = live ? this.nearestNpc() : null;
-      this.hud.layout(vp, this.input, nearby !== null, live ? 'full' : 'minimal');
-      const boss = this.enemies.find((e) => e.isBoss && !e.dead);
-      this.hud.draw(
-        ctx,
-        vp,
-        {
-          run: this.run,
-          progress: this.progress,
-          areaName: this.world.def.name,
-          objective: this.objectiveLine(),
-          abilityReady: 1 - this.player.abilityCooldown / BASE_STATS.abilityCooldown,
-          interactLabel: nearby ? `Talk to ${nearby.name}` : null,
-          inventoryOpen: this.inventoryOpen,
-          boss: boss ? { name: 'Expedition Commander', fraction: boss.healthFraction } : null,
-        },
-        this.input,
-        this.assets,
-      );
-      this.dialogue.draw(ctx, vp);
-      this.drawHint(ctx);
-    }
-
-    if (this.scene === 'paused') drawPause(ctx, vp, this.menuButtons);
-    if (this.scene === 'settings') {
-      drawSettings(ctx, vp, this.menuButtons, {
-        musicVolume: this.progress.settings.music,
-        sfxVolume: this.progress.settings.sfx,
-        muted: this.progress.settings.muted,
-      });
-    }
-    if (this.scene === 'results' && this.results) {
-      drawResults(ctx, vp, this.menuButtons, this.results, this.starReveal);
-    }
-  }
-
-  private objectiveLine(): string {
-    if (this.mode === 'endless') return `Wave ${this.endlessWave}  ·  best ${this.progress.endlessBestWave}`;
-    const level = this.level;
-    if (!level) return '';
-    switch (level.objective.kind) {
-      case 'clear':
-        return `Drive them out  ${this.run.enemiesDefeated}/${totalEnemies(level)}`;
-      case 'collect':
-        return objectiveText(level, this.run.count(level.objective.item));
-      case 'survive':
-        return objectiveText(level, this.run.elapsed);
-      default:
-        return objectiveText(level, 0);
-    }
-  }
-
-  private renderWorld(ctx: CanvasRenderingContext2D): void {
-    const vp = this.viewport;
-    const shake = this.effects.shakeOffset;
-    const camX = this.cameraX + shake.x;
-    const camY = this.cameraY + shake.y;
-
-    ctx.save();
-    ctx.scale(vp.zoom, vp.zoom);
-    ctx.translate(-camX, -camY);
-
-    this.world.drawGround(ctx, camX, camY, vp.viewWorldWidth, vp.viewWorldHeight);
-    this.effects.draw(ctx, false);
-
-    // One painter's pass over everything standing on the ground. Slots are
-    // pooled because this runs every frame with a few hundred entries.
-    const top = camY - 120;
-    const bottom = camY + vp.viewWorldHeight + 120;
-    const left = camX - 120;
-    const right = camX + vp.viewWorldWidth + 120;
-    let count = 0;
-    const push = (y: number, kind: number, index: number) => {
-      const slot = this.drawPool[count];
-      if (slot) {
-        slot.y = y;
-        slot.kind = kind;
-        slot.index = index;
-      } else {
-        this.drawPool.push({ y, kind, index });
-      }
-      count++;
-    };
-
-    const props = this.world.props;
-    for (let i = 0; i < props.length; i++) {
-      const prop = props[i];
-      if (prop.y < top || prop.y > bottom + 96 || prop.x < left - 96 || prop.x > right + 96) continue;
-      push(prop.y, 0, i);
-    }
-    for (let i = 0; i < this.pickups.length; i++) {
-      const p = this.pickups[i];
-      if (p.y >= top && p.y <= bottom) push(p.y, 1, i);
-    }
-    for (let i = 0; i < this.npcs.length; i++) {
-      const n = this.npcs[i];
-      if (n.y >= top && n.y <= bottom) push(n.y, 2, i);
-    }
-    for (let i = 0; i < this.enemies.length; i++) {
-      const e = this.enemies[i];
-      if (e.y < top || e.y > bottom) continue;
-      // Fallen troops lie beneath anyone still standing.
-      push(e.dead ? e.y - 10000 : e.y, 3, i);
-    }
-    push(this.player.y, 4, 0);
-
-    const order = this.drawPool.slice(0, count);
-    order.sort((a, b) => a.y - b.y);
-
-    const sheets = this.playerSheets();
-    for (const slot of order) {
-      switch (slot.kind) {
-        case 0: {
-          const prop = props[slot.index];
-          if (prop.collide) {
-            ctx.save();
-            ctx.globalAlpha = 0.2;
-            ctx.fillStyle = PALETTE.outline;
-            ctx.beginPath();
-            ctx.ellipse(prop.x, prop.y, prop.collide.rx * 1.05, prop.collide.ry * 0.85, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-          ctx.drawImage(prop.canvas, prop.x - prop.canvas.width / 2, prop.y - prop.canvas.height);
-          break;
+  private fly(dt: number) {
+    for (const s of this.spears.slice()) {
+      s.t += dt;
+      if (s.state === 'fly') {
+        const step = s.vel.length() * dt, dir = T1.copy(s.vel).normalize().clone(); const h = this.hitTest(s.pos, dir, step, s.owner === this.me ? 0.05 : 0.1);
+        if (h) {
+          s.pos.addScaledVector(dir, h.t + 0.1); this.strikeHit(h.an, h.head || s.sure === h.an, s.dmg, s.owner);
+          if (s.kind === 'stone') { this.scene.remove(s.mesh); this.spears.splice(this.spears.indexOf(s), 1); continue; }
+          s.state = 'stuck'; s.on = h.an; s.t = 0; s.local.copy(s.pos).sub(h.an.pos).applyAxisAngle(T2.set(0, 1, 0), -h.an.yaw); s.vel.copy(dir).applyAxisAngle(T2, -h.an.yaw);
+        } else {
+          s.pos.addScaledVector(s.vel, dt); s.vel.y -= 9.8 * dt; const y = ground(s.pos.x, s.pos.z);
+          if (s.pos.y < y + 0.02 || s.t > 5) { s.state = 'lie'; s.t = 0; s.pos.y = Math.max(y, -0.4) + 0.42; audio.play('ground', near(s.pos.distanceTo(this.me.pos), 50)); this.fx.puff(T2.copy(s.pos).setY(y), this.snowy ? '#eef3f8' : '#8d7a58', 5, 1); if (s.kind === 'stone') { this.scene.remove(s.mesh); this.spears.splice(this.spears.indexOf(s), 1); continue; } }
         }
-        case 1:
-          this.pickups[slot.index].draw(ctx, this.assets);
-          break;
-        case 2:
-          this.npcs[slot.index].draw(ctx, this.assets);
-          break;
-        case 3:
-          this.enemies[slot.index].draw(ctx, this.assets);
-          break;
-        default:
-          this.player.draw(ctx, this.assets, sheets);
+        s.mesh.quaternion.setFromUnitVectors(T2.set(0, 1, 0), T3.copy(s.vel).normalize()); s.mesh.position.copy(s.pos);
+      } else if (s.state === 'stuck' && s.on) {
+        s.mesh.position.copy(s.local).applyAxisAngle(T2.set(0, 1, 0), s.on.yaw).add(s.on.pos); s.mesh.quaternion.setFromUnitVectors(T2, T3.copy(s.vel).applyAxisAngle(T2.set(0, 1, 0), s.on.yaw).normalize()); T2.set(0, 1, 0); s.pos.copy(s.mesh.position);
+        if (s.t > 1.8 || s.on.dead) { s.state = 'lie'; s.t = 0; s.on = null; s.pos.y = ground(s.pos.x, s.pos.z) + 0.08; s.mesh.quaternion.setFromUnitVectors(T2.set(0, 1, 0), T3.set(Math.sin(s.t + s.pos.x), 0.05, Math.cos(s.pos.x)).normalize()); s.mesh.position.copy(s.pos); }
+      } else {
+        for (const h of [s.owner, this.me]) if (!h.down && h.dist(s.pos) < 1.7 && s.t > 0.25) { s.t = 99; if (h === this.me) audio.play('pick'); break; }
+        if (s.t > (s.owner === this.me ? 24 : 9)) { s.owner.spears = Math.min(s.owner.quiver, s.owner.spears + 1); this.scene.remove(s.mesh); this.spears.splice(this.spears.indexOf(s), 1); }
       }
     }
-
-    for (const bolt of this.projectiles) bolt.draw(ctx, this.assets);
-    this.effects.draw(ctx, true);
-    this.effects.drawText(ctx, vp.uiScale / vp.zoom);
-    ctx.restore();
   }
 
-  private drawHint(ctx: CanvasRenderingContext2D): void {
-    if (!this.hint) return;
-    const vp = this.viewport;
-    const s = vp.uiScale;
-    const w = Math.min(330 * s, vp.width - 28 * s);
-    const h = 44 * s;
-    const rect = { x: (vp.width - w) / 2, y: vp.height * 0.16, w, h };
-
-    ctx.save();
-    // Fade the last half-second so hints leave quietly.
-    ctx.globalAlpha = Math.min(1, this.hint.remaining / 0.6);
-    panel(ctx, rect, s, 0.9);
-    text(ctx, this.hint.text, rect.x + rect.w / 2, rect.y + rect.h / 2, 12 * s, {
-      align: 'center',
-      baseline: 'middle',
-      color: PALETTE.uiText,
-      outline: false,
-      maxWidth: rect.w - 20 * s,
-    });
-    ctx.restore();
+  /* ---------- the player ---------- */
+  private player(dt: number) {
+    const i = this.input, m = this.me, c = this.cam; const fine = m.aiming ? 0.5 : 1, sens = 0.0024 * fine;
+    c.yaw -= i.look.x * sens; c.pitch = clamp(c.pitch + i.look.y * sens * 0.85, -0.72, 1.05);
+    if (this.cam.cut || this.frozen || m.down || this.ui.open) { m.aiming = false; this.pressT = -1; if (!m.goal && !this.auto) m.move(dt, m.yaw, 0, this); if (m.goal) { const d = m.dist(m.goal); if (d < (m.goal.r ?? 0.5)) { m.goal = null; if (m.face) m.yaw = m.yawTo(m.face); } else m.move(dt, m.yawTo(m.goal), Math.min(m.goal.run ? 5 : 1.9, 0.5 + d), this); } return; }
+    const st = i.stick, mag = Math.hypot(st.x, st.y), heading = c.yaw + Math.atan2(-st.x, -st.y);
+    if (i.hit('crouch')) m.crouch = !m.crouch;
+    if (i.hit('dodge') && !m.busy) { m.crouch = false; m.startDodge(mag > 0.2 ? heading : m.yaw + Math.PI); }
+    if (i.hit('eat')) this.eat(); if (i.hit('swap')) this.swap(); if (i.hit('call')) this.call();
+    if (this.pointing && i.is('point')) { m.pose.point = -c.pitch * 0.4; m.yaw = c.yaw; this.pointed += dt; } else { m.pose.point = null; this.pointed = 0; }
+    // One button: a tap jabs, holding settles the arm, letting go throws.
+    const can = !m.busy && m.throwT > 0.5 && m.jabT > 0.42 && !this.pointing;
+    if (i.hit('attack') && can) { if (m.aiming) this.loose(); else this.pressT = 0; }
+    if (this.pressT >= 0) { this.pressT += dt; if (i.let('attack') || !i.is('attack')) { if (m.aiming) this.loose(); else this.jab(); this.pressT = -1; } }
+    const want = (i.is('aim') || this.pressT > 0.17) && can; const armed = m.armed !== 'spear' || m.spears > 0;
+    if (want && !armed && this.pressT > 0.17 && this.pressT - dt <= 0.17) this.ui.pop('Your spear is out there');
+    m.aiming = want && armed; if (m.aiming) { m.drawn = true; m.crouch &&= mag < 0.5; }
+    if (m.busy) return;
+    const swift = this.has('arch') ? 1.09 : 1; const run = mag > 0.05 && !m.aiming && !m.crouch && (i.is('run') || (i.touch && mag > 0.93));
+    if (m.aiming) { m.yaw = c.yaw; m.aimPitch = -c.pitch + 0.05; m.move(dt, heading, mag * 1.7, this); }
+    else m.move(dt, mag > 0.05 ? heading : m.yaw, mag * (m.crouch ? 1.5 : run ? 5.7 * swift : 2.8), this);
+    if (run && !this.input.touch) this.food -= dt * 0.035;
+    if (m.aiming) this.aim(); else this.ui.reticle(false, 0, 0, 0, '');
+  }
+  private get steady() { return clamp((this.me.aimT - 0.1) / 0.75); }
+  private aim() {
+    const m = this.me, lv = level(this.save.skills.aim), sway = (0.0095 - lv * 0.0014) * (m.speed > 0.3 ? 1.9 : 1) * lerp(2.1, 0.7, this.steady) * (this.warm < 25 ? 1.8 : 1), t = this.time;
+    const ax = noise(t * 1.1, 3) * sway, ay = noise(9, t * 1.2) * sway;
+    const q = this.cam3.quaternion, dir = V().set(0, 0, -1).applyQuaternion(q), rt = V().set(1, 0, 0).applyQuaternion(q), up = V().set(0, 1, 0).applyQuaternion(q); dir.addScaledVector(rt, ax * 2).addScaledVector(up, ay * 2).normalize();
+    const o = this.cam3.position, h = this.hitTest(o, dir, 75, this.input.touch ? 0.16 : 0.04); let d = 60;
+    if (h) { d = h.t + (h.head ? h.an.stats.head : h.an.stats.body) * 0.5; if (h.head) { this.aimPos.copy(o).addScaledVector(dir, d); this.aimPos.lerp(h.an.model.headPos(T1), 0.45); } else this.aimPos.copy(o).addScaledVector(dir, d); this.aimPos.addScaledVector(h.an.vel, (m.dist(h.an.pos) / 27) * 0.85); }
+    else { for (let s = 3; s < 60; s += 0.7) { T1.copy(o).addScaledVector(dir, s); if (T1.y < ground(T1.x, T1.z)) { d = s; break; } } this.aimPos.copy(o).addScaledVector(dir, d); }
+    this.hot = h ? (h.head ? 'head' : 'body') : ''; const px = innerHeight / 2 / Math.tan((this.cam3.fov * Math.PI) / 360);
+    this.ui.reticle(true, ax * 2 * px, -ay * 2 * px, 1 - this.steady, this.hot);
+  }
+  private loose() { const m = this.me; this.aim(); m.yaw = m.yawTo(this.aimPos); this.launch(m, this.aimPos.clone(), this.steady); this.ui.reticle(false, 0, 0, 0, ''); }
+  private jab() {
+    const m = this.me; if (m.jabT < 0.45) return; m.jabT = 0; m.drawn = true; audio.play('throw', 0.5); const spear = m.armed === 'spear' && m.spears > 0;
+    let best: Animal | null = null, bd = spear ? 2.9 : 1.9; for (const a of this.animals) { if (a.dead || a.brain === 'pal' || a.brain === 'hurtwolf') continue; const d = a.dist(m.pos) - a.stats.len; if (d < bd) { bd = d; best = a; } }
+    if (best) { m.yaw = m.yawTo(best.pos); const head = best.model.headPos().distanceTo(m.chest()) < (spear ? 2.0 : 1.2) + best.stats.head && best.open; this.strikeHit(best, head, spear ? 11 * [1, 1, 1.18, 1.42, 1.65][this.save.tier] : 5, m); }
+  }
+  swap() { if (!this.duo || this.mate.down || this.frozen) return; const o = this.me; this.me = this.mate; this.mate = o; o.mode = 'follow'; o.aiming = false; o.crouch = false; o.goal = null; this.me.goal = null; this.me.pose = {}; o.pose = {}; this.cam.yaw = this.me.yaw; this.ui.pop(this.me.name); audio.play('ui'); }
+  /** Language made useful: name what you are looking at and your friends act on it. */
+  call() {
+    const w = this.save.words; if (this.callT > 0) { this.ui.pop('Wait a breath'); return; } if (!this.duo && !this.wolf) return;
+    const q = this.cam3.quaternion, dir = V().set(0, 0, -1).applyQuaternion(q); let b: Animal | null = null, s = 0.93;
+    for (const a of this.animals) { if (a.dead || a.brain === 'pal' || a.brain === 'hurtwolf' || a.brain === 'gentle' || a.dist(this.me.pos) > 46) continue; const c = a.chest().sub(this.cam3.position).normalize().dot(dir); if (c > s) { s = c; b = a; } } b ??= this.foeNear(this.me.pos, 26);
+    const p = this.me.pitch, lv = level(this.save.skills.tongue);
+    if (b && w.spear) { audio.speak(w.spear, p); this.ui.pop(w.spear + '!'); if (this.duo && !this.mate.down) this.mate.strike = b; if (this.wolf?.brain === 'pal') this.wolf.quarry = b; this.callT = 9 - lv * 1.1; if (b.hostile || b.brain === 'prey') this.gain('tongue', 1); }
+    else if (w.friend) { audio.speak(w.friend, p); this.ui.pop(w.friend + '!'); this.mate.strike = null; if (this.wolf) this.wolf.quarry = null; if (this.duo && this.mate.dist(this.me.pos) > 14) { this.mate.goal = { x: this.me.pos.x, z: this.me.pos.z, run: true, r: 3 }; } this.callT = 1.6; }
+    else { audio.speak('hoa', p); this.callT = 1.5; }
   }
 
-  // --- testing surface -----------------------------------------------------
-
-  /**
-   * Read-only snapshot for automated testing and bug reports.
-   *
-   * Exposed on `window.whatsOurs` by the entry point. It reads state and
-   * changes nothing, so it cannot be used to cheat — it exists so a test can
-   * assert "the level completed" instead of guessing from a screenshot.
-   */
-  get debugState(): Record<string, unknown> {
-    let nearest: { x: number; y: number; distance: number } | null = null;
-    for (const enemy of this.enemies) {
-      if (enemy.dead) continue;
-      const distance = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
-      if (!nearest || distance < nearest.distance) nearest = { x: enemy.x, y: enemy.y, distance };
+  /* ---------- survival ---------- */
+  private live(dt: number) {
+    const m = this.me, hf = this.fireNear(m.pos, 5.2 + level(this.save.skills.fire) * 0.5);
+    if (!this.frozen && !this.cam.cut) {
+      this.food = Math.max(0, this.food - dt * 0.075); const chill = SEASONS[this.season].cold * 1.15 + this.sky.night * 0.35 + this.sky.storm * 0.95 + (m.pos.y < 0 && !this.has('otter') ? 0.9 : 0);
+      this.warm = clamp(this.warm + dt * (hf ? 9 : m.inCave ? 0.8 - chill * 0.35 : chill < 0.2 ? 2.2 : -chill * 0.5 * (this.save.cloak ? 0.42 : 1) * (this.has('spring') ? 0.75 : 1) * (m.torch > 0 ? 0.6 : 1)), 0, 100);
+      if (this.food <= 0 || this.warm <= 0) m.hp = Math.max(0, m.hp - dt * 1.6); if (m.hp <= 0 && !m.down) { m.down = true; m.downT = 0; }
+      if (this.food > 30 && this.warm > 25 && !this.foeNear(m.pos, 25)) for (const h of this.party()) if (!h.down) h.hp = Math.min(h.maxHp, h.hp + dt * 1.9);
+      if (this.warm < 28 && !this.hint.has('cold')) { this.hint.add('cold'); this.ui.tip('You are freezing. Get to a fire, or make one with 3 wood.'); }
+      if (this.food < 25 && !this.hint.has('food')) { this.hint.add('food'); this.ui.tip('You are hungry. Eat berries or cooked meat.'); }
     }
-    // Nearest first, so a test can pick the closest of a given kind cheaply.
-    const pickups = this.pickups
-      .map((p) => ({ x: p.x, y: p.y, item: p.item as string, distance: Math.hypot(p.x - this.player.x, p.y - this.player.y) }))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 24);
-
-    return {
-      scene: this.scene,
-      mode: this.mode,
-      levelId: this.level?.id ?? null,
-      objective: this.objectiveLine(),
-      complete: this.run.complete,
-      stars: this.results?.stars ?? 0,
-      totalStars: this.progress.totalStars,
-      shells: this.progress.shells,
-      entitlements: [...this.progress.entitlements],
-      equipped: this.progress.equipped,
-      endlessWave: this.endlessWave,
-      hp: this.run.hp,
-      maxHp: this.run.maxHp,
-      level: this.progress.level,
-      dialogueOpen: this.dialogue.active,
-      playerX: this.player.x,
-      playerY: this.player.y,
-      enemiesAlive: this.enemies.filter((e) => !e.dead).length,
-      nearestEnemy: nearest,
-      pickups,
-      nearestPickup: pickups[0] ?? null,
-      playableLevels: ALL_LEVELS.filter((l) => this.progress.isLevelUnlocked(l.id)).map((l) => l.id),
-      bossAlive: this.enemies.some((e) => e.isBoss && !e.dead),
-      bossPhase: this.enemies.find((e) => e.isBoss && !e.dead)?.phase ?? null,
-      boss: (() => {
-        const boss = this.enemies.find((e) => e.isBoss && !e.dead);
-        return boss ? { x: boss.x, y: boss.y, health: boss.healthFraction } : null;
-      })(),
-      billing: this.billing.label,
-    };
-  }
-
-  /**
-   * Test hook: jump straight to a level without walking the menus.
-   *
-   * It deliberately still refuses a region the player has not bought. Skipping
-   * the level order is a testing convenience; skipping the paywall would make
-   * this hook a way to unlock paid content from a console.
-   */
-  debugStartLevel(levelId: string | null): boolean {
-    if (levelId === null) {
-      this.startLevel(null);
-      return true;
+    if (m.down && !this.wiping) {
+      if (this.duo && !this.mate.down) { if (m.downT > 1.1) { const o = this.me; this.me = this.mate; this.mate = o; o.mode = 'follow'; this.me.goal = null; this.cam.yaw = this.me.yaw; this.ui.tip(`${o.name} is down. You are ${this.me.name} now. Stand close and hold ${this.input.touch ? 'the prompt' : 'E'} to help them up.`); } }
+      else if (m.downT > 1.4) { this.wiping = true; if (this.onWipe) this.onWipe(); else void this.story.wipe(); }
     }
-    const level = ALL_LEVELS.find((l) => l.id === levelId);
-    if (!level || !this.progress.ownsRegion(level.region)) return false;
-    this.startLevel(level);
-    return true;
+  }
+  /** Outside the story, the valley fills itself. */
+  private wilds(dt: number) {
+    if (!this.wild) return; this.wildT -= dt; if (this.wildT > 0) return; this.wildT = 14; const m = this.me.pos;
+    for (const a of this.animals.slice()) if (a.dist(m) > 150 && (a.brain === 'prey' || a.brain === 'predator')) this.remove(a); else if (a.dead && a.deadT > 90 && a.dist(m) > 40) this.remove(a);
+    const count = (b: Brain) => this.animals.filter((a) => a.brain === b && !a.dead).length, spot = (lo: number, hi: number) => { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = lo + Math.random() * (hi - lo), x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d; if (Math.abs(x) < 200 && Math.abs(z) < 200 && ground(x, z) > 1.2 && ground(x, z) < 26 && Math.hypot(x, z + 175) > 45) return { x, z }; } return null; };
+    if (count('prey') < 5) { const s = spot(55, 110); if (s) for (let i = 0; i < 2 + Math.random() * 2; i++) this.spawn('deer', 'prey', s.x + Math.random() * 8, s.z + Math.random() * 8); }
+    if (!this.peace && count('predator') === 0 && Math.random() < 0.16 + this.sky.night * 0.25) { const s = spot(60, 95); if (s) { if (Math.random() < 0.3) this.spawn('cat', 'predator', s.x, s.z); else for (let i = 0; i < 2; i++) this.spawn('hyena', 'predator', s.x + i * 4, s.z); } }
+    for (const n of this.nodes) if (!n.full && this.time - n.at > 200 && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > 40) { n.full = true; this.dress(n); }
   }
 
-  /** Test hook: open a menu screen directly. Grants nothing. */
-  debugOpenMenu(scene: 'title' | 'map' | 'shop'): void {
-    this.setScene(scene);
+  /* ---------- camera ---------- */
+  private camera(dt: number) {
+    const c = this.cam, m = this.me, k = this.cam3; let fov = 60; this.shake = damp(this.shake, 0, 5, dt); this.pain = damp(this.pain, 0, 1.6, dt);
+    if (c.cut) {
+      const q = c.cut; q.t += dt; const t = smooth(0, 1, clamp(q.t / q.d)); k.position.lerpVectors(q.a, q.b, t); k.position.y = Math.max(k.position.y, ground(k.position.x, k.position.z) + 0.35); k.lookAt(T1.copy(q.la()).lerp(q.lb(), t)); fov = q.fov;
+    } else if (!this.running) { const t = this.time * 0.045; k.position.set(-6.6 + Math.sin(t) * 1.2, ground(-6, -137) + 1.4, -137.2 + Math.cos(t) * 0.6); k.lookAt(3.6, ground(0, -150) + 2.4, -155); fov = 50; }
+    else {
+      const aim = m.aiming ? 1 : 0; c.dist = damp(c.dist, aim ? 2.15 : m.inCave ? 3.1 : m.speed > 4 ? 5 : 4.3, 7, dt); fov = aim ? 43 : 60 + m.speed * 0.7;
+      const fwd = T1.set(Math.sin(c.yaw) * Math.cos(c.pitch), -Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)).clone(), rt = T2.set(-Math.cos(c.yaw), 0, Math.sin(c.yaw)).clone();
+      const pv = V().copy(m.pos); pv.y += m.crouch ? 1.15 : 1.5; const side = aim ? 0.62 : 0.32; pv.addScaledVector(rt, side); if (caveSolid(pv)) pv.addScaledVector(rt, -side);
+      let d = c.dist; const o = T3; for (let s = 0.4; s <= c.dist; s += 0.2) { o.copy(pv).addScaledVector(fwd, -s); if (caveSolid(o)) { d = Math.max(0.5, s - 0.35); break; } }
+      o.copy(pv).addScaledVector(fwd, -d); const gy = ground(o.x, o.z) + 0.35; if (o.y < gy) o.y = gy; k.position.lerp(o, 1 - Math.exp(-dt * (this.auto ? 6 : 24)));
+      if (k.position.distanceTo(o) > 9) k.position.copy(o); k.lookAt(o.copy(pv).addScaledVector(fwd, 12));
+    }
+    if (this.shake > 0.01) { const s = this.shake * 0.12, t = this.time * 31; k.position.x += noise(t, 1) * s; k.position.y += noise(2, t) * s; k.rotation.z += noise(t, 5) * s * 0.25; }
+    k.fov = c.cut || !this.running ? fov : damp(k.fov, fov, 9, dt); k.updateProjectionMatrix(); k.updateMatrixWorld();
   }
-}
+  screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
+  private guide() {
+    const t = !this.frozen && !this.cam.cut ? this.target?.() ?? null : null; this.beam.visible = !!t;
+    if (t) { const d = this.me.dist(t); this.beam.position.set(t.x, ground(t.x, t.z), t.z); (this.beam.material as unknown as { uniforms: { a: { value: number } } }).uniforms.a.value = clamp((d - 2) / 8) * lerp(1, 0.75, this.sky.night); this.ui.mark('mark', d > 3 ? this.screen(t, 2.3) : null, `${Math.round(d)} paces`); } else this.ui.mark('mark', null, '');
+    const s = this.me.armed === 'spear' && this.me.spears === 0 && !this.cam.cut ? this.spearOf(this.me) : null; this.ui.mark('smark', s ? this.screen({ x: s.x, y: s.y, z: s.z }, 0.7) : null, 'Your spear');
+  }
 
-/** Cycles a 0..1 volume in quarter steps, wrapping back to zero. */
-function stepVolume(current: number): number {
-  const next = Math.round(current * 4) / 4 + 0.25;
-  return next > 1.001 ? 0 : next;
+  toggleBook() { if (this.ui.open === 'book') { this.ui.closeBook(); } else if (!this.ui.open && this.running) { document.exitPointerLock?.(); this.ui.book(); } }
+  get paused() { return this.ui.open === 'book'; }
+
+  /** Wonders and cairns: found by walking up to them, at any time. */
+  private discover() {
+    if (this.frozen || this.cam.cut || !this.running) return; const m = this.me, s = this.save; let near1: { x: number; z: number } | null = null, d = 210;
+    for (const [id, w] of Object.entries(WONDERS)) { if (s.wonders.includes(id)) continue; const e = m.dist(w); if (e < 8.5) { s.wonders.push(id); audio.play('found'); this.ui.found(w.name, w.line, w.perk); this.gain('track', 3); this.keep(); return; } if (e < d) { d = e; near1 = w; } }
+    this.birds.at = s.chapter >= 3 ? near1 : null;
+    if (s.chapter >= 3) CAIRNS.forEach((c, i) => { if (!s.cairns.includes(i) && m.dist(c) < 2.6) { s.cairns.push(i); audio.play('found'); for (const h of [this.denny, this.neander]) { h.maxHp += 3; h.hp = Math.min(h.maxHp, h.hp + 30); } this.count('cairn'); this.ui.found(`Cairn ${s.cairns.length} of ${CAIRNS.length}`, c.t, 'You are both a little stronger for finding it.'); this.keep(); } });
+  }
+
+  step(dt: number) {
+    this.input.poll(); if (this.input.hit('journal') || (this.input.hit('pause') && this.running)) this.toggleBook();
+    if (this.paused) { this.input.active = false; this.input.flush(); return; }
+    this.time += dt; U.uTime.value = this.time; U.uWind.value = 0.35 + this.sky.storm * 1.1 + Math.sin(this.time * 0.2) * 0.1; this.callT -= dt;
+    this.input.active = this.running && !this.ui.open;
+    if (this.clock) this.sky.hour = (this.sky.hour + dt * 0.028 * (this.sky.night > 0.5 ? 1.8 : 1)) % 24;
+    this.clear -= dt; this.edge -= dt; if (this.running) this.player(dt);
+    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); for (const a of this.animals.slice()) a.update(dt, this);
+    // Big animals shove; nobody stands inside a mammoth.
+    for (const a of this.animals) if (!a.dead && a.stats.len > 0.7) for (const h of this.party()) for (const b of a.bodies()) { const dx = h.pos.x - b.x, dz = h.pos.z - b.z, d = Math.hypot(dx, dz), r = a.stats.body + 0.3; if (d < r && d > 0.01) { h.pos.x = b.x + (dx / d) * r; h.pos.z = b.z + (dz / d) * r; } }
+    this.scene.updateMatrixWorld(); this.fly(dt);
+    if (this.running) {
+      this.asking = null;
+      if (!this.frozen && !this.cam.cut && !this.me.down && !this.ui.open) {
+        let d = 1e9; for (const a of this.asks) { const e = this.me.dist(a.at()); if (e < a.r && (!a.when || a.when()) && e - (a.story ? 1 : 0) < d) { d = e - (a.story ? 1 : 0); this.asking = a; } } this.asking ??= this.standing() ?? this.gatherAsk();
+        const a = this.asking; if (a && this.input.is('use')) { if (this.input.hit('use')) this.askT = 0.001; if (this.askT > 0) { this.askT += a.hold ? dt / a.hold : 1; if (this.askT >= 1) { this.askT = 0; a.run(); } } } else this.askT = 0;
+        this.me.pose.reach = this.askT > 0 && !!a?.hold;
+      } else this.me.pose.reach = false;
+      this.live(dt); this.discover(); this.wilds(dt); this.story.update(dt);
+    }
+    const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) f.update(dt, this.fx, keep); this.fx.update(dt); this.birds.update(this.time, dt);
+    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
+    const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
+    audio.ambient(this.time, this.sky.storm, near(fd, 14), near(Math.abs(e.z - riverZ(e.x)), 42), foe ? 1 : 0); this.ui.update(dt); this.input.flush();
+  }
+  frame(dt: number) { this.slow = damp(this.slow, this.clear > 0 ? 0.3 : 1, 12, dt); this.step(dt * this.slow); if (this.clear > 0) this.clear -= dt * (1 - this.slow); this.gl.render(this.scene, this.cam3); if (!this.low && this.running) { this.slowFrames = dt > 0.036 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1); if (this.slowFrames > 90) this.quality(true); } }
+  /** Coin a word: gesture, choose a sound, both say it, and it goes on the wall. */
+  async coin(id: string) {
+    document.exitPointerLock?.(); this.input.clear(); const s = await this.ui.coin(id); this.save.words[id] = s; this.wall.paint(id); this.gain('tongue', 2); this.keep();
+    audio.speak(s, this.denny.pitch); this.ui.pop(s); return s;
+  }
+  word(id: string) { return this.save.words[id] ?? WORDS[id].sounds[0]; }
 }

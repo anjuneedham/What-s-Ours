@@ -2,82 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#0d1f26" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#17110d" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta
-      name="description"
-      content="A 2D fantasy RPG inspired by Taino Caribbean culture: defend your island from an invading expedition."
-    />
-    <title>What's Ours</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        --ink: #0d1f26;
-      }
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        background: var(--ink);
-        overscroll-behavior: none;
-        -webkit-user-select: none;
-        user-select: none;
-        -webkit-tap-highlight-color: transparent;
-        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      }
-      #game {
-        display: block;
-        width: 100%;
-        height: 100%;
-        touch-action: none;
-        /* Nearest-neighbour keeps the stylised sprite art crisp when upscaled. */
-        image-rendering: pixelated;
-      }
-      #boot {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-content: center;
-        gap: 0.75rem;
-        justify-items: center;
-        color: #e8d3a0;
-        background: var(--ink);
-        text-align: center;
-        padding: 2rem;
-      }
-      #boot h1 {
-        font-size: 1.5rem;
-        letter-spacing: 0.18em;
-        text-transform: uppercase;
-        font-weight: 700;
-      }
-      #boot p {
-        font-size: 0.85rem;
-        opacity: 0.7;
-      }
-      #boot.hidden {
-        display: none;
-      }
-    </style>
+    <title>Denny &amp; Neander</title>
+    <meta name="claude:search" content="Denny and Neander is a third-person 3D survival role-playing game set in Siberia 400,000 years ago. The player controls two early humans, throws spears at animals, keeps a fire going, invents the words of the first language and befriends a wolf. Low-poly wilderness with seasons, ochre cave-painting menus." />
   </head>
   <body>
-    <canvas id="game"></canvas>
-    <div id="boot">
-      <h1>What's Ours</h1>
-      <p>Preparing the island&hellip;</p>
-    </div>
+    <canvas id="view"></canvas>
+    <div id="ui"></div>
+    <div class="turn" aria-hidden="true">Turn your phone sideways</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

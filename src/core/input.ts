@@ -1,324 +1,112 @@
-/**
- * Unified touch and keyboard input.
- *
- * Touch is the primary target: the left half of the screen is a dynamic
- * joystick that appears wherever the thumb lands, and the HUD registers circular
- * action buttons each layout pass. Keyboard is kept in step so the game is
- * testable on a desktop.
- */
-
-export type ActionId = 'attack' | 'dodge' | 'ability' | 'interact' | 'pause' | 'inventory';
-
-interface ButtonZone {
-  x: number;
-  y: number;
-  r: number;
-}
-
-export interface JoystickView {
-  originX: number;
-  originY: number;
-  knobX: number;
-  knobY: number;
-}
-
-const KEY_ACTIONS: Record<string, ActionId> = {
-  Space: 'attack',
-  KeyJ: 'attack',
-  ShiftLeft: 'dodge',
-  KeyK: 'dodge',
-  KeyQ: 'ability',
-  KeyL: 'ability',
-  KeyE: 'interact',
-  Enter: 'interact',
-  Escape: 'pause',
-  KeyP: 'pause',
-  KeyI: 'inventory',
-  Tab: 'inventory',
+/** Keyboard, mouse and touch all reduce to one stick, one look delta and named actions. */
+export type Action = 'attack' | 'aim' | 'dodge' | 'use' | 'call' | 'swap' | 'crouch' | 'point' | 'eat' | 'journal' | 'pause' | 'run' | 'skip';
+const KEYS: Record<string, Action> = {
+  Space: 'dodge', KeyE: 'use', KeyQ: 'call', Tab: 'swap', KeyC: 'crouch', KeyG: 'point', KeyF: 'eat',
+  KeyJ: 'journal', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'run', ShiftRight: 'run', Enter: 'skip',
 };
-
-const MOVE_KEYS: Record<string, [number, number]> = {
-  KeyW: [0, -1],
-  ArrowUp: [0, -1],
-  KeyS: [0, 1],
-  ArrowDown: [0, 1],
-  KeyA: [-1, 0],
-  ArrowLeft: [-1, 0],
-  KeyD: [1, 0],
-  ArrowRight: [1, 0],
-};
-
-/** Thumb travel, in CSS pixels, for full stick deflection. */
-const STICK_RADIUS = 46;
-
-/** A press that moves further than this is a drag, not a tap. */
-const TAP_SLOP = 12;
 
 export class Input {
-  moveX = 0;
-  moveY = 0;
-  /** True while the player is actively steering (used to suppress drift). */
-  moving = false;
+  stick = { x: 0, y: 0 };
+  look = { x: 0, y: 0 };
+  touch = matchMedia('(pointer: coarse)').matches;
+  private keys = new Set<string>();
+  private held = new Set<Action>();
+  private edge = new Set<Action>();
+  private rel = new Set<Action>();
+  private tStick = { x: 0, y: 0 };
+  private stickId = -1; private lookId = -1;
+  private o = { x: 0, y: 0 }; private last = { x: 0, y: 0 };
+  private drag = false;
+  /** Set false while menus are open so clicks don't grab the pointer. */
+  active = false;
+  onKind: (touch: boolean) => void = () => {};
 
-  private buttons = new Map<ActionId, ButtonZone>();
-  private held = new Set<ActionId>();
-  private justPressed = new Set<ActionId>();
-  private keysDown = new Set<string>();
-
-  /** Pointer that owns the joystick, and the pointers owning each button. */
-  private stickPointer: number | null = null;
-  private stickOrigin = { x: 0, y: 0 };
-  private stickPos = { x: 0, y: 0 };
-  private pointerButtons = new Map<number, ActionId>();
-
-  /** Taps anywhere that were not consumed by a button (advances dialogue etc). */
-  private tapped = false;
-  private tapPoint: { x: number; y: number } | null = null;
-
-  /**
-   * Menu mode turns the whole surface into a list: no joystick, drags scroll,
-   * and a press only counts as a tap if it barely moved. Game mode keeps the
-   * left-half joystick.
-   */
-  private menuMode = false;
-  private pressPoint: { x: number; y: number } | null = null;
-  private pressMoved = 0;
-  private scrollAccum = 0;
-
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    canvas.addEventListener('pointerdown', this.onPointerDown, { passive: false });
-    canvas.addEventListener('pointermove', this.onPointerMove, { passive: false });
-    canvas.addEventListener('pointerup', this.onPointerUp, { passive: false });
-    canvas.addEventListener('pointercancel', this.onPointerUp, { passive: false });
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', this.releaseAll);
+  constructor(private el: HTMLElement, private knob: HTMLElement, private ring: HTMLElement) {
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      const a = KEYS[e.code];
+      if (a) this.press(a);
+      if (e.code === 'Space') this.press('skip');
+    });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); const a = KEYS[e.code]; if (a) this.release(a); });
+    addEventListener('blur', () => this.clear());
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => this.down(e));
+    addEventListener('pointermove', (e) => this.move(e));
+    addEventListener('pointerup', (e) => this.up(e));
+    addEventListener('pointercancel', (e) => this.up(e));
   }
+  press(a: Action) { this.held.add(a); this.edge.add(a); }
+  release(a: Action) { if (this.held.delete(a)) this.rel.add(a); }
+  clear() { this.keys.clear(); this.held.clear(); this.tStick = { x: 0, y: 0 }; this.stickId = this.lookId = -1; this.ring.style.opacity = '0'; }
+  is(a: Action) { return this.held.has(a); }
+  hit(a: Action) { return this.edge.has(a); }
+  let(a: Action) { return this.rel.has(a); }
 
-  /** Switches between the in-game control scheme and list-style menu input. */
-  setMenuMode(menu: boolean): void {
-    if (this.menuMode === menu) return;
-    this.menuMode = menu;
-    this.stickPointer = null;
-    this.pressPoint = null;
-    this.scrollAccum = 0;
-    this.moveX = 0;
-    this.moveY = 0;
-    this.moving = false;
-  }
-
-  /** Vertical drag since the last call, in CSS pixels. Menu mode only. */
-  consumeScroll(): number {
-    const value = this.scrollAccum;
-    this.scrollAccum = 0;
-    return value;
-  }
-
-  /** Called by the HUD each layout pass with the current button positions. */
-  setButtons(zones: ReadonlyArray<{ id: ActionId; x: number; y: number; r: number }>): void {
-    this.buttons.clear();
-    for (const zone of zones) this.buttons.set(zone.id, { x: zone.x, y: zone.y, r: zone.r });
-  }
-
-  isHeld(action: ActionId): boolean {
-    return this.held.has(action);
-  }
-
-  /** True only on the frame the action began. */
-  wasPressed(action: ActionId): boolean {
-    return this.justPressed.has(action);
-  }
-
-  /** A tap that no action button claimed. */
-  consumeTap(): { x: number; y: number } | null {
-    if (!this.tapped) return null;
-    this.tapped = false;
-    const point = this.tapPoint;
-    this.tapPoint = null;
-    return point;
-  }
-
-  get joystick(): JoystickView | null {
-    if (this.stickPointer === null) return null;
-    return {
-      originX: this.stickOrigin.x,
-      originY: this.stickOrigin.y,
-      knobX: this.stickPos.x,
-      knobY: this.stickPos.y,
-    };
-  }
-
-  /** Clears edge-triggered state. Call once at the end of each frame. */
-  endFrame(): void {
-    this.justPressed.clear();
-    this.tapped = false;
-    this.tapPoint = null;
-  }
-
-  private press(action: ActionId): void {
-    if (!this.held.has(action)) this.justPressed.add(action);
-    this.held.add(action);
-  }
-
-  private release(action: ActionId): void {
-    this.held.delete(action);
-  }
-
-  private localPoint(e: PointerEvent): { x: number; y: number } {
-    const rect = this.canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  }
-
-  private hitButton(x: number, y: number): ActionId | null {
-    let best: ActionId | null = null;
-    let bestDist = Infinity;
-    for (const [id, zone] of this.buttons) {
-      const d = Math.hypot(x - zone.x, y - zone.y);
-      // A generous margin: thumbs are imprecise, and the nearest button wins.
-      if (d <= zone.r * 1.25 && d < bestDist) {
-        best = id;
-        bestDist = d;
+  private setTouch(t: boolean) { if (this.touch !== t) { this.touch = t; this.onKind(t); } }
+  private down(e: PointerEvent) {
+    this.press('skip');
+    if (!this.active) return;
+    if (e.pointerType === 'mouse') {
+      this.setTouch(false);
+      const locked = document.pointerLockElement === this.el;
+      if (!locked) {
+        try { (this.el.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* sandboxed: dragging still turns the camera */ }
+        this.drag = true;
       }
+      if (e.button === 0) this.press('attack');
+      if (e.button === 2) this.press('aim');
+      return;
     }
-    return best;
+    this.setTouch(true);
+    if (e.clientX < innerWidth * 0.42 && this.stickId < 0) {
+      this.stickId = e.pointerId; this.o = { x: e.clientX, y: e.clientY };
+      this.ring.style.opacity = '1'; this.ring.style.left = e.clientX + 'px'; this.ring.style.top = e.clientY + 'px';
+      this.knob.style.transform = '';
+    } else if (this.lookId < 0) { this.lookId = e.pointerId; this.last = { x: e.clientX, y: e.clientY }; }
   }
-
-  private onPointerDown = (e: PointerEvent): void => {
-    e.preventDefault();
-    this.canvas.setPointerCapture?.(e.pointerId);
-    const { x, y } = this.localPoint(e);
-
-    const button = this.hitButton(x, y);
-    if (button) {
-      this.pointerButtons.set(e.pointerId, button);
-      this.press(button);
+  private move(e: PointerEvent) {
+    if (e.pointerType === 'mouse') {
+      if (this.active && (document.pointerLockElement === this.el || this.drag)) { this.look.x += e.movementX; this.look.y += e.movementY; }
       return;
     }
-
-    if (this.menuMode) {
-      // Defer the decision to pointerup: a press that travels is a scroll.
-      this.pressPoint = { x, y };
-      this.pressMoved = 0;
-      return;
-    }
-
-    // Left half steers; the right half is reserved for buttons and taps.
-    if (x < this.canvas.clientWidth * 0.5 && this.stickPointer === null) {
-      this.stickPointer = e.pointerId;
-      this.stickOrigin = { x, y };
-      this.stickPos = { x, y };
-      return;
-    }
-
-    this.tapped = true;
-    this.tapPoint = { x, y };
-  };
-
-  private onPointerMove = (e: PointerEvent): void => {
-    if (this.menuMode) {
-      if (!this.pressPoint) return;
-      e.preventDefault();
-      const { x, y } = this.localPoint(e);
-      this.scrollAccum += y - this.pressPoint.y;
-      this.pressMoved += Math.hypot(x - this.pressPoint.x, y - this.pressPoint.y);
-      this.pressPoint = { x, y };
-      return;
-    }
-    if (e.pointerId !== this.stickPointer) return;
-    e.preventDefault();
-    const { x, y } = this.localPoint(e);
-    this.stickPos = { x, y };
-
-    const dx = x - this.stickOrigin.x;
-    const dy = y - this.stickOrigin.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 6) {
-      this.moveX = 0;
-      this.moveY = 0;
-      this.moving = false;
-      return;
-    }
-    const scale = Math.min(1, dist / STICK_RADIUS) / dist;
-    this.moveX = dx * scale;
-    this.moveY = dy * scale;
-    this.moving = true;
-
-    // Let the origin trail the thumb so long drags never hit the stick's edge.
-    if (dist > STICK_RADIUS) {
-      this.stickOrigin.x = x - (dx / dist) * STICK_RADIUS;
-      this.stickOrigin.y = y - (dy / dist) * STICK_RADIUS;
-    }
-  };
-
-  private onPointerUp = (e: PointerEvent): void => {
-    const button = this.pointerButtons.get(e.pointerId);
-    if (button) {
-      this.release(button);
-      this.pointerButtons.delete(e.pointerId);
-    }
-    if (this.menuMode && this.pressPoint) {
-      if (this.pressMoved < TAP_SLOP) {
-        this.tapped = true;
-        this.tapPoint = this.localPoint(e);
-      }
-      this.pressPoint = null;
-      this.pressMoved = 0;
-    }
-    if (e.pointerId === this.stickPointer) {
-      this.stickPointer = null;
-      this.moveX = 0;
-      this.moveY = 0;
-      this.moving = false;
-    }
-  };
-
-  private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.repeat) return;
-    const action = KEY_ACTIONS[e.code];
-    if (action) {
-      e.preventDefault();
-      this.press(action);
-    }
-    if (MOVE_KEYS[e.code]) {
-      e.preventDefault();
-      this.keysDown.add(e.code);
-      this.applyKeyboardMove();
-    }
-  };
-
-  private onKeyUp = (e: KeyboardEvent): void => {
-    const action = KEY_ACTIONS[e.code];
-    if (action) this.release(action);
-    if (this.keysDown.delete(e.code)) this.applyKeyboardMove();
-  };
-
-  private releaseAll = (): void => {
-    this.held.clear();
-    this.keysDown.clear();
-    this.pointerButtons.clear();
-    this.stickPointer = null;
-    this.pressPoint = null;
-    this.scrollAccum = 0;
-    this.moveX = 0;
-    this.moveY = 0;
-    this.moving = false;
-  };
-
-  private applyKeyboardMove(): void {
-    // Only take over the stick when the touch joystick is idle, so a player
-    // using both never gets contradictory input.
-    if (this.stickPointer !== null) return;
-    let x = 0;
-    let y = 0;
-    for (const code of this.keysDown) {
-      const [dx, dy] = MOVE_KEYS[code];
-      x += dx;
-      y += dy;
-    }
-    const len = Math.hypot(x, y);
-    this.moveX = len > 0 ? x / len : 0;
-    this.moveY = len > 0 ? y / len : 0;
-    this.moving = len > 0;
+    if (e.pointerId === this.stickId) {
+      const dx = e.clientX - this.o.x, dy = e.clientY - this.o.y, l = Math.hypot(dx, dy) || 1, m = Math.min(l, 52);
+      this.tStick = { x: (dx / l) * (m / 52), y: (dy / l) * (m / 52) };
+      this.knob.style.transform = `translate(${(dx / l) * m}px,${(dy / l) * m}px)`;
+    } else if (e.pointerId === this.lookId) this.lookBy(e);
   }
+  private lookBy(e: { clientX: number; clientY: number }) {
+    this.look.x += (e.clientX - this.last.x) * 1.9; this.look.y += (e.clientY - this.last.y) * 1.9;
+    this.last = { x: e.clientX, y: e.clientY };
+  }
+  private up(e: PointerEvent) {
+    if (e.pointerType === 'mouse') {
+      this.drag = false;
+      if (e.button === 0) this.release('attack');
+      if (e.button === 2) this.release('aim');
+      return;
+    }
+    if (e.pointerId === this.stickId) { this.stickId = -1; this.tStick = { x: 0, y: 0 }; this.ring.style.opacity = '0'; }
+    if (e.pointerId === this.lookId) this.lookId = -1;
+  }
+  /** A touch button. The spear button doubles as a look pad, so one thumb aims and throws. */
+  button(el: HTMLElement, a: Action, looks = false) {
+    let id = -1;
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); this.last = { x: e.clientX, y: e.clientY }; el.classList.add('on'); this.press(a); });
+    el.addEventListener('pointermove', (e) => { if (looks && e.pointerId === id) this.lookBy(e); });
+    const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; el.classList.remove('on'); this.release(a); } };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+  poll() {
+    const k = (a: string, b: string) => (this.keys.has(a) || this.keys.has(b) ? 1 : 0);
+    let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.tStick.x;
+    let y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + this.tStick.y;
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    this.stick = { x, y };
+  }
+  /** Call at the end of the frame. */
+  flush() { this.edge.clear(); this.rel.clear(); this.look = { x: 0, y: 0 }; }
 }
