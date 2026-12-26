@@ -1,7 +1,7 @@
 /** Keyboard, mouse and touch all reduce to one stick, one look delta and named actions. */
-export type Action = 'attack' | 'aim' | 'dodge' | 'use' | 'call' | 'swap' | 'crouch' | 'point' | 'eat' | 'journal' | 'pause' | 'run' | 'skip';
+export type Action = 'attack' | 'aim' | 'dodge' | 'jump' | 'use' | 'call' | 'swap' | 'crouch' | 'point' | 'eat' | 'journal' | 'pause' | 'run' | 'skip';
 const KEYS: Record<string, Action> = {
-  Space: 'dodge', KeyE: 'use', KeyQ: 'call', Tab: 'swap', KeyC: 'crouch', KeyG: 'point', KeyF: 'eat',
+  Space: 'jump', KeyR: 'dodge', KeyE: 'use', KeyQ: 'call', Tab: 'swap', KeyC: 'crouch', KeyG: 'point', KeyF: 'eat',
   KeyJ: 'journal', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'run', ShiftRight: 'run', Enter: 'skip',
 };
 

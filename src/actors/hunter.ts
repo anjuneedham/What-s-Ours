@@ -13,7 +13,7 @@ export class Hunter {
   pose: Pose = {};
   aiming = false; aimT = 0; aimPitch = 0; crouch = false;
   throwT = 9; jabT = 9; dodgeT = 9; staggerT = 0; down = false; downT = 0; safeT = 0;
-  private knock = new Vector3(); private dodgeDir = 0; private stepT = 0; private fly = 0; private air = 0;
+  private knock = new Vector3(); private dodgeDir = 0; private stepT = 0; private fly = 0; private air = 0; private hop = false; private landT = 9; hopIn = -1;
   /** AI */
   mode: 'follow' | 'stay' | 'none' = 'none';
   goal: { x: number; z: number; run?: boolean; r?: number } | null = null; face: { x: number; z: number } | null = null;
@@ -21,26 +21,32 @@ export class Hunter {
   inCave = false; crowd = false;
 
   constructor(readonly name: string, public look: Look, readonly pitch: number) { this.model = new HumanModel(look); }
-  put(x: number, z: number, yaw = this.yaw) { this.pos.set(x, ground(x, z), z); this.yaw = yaw; this.goal = null; this.speed = 0; this.knock.set(0, 0, 0); this.sync(); return this; }
+  put(x: number, z: number, yaw = this.yaw) { this.pos.set(x, ground(x, z), z); this.yaw = yaw; this.goal = null; this.speed = 0; this.knock.set(0, 0, 0); this.air = this.fly = 0; this.hop = false; this.hopIn = -1; this.sync(); return this; }
   private sync() { this.model.root.position.copy(this.pos); this.model.root.position.y += this.air; this.model.root.rotation.y = this.yaw; }
+  /** How far the feet are off the ground. */
+  get lift() { return this.air; }
   get busy() { return this.dodgeT < 0.55 || this.staggerT > 0 || this.down; }
   dist(o: { x: number; z: number }) { return Math.hypot(o.x - this.pos.x, o.z - this.pos.z); }
   yawTo(o: { x: number; z: number }) { return Math.atan2(o.x - this.pos.x, o.z - this.pos.z); }
-  chest(v = new Vector3()) { return v.copy(this.pos).setY(this.pos.y + 1.05); }
+  chest(v = new Vector3()) { return v.copy(this.pos).setY(this.pos.y + this.air + 1.05); }
 
   /** Steer: desired world velocity as heading + speed. */
   move(dt: number, heading: number, want: number, g: Game) {
     if (this.pos.y < 0.05 && !this.crowd && !g.has('otter')) want *= 0.62;
     this.speed = damp(this.speed, want, want > this.speed ? 7 : 11, dt);
+    if (this.hop) { heading = turnTo(this.hopDir, heading, 1.6, dt); this.hopDir = heading; }
     if (want > 0.05 && !this.aiming) this.yaw = turnTo(this.yaw, heading, 11, dt);
     this.pos.x += Math.sin(heading) * this.speed * dt; this.pos.z += Math.cos(heading) * this.speed * dt;
     this.stepT -= this.speed * dt;
-    if (this.stepT < 0 && this.speed > 0.6) {
+    if (this.stepT < 0 && this.speed > 0.6 && !this.air) {
       this.stepT = this.crouch ? 0.9 : 1.15; const v = this === g.me ? (this.crouch ? 0.35 : 1) : 0.3;
       if (!this.crowd) { audio.play(this.pos.y < 0.1 ? 'splash' : g.snowy ? 'snow' : 'step', v); if (this.pos.y < 0.1) g.fx.puff(this.pos, '#cfe3e6', 5, 0.9); else if (g.snowy && this.speed > 3) g.fx.puff(this.pos, '#eef3f8', 2, 0.5); }
     }
   }
-  startDodge(heading: number) { if (this.busy) return false; this.dodgeT = 0; this.dodgeDir = heading; this.yaw = heading; this.aiming = false; audio.play('throw', 0.4); return true; }
+  private hopDir = 0;
+  /** Up, and over. Running carries you further; deep water holds you down. */
+  jump() { if (this.busy || this.air > 0 || this.fly || this.landT < 0.12 || this.pose.sit || this.pose.carry) return false; this.crouch = false; this.hop = true; this.hopDir = this.yaw; this.fly = this.pos.y < 0.05 ? 3.6 : 5.1; audio.play('throw', 0.3); return true; }
+  startDodge(heading: number) { if (this.busy || this.air > 0) return false; this.dodgeT = 0; this.dodgeDir = heading; this.yaw = heading; this.aiming = false; audio.play('throw', 0.4); return true; }
   hurt(d: number, from: Vector3, push: number, g: Game) {
     if (this.down || this.safeT > 0) return false;
     if (this.dodgeT < 0.45) { if (this === g.me) g.clearEye(); return false; }
@@ -51,6 +57,7 @@ export class Hunter {
     if (this.hp <= 0) { this.hp = 0; this.torch = 0; this.down = true; this.downT = 0; }
     return true;
   }
+  private land(g: Game) { const soft = this.hop; this.air = this.fly = 0; this.hop = false; this.landT = 0; if (this.crowd) return; const wet = this.pos.y < 0.1; audio.play(wet ? 'splash' : 'ground', soft ? (this === g.me ? 0.5 : 0.2) : 1); g.fx.puff(this.pos, wet ? '#cfe3e6' : g.snowy ? '#eef3f8' : '#8d7a58', soft ? 5 : 9, soft ? 0.9 : 1.6); }
   /** Cliffs turn you along their foot, and deep water turns you back. */
   private bar(x0: number, z0: number) {
     const p = this.pos, dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz); if (d < 1e-4 || d > 2) return;
@@ -68,15 +75,17 @@ export class Hunter {
     this.aimT = this.aiming ? this.aimT + dt : 0;
     if (this.dodgeT < 0.55) { const v = (g.has('crag') ? 8.6 : 7.4) * Math.cos((this.dodgeT / 0.55) * 1.2); this.pos.x += Math.sin(this.dodgeDir) * v * dt; this.pos.z += Math.cos(this.dodgeDir) * v * dt; }
     if (this.knock.lengthSq() > 0.01) { this.pos.addScaledVector(this.knock, dt); this.knock.multiplyScalar(Math.exp(-3.2 * dt)); }
-    if (this.fly || this.air > 0) { this.air += this.fly * dt; this.fly -= 14 * dt; if (this.air <= 0) { this.air = 0; this.fly = 0; audio.play('ground'); g.fx.puff(this.pos, g.snowy ? '#eef3f8' : '#8d7a58', 9, 1.6); } }
+    if (this.fly || this.air > 0) { this.air += this.fly * dt; this.fly -= 14 * dt; if (this.air <= 0) this.land(g); }
+    this.landT += dt; if (this.hopIn >= 0 && (this.hopIn -= dt) < 0) this.jump();
     if (this !== g.me || g.auto) this.think(dt, g);
     else if (this.busy) this.speed = damp(this.speed, 0, 9, dt);
     this.bar(x0, z0); this.pos.x = clamp(this.pos.x, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z, -LIMIT, LIMIT);
-    if (!this.crowd) this.inCave = g.flora.collide(this.pos, 0.36);
-    this.pos.y = Math.max(ground(this.pos.x, this.pos.z), -0.55);
+    if (!this.crowd) this.inCave = g.flora.collide(this.pos, 0.36, this.hop ? this.air : 0);
+    // Off the ground you keep your height: a bank falls away under you, or comes up to meet you.
+    const y0 = this.pos.y; this.pos.y = Math.max(ground(this.pos.x, this.pos.z), -0.55); if (this.air > 0) { this.air += y0 - this.pos.y; if (this.air <= 0) this.land(g); }
     if (this.down && !this.crowd) { this.downT += dt; if (this !== g.me && !g.me.down && this.downT > 9) this.revive(40); }
     const p = this.pose, m = this.model;
-    p.aim = this.aiming && this.throwT > 0.4; p.throwT = this.throwT; p.jabT = this.jabT; p.dodgeT = this.dodgeT; p.down = this.down; p.stagger = this.staggerT > 0; p.crouch = this.crouch && !this.down; p.torch = this.torch > 0; if (this.torch > 0) { this.torch -= dt; const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } p.pitch = this.aimPitch;
+    p.aim = this.aiming && this.throwT > 0.4; p.throwT = this.throwT; p.jabT = this.jabT; p.dodgeT = this.dodgeT; p.down = this.down; p.stagger = this.staggerT > 0; p.crouch = this.crouch && !this.down; p.torch = this.torch > 0; if (this.torch > 0) { this.torch -= dt; const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } p.pitch = this.aimPitch; p.hop = this.hop ? clamp(0.5 - this.fly / 10.2) : undefined; p.landed = this.landT;
     const has = this.armed === 'spear' && this.spears > 0;
     m.spearHand.visible = has && this.drawn && this.throwT > 0.45 && !p.sit; m.spearWrap.visible = has && (!this.drawn || this.spears > 1 || !!p.sit);
     this.sync(); m.animate(dt, this.busy ? 0 : this.speed, p);

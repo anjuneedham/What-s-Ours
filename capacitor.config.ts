@@ -9,20 +9,20 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * from local files with no network dependency.
  */
 const config: CapacitorConfig = {
-  appId: 'com.yaguana.whatsours',
-  appName: "What's Ours",
+  appId: 'com.yaguana.dennyandneander',
+  appName: 'Denny & Neander',
   webDir: 'dist',
   android: {
     // The game draws its own background; letting the webview show through
     // avoids a white flash between the splash and the first frame.
-    backgroundColor: '#0d1f26',
+    backgroundColor: '#17110d',
     // Nothing in this game loads remote content, so cleartext stays off.
     allowMixedContent: false,
   },
   plugins: {
     SplashScreen: {
       launchShowDuration: 600,
-      backgroundColor: '#0d1f26',
+      backgroundColor: '#17110d',
       showSpinner: false,
       androidScaleType: 'CENTER_CROP',
     },

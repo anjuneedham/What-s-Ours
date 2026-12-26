@@ -19,7 +19,7 @@
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:screenOrientation="fullUser"
+            android:screenOrientation="sensorLandscape"
             android:exported="true">
 
             <intent-filter>
@@ -43,9 +43,8 @@
     <!-- Permissions -->
 
     <!--
-      INTERNET is required by Google Play Billing and, if enabled, AdMob.
-      The game itself loads nothing over the network: all assets are generated
-      at runtime and the web bundle is packaged inside the APK.
+      INTERNET is what the Capacitor web view asks for. The game itself loads
+      nothing over the network: everything it needs is packaged in the APK.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
