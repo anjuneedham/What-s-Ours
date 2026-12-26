@@ -10,3 +10,5 @@ for m in ('thorough','quick'):
         for k in s: tot[k]=tot.get(k,0)+s[k]
         print(f"{n:9}{len(L):3}",*[f"{k} {s[k]/1800:.0f}m" for k in ('t','scene','fight','walk','empty','still')],f"{s['dist']/1000:.1f}km")
     print('TOTAL h',round(tot['t']/108000,2),*[f"{k} {tot[k]/tot['t']*100:.0f}%" for k in ('scene','fight','walk','empty','still')],f"{tot['dist']/1000:.0f}km",'finds',r['finds'])
+    P=r.get('people')
+    if P: print('PEOPLE',*[f'{k} {len(P[k])}' for k in ('appear','vanish','jump','cutjump','twice','nobody')],'most at once',P['most'],'different people seen',len(P['seen'])); [print('  ',k,x) for k in ('appear','vanish','jump','cutjump','twice','nobody') for x in P[k][:8]]; print('VILLAGE',r.get('village'))

@@ -80,14 +80,14 @@ export class Own {
     if (k === 'snow') { this.lie(); } if (k === 'tooth') { n.mode = 'none'; if (n.dist(P.meet) > 2.5) n.put(P.meet.x, P.meet.z); }
     if (k === 'ribs' && !g.frozen) { n.put(SEAT.x, SEAT.z, -1.9); n.pose = { sit: true }; n.mode = 'none'; } if (k === 'horn') { n.mode = 'none'; } this.fallen = false; this.out.dirty();
   }
-  private sendHome() { const g = this.g; for (const h of this.kin) { g.scene.remove(h.model.root); g.extras = g.extras.filter((e) => e !== h); } this.kin = []; g.neander.model.root.visible = false; }
+  private sendHome() { const g = this.g; for (const h of this.kin) if (h.pid) g.people.gone(h.pid); this.kin = []; g.neander.model.root.visible = false; }
   /** A scene is starting. Some of Denny's scenes are hers alone; others are the two of them. */
   scene() { if (this.on === 'tooth' || this.on === 'snow' || this.on === 'horn') this.end(); }
   /** They are both being sat down by the fire. */
   sat() { if (this.on === 'ribs') this.end(); }
   /** The same people, not new ones: the line Denny sees walking is the family he has been with all day. */
   line(at: (i: number) => XZ, yaw: number): Hunter[] | null {
-    if (this.on !== 'family' || !this.kin.length) return null; const n = this.g.neander, L = this.kin; this.kin = []; this.end(); L.forEach((h, i) => { const p = at(i); h.put(p.x, p.z, yaw); h.pose = {}; h.face = null; }); const p = at(L.length); n.put(p.x, p.z, yaw); n.mode = 'stay'; n.goal = { x: 74, z: 40 }; n.model.root.visible = true; return L;
+    if (this.on !== 'family' || !this.kin.length) return null; const n = this.g.neander, L = this.kin; this.kin = []; this.end(); L.forEach((h, i) => { const p = at(i); h.put(p.x, p.z, yaw); h.pose = {}; h.face = null; h.armed = 'spear'; h.spears = 1; h.drawn = true; }); const p = at(L.length); n.put(p.x, p.z, yaw); n.mode = 'stay'; n.goal = { x: 74, z: 40 }; n.model.root.visible = true; return L;
   }
 
   /* ---------- chapter 1: his people ---------- */

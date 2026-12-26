@@ -8,6 +8,7 @@ import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import { GROW, makeSpear } from '../actors/human';
 import { Hunter } from '../actors/hunter';
+import { shadeWith } from '../actors/light';
 import { Mold, ball, loft, spike } from '../actors/mold';
 import { audio, near } from '../core/audio';
 import { Input } from '../core/input';
@@ -25,6 +26,8 @@ import { Trip } from './journeys';
 import { Wind } from './wind';
 import { Life } from './life';
 import { Road } from './road';
+import { People } from './people';
+import { Village } from './village';
 import { Talk } from './talk';
 import { NOTES, fresh, kitFor, level, load, store, yearOf, type Save, type Skill } from './state';
 import { Story } from './story';
@@ -40,7 +43,7 @@ const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
   scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
-  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; life = new Life(this); talk = new Talk(this);
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
@@ -66,11 +69,11 @@ export class Game {
     this.sky = new Sky(this.scene, small ? 1024 : 2048); this.count0 = small ? 8000 : 24000; this.flora = new Flora(this.count0); this.fx = new Fx(small ? 1100 : 2600);
     this.scene.add(this.sky.group, this.soil, this.lake, this.homeOnly, this.flora.group, this.fx.group, this.beam, this.fill, this.birds.mesh, this.denny.model.root, this.neander.model.root);
     this.homeOnly.add(makeCave(), this.wall.group, makeWonders(), ...this.cairns); this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
-    this.makeNodes(); this.ui = new UI(this);
+    shadeWith(this.scene, this.sky.sun); this.makeNodes(); this.ui = new UI(this);
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
     const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
     b('bsp', 'attack', true); b('bdo', 'dodge'); b('bju', 'jump'); b('bca', 'call'); b('bcr', 'crouch'); b('bsw', 'swap'); b('bea', 'eat'); b('bpo', 'point'); b('ask', 'use');
-    this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.hurt = new Hurt(this); this.burn = new Burn(this); this.hunts = new Hunts(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
+    this.story = new Story(this); this.wind = new Wind(this); this.road = new Road(this); this.hurt = new Hurt(this); this.burn = new Burn(this); this.hunts = new Hunts(this); this.village = new Village(this); this.setSeason('summer'); this.resize(); addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
     this.dressWall();
     this.scenery(); this.ui.title();
@@ -101,8 +104,8 @@ export class Game {
 
   /* ---------- bookkeeping ---------- */
   reset(ch: number) {
-    this.road.clear(); this.hurt.clear(); this.burn.clear(); this.hunts.clear();
-    kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
+    this.road.clear(); this.hurt.clear(); this.burn.clear(); this.hunts.clear(); this.village.clear();
+    kitFor(ch, this.save); this.animals.slice().forEach((a) => this.remove(a)); this.extras.forEach((e) => this.scene.remove(e.model.root)); this.extras = []; this.people.clear(); this.spears.forEach((s) => this.scene.remove(s.mesh)); this.spears = []; this.asks = this.asks.filter((a) => !a.story); this.wolf = null;
     this.fires.slice().forEach((f) => f.temp && this.dropFire(f)); this.cam.cut = null; this.target = null; this.frozen = false; this.peace = false; this.pointing = false; this.duel = false; this.wild = false; this.onWipe = null; this.onRestart = null; this.storyTorch = false; this.duo = ch >= 2; this.tally = {}; this.slow = 1; this.clear = 0; this.clock = false; this.sky.stormTo = 0; this.fx.snowing = 0; this.warm = Math.max(this.warm, 80); this.food = Math.max(this.food, 60); this.body.fresh(); this.raft.clear(); this.checkpoint = P.caveMouth; this.hearth.fuel = 0; this.wiping = false;
     this.ui.cine(false); this.ui.fade(0); this.ui.say(''); this.ui.goal('');
     const yr = GROW[yearOf(ch)]; this.denny.grow(yr[0], this); this.neander.grow(yr[1], this);
@@ -171,7 +174,7 @@ export class Game {
       if (f.lit && inv.meat > 0) return { id: 'cook', at: () => f, r: 2.6, label: `Cook meat (${inv.meat})`, hold: 0.8, run: () => { inv.cooked += inv.meat; inv.meat = 0; this.count('cook'); this.gain('fire', 2); audio.play('pick'); } };
       if (inv.wood > 0 && f.fuel < 150) return { id: 'feed', at: () => f, r: 2.6, label: f.lit ? 'Feed the fire (1 wood)' : 'Light the fire (1 wood)', hold: 0.6, run: () => { inv.wood--; f.fuel += 55; this.count('feed'); this.gain('fire', 1); audio.play('chop'); } };
     }
-    if (inv.wood >= 3 && !f && !m.inCave && !this.frozen && (this.warm < 60 || this.sky.night > 0.5) && !this.fireNear(m.pos, 14) && m.pos.y > 0.6 && !this.foeNear(m.pos, 20)) return { id: 'camp', at: () => m.pos, r: 1, label: 'Make a fire here (3 wood)', hold: 1.1, run: () => { inv.wood -= 3; const old = this.fires.filter((q) => q.temp); if (old.length > 2) this.dropFire(old[0]); const n = this.addFire(m.pos.x + Math.sin(m.yaw) * 1.5, m.pos.z + Math.cos(m.yaw) * 1.5); n.fuel = 110; this.gain('fire', 3); audio.play('chop'); } };
+    if (inv.wood >= 3 && !f && !m.inCave && !this.frozen && (this.warm < 60 || this.sky.night > 0.5) && !this.fireNear(m.pos, 14) && m.pos.y > 0.6 && !this.foeNear(m.pos, 20)) return { id: 'camp', at: () => m.pos, r: 1, label: 'Make a fire here (3 wood)', hold: 1.1, run: () => { inv.wood -= 3; const old = this.fires.filter((q) => q.temp && q.fuel < 5e3); if (old.length > 2) this.dropFire(old[0]); const n = this.addFire(m.pos.x + Math.sin(m.yaw) * 1.5, m.pos.z + Math.cos(m.yaw) * 1.5); n.fuel = 110; this.gain('fire', 3); audio.play('chop'); } };
     return null;
   }
   eat() {
@@ -307,7 +310,7 @@ export class Game {
     for (const a of this.animals.slice()) if (a.wild ? a.dist(m) > 150 && (!a.hostile || a.brain === 'predator') : REG && a.dist(m) > 220 && (a.brain === 'prey' || a.brain === 'predator')) this.remove(a); else if (a.dead && a.deadT > 90 && a.dist(m) > 40) this.remove(a);
     const count = (b: Brain) => this.animals.filter((a) => a.brain === b && !a.dead).length, spot = (lo: number, hi: number) => { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = lo + Math.random() * (hi - lo), x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d; const L = LIMIT * 0.8, h = bed(x, z); if (Math.abs(x) < L && Math.abs(z) < L && h > (REG?.ice ? -9 : 1.2) && h < (REG?.line ?? 26) && slope(x, z) < 0.7 && (REG ? !this.trip?.near(x, z, 60) : Math.hypot(x, z + 175) > 45)) return { x, z }; } return null; };
     this.life.populate(count, spot);
-    for (const n of this.nodes) if (!n.full && this.time - n.at > 200 && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > 40) { n.full = true; this.dress(n); }
+    for (const n of this.nodes) if (!n.full && (this.time - n.at > 200 || (this.time - n.at > 60 && !this.nodes.some((q) => q.full && q.kind === n.kind))) && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > (this.time - n.at > 200 && this.nodes.some((q) => q.full && q.kind === n.kind) ? 40 : 14)) { n.full = true; this.dress(n); }
   }
 
   /* ---------- camera ---------- */
@@ -330,6 +333,11 @@ export class Game {
   }
   /** Seconds of play so far. */
   get clockwork() { return this.time; }
+  /** What is too far off to see well is drawn simply, or not at all. */
+  private thin(e: Vector3) {
+    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; const away = (h: Hunter) => Math.hypot(h.pos.x - e.x, h.pos.z - e.z), all = [this.denny, this.neander, ...this.extras]; /* Round a full fire a phone draws the nearest few finely, and the rest a little sooner in the plain body. */ const cut = this.low && all.length > 7 ? Math.max(5 * zoom, Math.min(near, all.map(away).sort((p, q) => p - q)[5])) : near; for (const h of all) h.model.detail(h !== this.me && away(h) > cut);
+    for (const n of this.nodes) n.mesh.visible = n.full && (n.x - e.x) ** 2 + (n.z - e.z) ** 2 < reach * reach;
+  }
   screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
   private guide() {
     const t = !this.frozen && !this.cam.cut ? this.target?.() ?? null : null; this.beam.visible = !!t;
@@ -355,7 +363,7 @@ export class Game {
     this.input.active = this.running && !this.ui.open;
     if (this.clock) this.sky.hour = (this.sky.hour + dt * 0.028 * (this.sky.night > 0.5 ? 1.8 : 1)) % 24;
     this.clear -= dt; this.edge -= dt; if (this.running) this.player(dt);
-    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); for (const a of this.animals.slice()) a.update(dt, this); if (this.running && !this.frozen) this.life.update(dt);
+    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); this.village.update(dt); this.people.update(dt); for (const a of this.animals.slice()) a.update(dt, this); if (this.running && !this.frozen) this.life.update(dt);
     // Big animals shove; nobody stands inside a mammoth.
     for (const a of this.animals) if (!a.dead && a.stats.len > 0.7) for (const h of this.party()) for (const b of a.bodies()) { const dx = h.pos.x - b.x, dz = h.pos.z - b.z, d = Math.hypot(dx, dz), r = a.stats.body + 0.3; if (d < r && d > 0.01) { h.pos.x = b.x + (dx / d) * r; h.pos.z = b.z + (dz / d) * r; } }
     this.raft.update(); this.scene.updateMatrixWorld(); this.fly(dt);
@@ -369,7 +377,7 @@ export class Game {
       this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
-    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
+    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
     if (this.time - this.shoreT > 0.5) { this.shoreT = this.time; this.shoreD = shore(e.x, e.z); } audio.ambient(this.time, this.sky.storm, near(fd, 14), REG?.ice ? 0 : near(this.shoreD, 42), foe ? 1 : 0); audio.watch(this); this.ui.update(dt); this.input.flush();
   }

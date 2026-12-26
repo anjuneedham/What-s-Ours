@@ -2,13 +2,13 @@ import { Murmur } from './murmur';
 import { Group, type Object3D } from 'three';
 import type { Animal, Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
-import type { Look } from '../actors/human';
 import type { Hunter } from '../actors/hunter';
 import { Mold, ball, mix } from '../actors/mold';
 import { audio } from '../core/audio';
 import { clamp, noise } from '../core/math';
 import { LIMIT, REG, bed, ground, slope } from '../world/terrain';
 import { Birds } from '../world/wonders';
+import { SIGHT } from './people';
 import { CARDS, DECK, type Card } from './cards';
 import type { Game } from './game';
 
@@ -26,7 +26,7 @@ export class Road {
   /** What is going on, for the panel and for the test player. */
   now: { id: string; t: string; sub: string; at: XZ; opts: Opt[]; must?: boolean } | null = null; card: Card | null = null;
   /** Places and scenes that fill themselves ask it to be quiet. */
-  readonly murmur: Murmur; hush = false; tag = ''; force = ''; quiet = 0; rest = 22; private since = 0; private lastSay = ''; private run = 0; private litter: { o?: Group; p: XZ; h?: Hunter }[] = []; private marks: HTMLElement[] = []; private panel: HTMLElement; readonly birds = new Birds(); private long = 0;
+  readonly murmur: Murmur; hush = false; tag = ''; force = ''; quiet = 0; rest = 22; private since = 0; private lastSay = ''; private run = 0; private litter: { o: Group; p: XZ }[] = []; private lent: string[] = []; private marks: HTMLElement[] = []; private panel: HTMLElement; readonly birds = new Birds(); private long = 0;
   constructor(readonly g: Game) { this.murmur = new Murmur(g); const d = (this.panel = document.createElement('div')); d.className = 'road'; g.ui.el('hud').append(d); for (let i = 0; i < 4; i++) { const m = document.createElement('div'); m.className = 'mark rd hide'; g.ui.el('hud').append(m); this.marks.push(m); } g.scene.add(this.birds.mesh); }
   get mem(): Memory { return (this.g.save.road ??= { seen: {}, owed: {}, n: 0 }); }
   owe(k: string) { this.mem.owed[k] = this.mem.n + 1; }
@@ -36,8 +36,8 @@ export class Road {
 
   /** Drop whatever is going on: a new day, a new place, a scene that matters more. */
   clear() { this.run++; this.end(); for (const l of this.litter) this.drop(l); this.litter = []; this.dealt.clear(); this.met = 0; this.hush = false; this.quiet = 0; this.rest = 22; this.murmur?.reset(); }
-  private drop(l: { o?: Group; h?: Hunter }) { const g = this.g; if (l.o) g.scene.remove(l.o); if (l.h) { g.scene.remove(l.h.model.root); g.extras = g.extras.filter((e) => e !== l.h); } }
-  private end() { this.undo?.(); this.undo = null; for (const a of this.mob) if (a.brain === 'script' && !a.dead) { a.goal = null; a.brain = a.kind === 'calf' ? 'script' : ['deer', 'horse', 'moose'].includes(a.kind) ? 'prey' : ['rhino', 'bear', 'mammoth'].includes(a.kind) ? 'brute' : 'predator'; a.wild = true; a.home.copy(a.pos); a.wait = 20; } this.mob = []; this.now = null; this.card = null; this.birds.at = null; this.g.asks = this.g.asks.filter((a) => !a.road); this.show(); }
+  private drop(l: { o: Group }) { this.g.scene.remove(l.o); }
+  private end() { this.undo?.(); this.undo = null; this.g.people.free(...this.lent); this.lent = []; for (const a of this.mob) if (a.brain === 'script' && !a.dead) { a.goal = null; a.brain = a.kind === 'calf' ? 'script' : ['deer', 'horse', 'moose'].includes(a.kind) ? 'prey' : ['rhino', 'bear', 'mammoth'].includes(a.kind) ? 'brute' : 'predator'; a.wild = true; a.home.copy(a.pos); a.wait = 20; } this.mob = []; this.now = null; this.card = null; this.birds.at = null; this.g.asks = this.g.asks.filter((a) => !a.road); this.show(); }
 
   /* ---------- what cards are made of ---------- */
   async until(f: () => boolean) { const my = this.run; await this.g.story.until(() => my !== this.run || f()); if (my !== this.run) throw new Off(); }
@@ -56,7 +56,20 @@ export class Road {
   /** Lie flat on the slope, for mud and footprints. */
   lay(o: Object3D, p: XZ) { const e = 1.6; o.rotation.set(-Math.atan2(ground(p.x, p.z + e) - ground(p.x, p.z - e), 2 * e), 0, Math.atan2(ground(p.x + e, p.z) - ground(p.x - e, p.z), 2 * e)); o.position.y += 0.06; }
   stone(m: Mold, x: number, y: number, z: number, rx: number, ry: number, rz: number, s: number, a = REG?.stone[1] ?? '#a0968a', b = REG?.stone[0] ?? '#6d655a') { const g = ball(0, 0, 0, 1, 1, 1, 11), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.36 * (0.5 + 0.5 * noise(p.getX(i) * 2 + s, p.getY(i) * 2 + p.getZ(i) * 1.7 + s)); p.setXYZ(i, p.getX(i) * k * rx, p.getY(i) * k * ry, p.getZ(i) * k * rz); } g.computeVertexNormals(); return m.add(g, (px, py, pz) => mix(a, b, 0.5 + noise(px * 1.7 + pz + s, py * 2.4) * 0.8), [x, y, z]); }
-  person(l: Partial<Look>, p: XZ, at: XZ = this.g.me.pos) { const [h] = this.g.story.crowd([l], () => p); h.drawn = false; h.spears = 0; h.yaw = h.yawTo(at); h.face = at; this.litter.push({ p: h.pos, h }); return h; }
+  /** Whoever it is, from where they really are. They are busy with this until it is over, and then they go back to their day. */
+  person(id: string, at: XZ = this.g.me.pos) { const P = this.g.people, h = P.body(id); P.hold(id); this.lent.push(id); h.pose = {}; h.crouch = false; h.face = at; return h; }
+  /**
+   * Their way and yours cross. If nobody has seen them for a while they may be anywhere they could have walked to, so long as it is a long way off;
+   * after that they come on foot, and you watch them come.
+   */
+  async bring(ids: string[], o: { to?: XZ; run?: number; near?: number; long?: number } = {}): Promise<Hunter[] | null> {
+    const g = this.g, P = g.people, H = ids.map((id) => this.person(id)), a = H[0], me = g.me; const rider = H.find((h) => P.riding(h)), walker = rider ? P.riding(rider)! : a;
+    if (walker.dist(me.pos) > 128) for (const side of [0, 40, -40, 80, -80, 130, -130]) { const p = this.ahead(SIGHT + 12, side); if (Math.hypot(p.x - me.pos.x, p.z - me.pos.z) < SIGHT + 2 || H.some((h) => h.dist(me.pos) < SIGHT || !P.could(h, p))) continue; H.forEach((h, i) => { if (h !== rider) h.put(p.x + i * 1.1, p.z + i * 0.5); }); break; }
+    const t0 = g.clockwork, near = o.near ?? 40; let ok = false; await this.until(() => {
+      const to = o.to ?? { x: me.pos.x + Math.cos(me.yaw) * 3, z: me.pos.z - Math.sin(me.yaw) * 3 }; for (const [i, h] of H.entries()) { if (h === rider) continue; const q = { x: to.x + i * 1.1, z: to.z + i * 0.5 }; h.face = null; h.goal = h.dist(q) > 1 ? { ...P.step(h, 1 / 30, q), r: 0.8, run: o.run ?? 2.6 } : null; }
+      ok = o.to ? walker.dist(o.to) < 1.6 : walker.dist(me.pos) < near; return ok || g.clockwork - t0 > (o.long ?? 75) || (g.clockwork - t0 > 6 && walker.dist(me.pos) > 210);
+    }); for (const h of H) { h.goal = null; h.face = me.pos; } return ok ? H : null;
+  }
   beast(k: Kind, b: Brain, p: XZ, scale = 1) { const a = this.g.spawn(k, b, p.x, p.z); a.wild = true; this.mob.push(a); if (scale !== 1) a.model.root.scale.setScalar(scale); return a; }
   gone(a: Animal) { return a.dead || !this.g.animals.includes(a); }
   /** Things with teeth, at them now, and no way to talk about it. Resolves true when it is over. */
@@ -79,7 +92,7 @@ export class Road {
   /* ---------- when ---------- */
   private get free() { const g = this.g; if (this.hush || !g.wild || !g.running || g.frozen || g.cam.cut || g.ui.open || g.wiping || g.me.down || g.me.inCave || g.pointing || g.duel || !g.duo || g.mate.down || g.storyTorch || g.me.swim || g.me.deck) return false; if (!REG && g.save.chapter < 5) return false; const t = g.target?.(); if (t && g.me.dist(t) < 62) return false; return !g.foeNear(g.me.pos, 42) && !g.asking; }
   update(dt: number) {
-    const g = this.g; this.place(); this.birds.update(g.clockwork, dt); for (const l of this.litter) if (g.me.dist(l.p) > (this.card ? 160 : l.h && Math.cos(g.me.yawTo(l.p) - g.cam.yaw) < 0.3 ? 34 : 85)) { this.drop(l); l.p = { x: 1e9, z: 0 }; l.o = l.h = undefined; } if (this.litter.length) this.litter = this.litter.filter((l) => l.p.x < 1e8);
+    const g = this.g; this.place(); this.birds.update(g.clockwork, dt); for (const l of this.litter) if (g.me.dist(l.p) > (this.card ? 160 : 85)) { this.drop(l); l.p = { x: 1e9, z: 0 }; } if (this.litter.length) this.litter = this.litter.filter((l) => l.p.x < 1e8);
     if (this.card) { if ((g.wiping || (g.frozen && !this.mine)) && !this.over) { this.over = true; this.run++; this.end(); this.rest = 30; } return; }
     this.over = false; const say = g.ui.el('say').textContent ?? ''; if ((say && say !== this.lastSay) || g.frozen || g.asking || g.foeNear(g.me.pos, 30)) this.quiet = 0; this.lastSay = say; this.rest -= dt; if (g.me.speed > 0.8) this.quiet += dt; else this.quiet += dt * 0.3; this.since += dt;
     if (this.force ? !g.frozen && !g.cam.cut : this.quiet > (REG ? 9 : 14) && this.rest <= 0 && this.free) this.deal(); else if (!g.frozen && !this.hush && !this.force && (REG || g.save.chapter >= 5)) this.murmur.update(dt, this.quiet);
@@ -90,12 +103,12 @@ export class Road {
   private deal() {
     // Make room: whatever is grazing out of sight can graze somewhere else.
     for (const a of this.g.animals.slice()) if (a.wild && !a.hostile && a.dist(this.g.me.pos) > 48 && Math.cos(this.g.me.yawTo(a.pos) - this.g.cam.yaw) < 0.45) this.g.remove(a);
-    const g = this.g, m = this.mem, id = REG?.id ?? 'home', deck = DECK[id] ?? DECK.home; let L = CARDS.filter((c) => (deck[c.id] ?? (c.owed ? 3 : 0)) > 0 && (c.id === 'folk' ? this.met < 2 : !this.dealt.has(c.id)) && (m.seen[c.id] ?? 0) < (c.most ?? 3) && (!c.owed || this.due(c.owed)) && (!c.teeth || !g.peace) && (!c.when || c.when(g, this)));
+    const g = this.g, m = this.mem, id = REG?.id ?? 'home', deck = DECK[id] ?? DECK.home; let L = CARDS.filter((c) => (deck[c.id] ?? (c.owed ? 3 : 0)) > 0 && (c.id === 'folk' ? this.met < 3 : !this.dealt.has(c.id)) && (m.seen[c.id] ?? 0) < (c.most ?? 3) && (!c.owed || this.due(c.owed)) && (!c.teeth || !g.peace) && (!c.when || c.when(g, this)));
     if (this.force) L = CARDS.filter((c) => c.id === this.force); if (!L.length) { this.rest = 25; return; }
     const w = L.map((c) => (deck[c.id] ?? 3) / (c.id === 'folk' ? 1 : 1 + (m.seen[c.id] ?? 0) * 5)), fresh2 = w.reduce((a, b) => a + b, 0); let r = Math.random() * fresh2, i = 0; while (i < L.length - 1 && (r -= w[i]) > 0) i++; const c = L[i]; this.force = ''; void this.play(c);
   }
   private async play(c: Card) {
-    const g = this.g, m = this.mem, my = ++this.run; this.card = c; m.n++; m.seen[c.id] = (m.seen[c.id] ?? 0) + 1; m.last = c.id; this.dealt.add(c.id); if (c.id === 'folk') this.met++; g.keep(); const back = g.story.keepGoal(); try { await c.run(this, g); } catch (e) { if (!(e instanceof Off)) throw e; } if (my === this.run && !g.target && !g.ui.el('goal').querySelector('h3')?.textContent) back();
+    const g = this.g, m = this.mem, my = ++this.run; this.card = c; m.n++; m.seen[c.id] = (m.seen[c.id] ?? 0) + 1; m.last = c.id; this.dealt.add(c.id); if (c.id === 'folk') this.met++; g.keep(); const back = g.story.keepGoal(); try { if ((await c.run(this, g)) === false) { m.n--; m.seen[c.id]--; this.dealt.delete(c.id); if (c.id === 'folk') this.met--; } } catch (e) { if (!(e instanceof Off)) throw e; } if (my === this.run && !g.target && !g.ui.el('goal').querySelector('h3')?.textContent) back();
     // Every fourth time or so they are left properly alone: the quiet is meant.
     if (my === this.run) { this.end(); this.long++; this.rest = this.long % 4 === 0 ? 95 : 24 + Math.random() * 20; this.quiet = 0; } }
 }
