@@ -9,7 +9,7 @@ import { CAIRNS, WONDERS } from './wonders';
 import { GLSL_CLOUD, detail } from './paint';
 import { CAVE, P } from './places';
 import { GLSL_NOISE, SEASONS, U, type Season } from './season';
-import { G, HALF, REG, TEXEL, hm, riverZ, slope, woods } from './terrain';
+import { G, HALF, LIMIT, REG, TEXEL, hm, plan, planSlope, riverZ, slope, woods } from './terrain';
 import { bed as ground } from './terrain';
 
 /* Plants are one mesh each: wood and leaves together. `aLeaf` says which is which, so that only leaves take the season's colour. */
@@ -195,23 +195,27 @@ export class Flora {
     const rock = boulderGeo(4, 14), white = new Float32Array(rock.attributes.position.count * 3).fill(1); rock.setAttribute('color', new BufferAttribute(white, 3)); rock.scale(1, 0.8, 1); rock.computeVertexNormals();
     const rm = new MeshStandardMaterial({ vertexColors: true, roughness: 1 }); rockSnow(rm, 3.1, true); def('rock', rock, rm);
 
+    // The first planting drew this many numbers to shape its leaves before it set a single tree. Skip them, or every trunk in the world moves.
+    for (let i = 0; i < 2668; i++) r();
     const M = (x: number, z: number, s: number, sy = s, sink = 0.15) => new Matrix4().compose(new Vector3(x, ground(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((r() - 0.5) * 0.08, r() * TAU, (r() - 0.5) * 0.08)), new Vector3(s, sy, s));
     const M2 = (x: number, z: number, s: number, sy: number, sink: number) => new Matrix4().compose(new Vector3(x, ground(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((q0() - 0.5) * 0.1, q0() * TAU, (q0() - 0.5) * 0.1)), new Vector3(s, sy, s));
+    // Outside the walls the ground is newer than the planting: drop what would hang on a cliff there, then dress the foothills afresh.
+    const inside = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < LIMIT + 3, fits = (x: number, z: number) => inside(x, z) || slope(x, z) < 1;
     if (reg) {
       const S = 1130, R = () => (r() - 0.5) * S, dune = (x: number, z: number) => reg.sand ? 1 - smooth(150, 250, Math.hypot(x - 60, z - 70)) : 0, sum = reg.spruce + reg.larch + reg.birch;
       for (let i = 0; i < 17000; i++) {
-        const x = R(), z = R(), h = ground(x, z), sl = slope(x, z); if (h < 0.9 || h > reg.line || sl > 1.05) continue;
+        const x = R(), z = R(), h = plan(x, z), sl = planSlope(x, z); if (h < 0.9 || h > reg.line || sl > 1.05) continue;
         if (r() > woods(x, z) * Math.min(1, sum) * smooth(reg.line, reg.line * 0.75, h) * (1 - dune(x, z) * 0.96)) continue;
         // Short and crooked near the cold edge of what a tree can bear.
         const s = (0.7 + r() * 0.6) * lerp(1, 0.55, smooth(reg.line * 0.6, reg.line, h)), m = M(x, z, s, s * (0.9 + r() * 0.3)), q = (noise(x * 0.018 + 9, z * 0.018) * 0.5 + 0.5) * 0.7 + r() * 0.3, k = q * sum < reg.spruce ? 'spruce' : q * sum < reg.spruce + reg.larch ? 'larch' : 'birch';
-        kinds[k].list.push(m); this.block(x, z, (k === 'birch' ? 0.24 : 0.32) * s); if (r() < 0.4) kinds.fern.list.push(M(x + (r() - 0.5) * 5, z + (r() - 0.5) * 5, 0.7 + r() * 0.7, 0.8, 0.04));
+        if (fits(x, z)) kinds[k].list.push(m); this.block(x, z, (k === 'birch' ? 0.24 : 0.32) * s); if (r() < 0.4) kinds.fern.list.push(M(x + (r() - 0.5) * 5, z + (r() - 0.5) * 5, 0.7 + r() * 0.7, 0.8, 0.04));
       }
       for (let i = 0; i < 5200; i++) {
-        const x = R(), z = R(), h = ground(x, z); if (h < 0.7 || slope(x, z) > 0.95 || dune(x, z) > 0.5) continue;
+        const x = R(), z = R(), h = plan(x, z); if (h < 0.7 || planSlope(x, z) > 0.95 || dune(x, z) > 0.5) continue;
         if (r() < 0.4 * reg.rock) { const s = 0.25 + r() ** 5 * 3.4; kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95); } else if (r() < reg.bush && fbm(x * 0.03, z * 0.03 + 50) > -0.1) kinds.bush.list.push(M(x, z, 0.6 + r() * 0.8, 0.6 + r() * 0.6, 0.05));
       }
       this.low(kinds, M2, S / 2, 5200, (x, z, h) => h > 0.7 && h < reg.line * 1.1 && slope(x, z) < 0.8 && dune(x, z) < 0.4, Math.min(1, sum));
-      if (reg.flower) for (let i = 0; i < 15000; i++) { const x = R(), z = R(), h = ground(x, z); if (h < 1 || h > reg.line || slope(x, z) > 0.7 || dune(x, z) > 0.3) continue; const d = noise(x * 0.03 + 300, z * 0.03); if (d < 0.2 || r() > d * 1.4 * reg.flower) continue; kinds.flower.list.push(M(x, z, 0.75 + r() * 0.6, 0.75 + r() * 0.6, 0.02)); kinds.flower.hue!.push(Math.floor((noise(x * 0.012 + 60, z * 0.012 + 9) * 0.5 + 0.5) * 4.99) % 5); }
+      if (reg.flower) for (let i = 0; i < 15000; i++) { const x = R(), z = R(), h = plan(x, z); if (h < 1 || h > reg.line || planSlope(x, z) > 0.7 || dune(x, z) > 0.3) continue; const d = noise(x * 0.03 + 300, z * 0.03); if (d < 0.2 || r() > d * 1.4 * reg.flower) continue; kinds.flower.list.push(M(x, z, 0.75 + r() * 0.6, 0.75 + r() * 0.6, 0.02)); kinds.flower.hue!.push(Math.floor((noise(x * 0.012 + 60, z * 0.012 + 9) * 0.5 + 0.5) * 4.99) % 5); }
     } else {
     const clear: { x: number; z: number }[] = [...Object.values(P), ...Object.values(WONDERS)]; const stones = CAIRNS;
     const free = (x: number, z: number, rad: number) => {
@@ -219,27 +223,27 @@ export class Flora {
       return stones.every((c) => Math.hypot(c.x - x, c.z - z) > 3.5) && clear.every((c) => Math.hypot(c.x - x, c.z - z) > rad);
     };
     for (let i = 0; i < 9000; i++) {
-      const x = (r() * 2 - 1) * (HALF - 14), z = (r() * 2 - 1) * (HALF - 14), h = ground(x, z);
-      if (h < 1 || h > 52 || slope(x, z) > 0.95) continue;
+      const x = (r() * 2 - 1) * (HALF - 14), z = (r() * 2 - 1) * (HALF - 14), h = plan(x, z);
+      if (h < 1 || h > 52 || planSlope(x, z) > 0.95) continue;
       const wood = fbm(x * 0.013 + 70, z * 0.013) + 0.12 - smooth(95, 150, z) * 0.75 - (h < 2.2 ? 0.3 : 0) + smooth(215, 260, Math.max(Math.abs(x), Math.abs(z))) * 0.35;
       const grove = Math.exp(-((x - P.birches.x) ** 2 + (z - P.birches.z) ** 2) / 1500);
       if (r() > smooth(-0.02, 0.4, wood + grove * 0.6) * 0.62 || !free(x, z, 10)) continue;
       const s = 0.72 + r() * 0.62, m = M(x, z, s, s * (0.9 + r() * 0.3));
       const mix = noise(x * 0.02 + 9, z * 0.02) + (r() - 0.5) * 0.7;
       let tr = 0.32;
-      if (grove > 0.25 || (mix > 0.28 && h < 22)) { kinds.birch.list.push(m); tr = 0.24; } else kinds[mix < -0.22 ? 'larch' : 'spruce'].list.push(m);
+      if (grove > 0.25 || (mix > 0.28 && h < 22)) { if (fits(x, z)) kinds.birch.list.push(m); tr = 0.24; } else if (fits(x, z)) kinds[mix < -0.22 ? 'larch' : 'spruce'].list.push(m);
       if (r() < 0.75) { const fx = x + (r() - 0.5) * 5, fz = z + (r() - 0.5) * 5; if (free(fx, fz, 4)) kinds.fern.list.push(M(fx, fz, 0.7 + r() * 0.7, 0.7 + r() * 0.6, 0.04)); }
       this.block(x, z, tr * s);
     }
     for (let i = 0; i < 1500; i++) {
       const x = (r() * 2 - 1) * 285, z = (r() * 2 - 1) * 285;
-      if (ground(x, z) < 1 || slope(x, z) > 0.7 || !free(x, z, 5)) continue;
+      if (plan(x, z) < 1 || planSlope(x, z) > 0.7 || !free(x, z, 5)) continue;
       if (r() < 0.42) { const s = 0.25 + r() ** 4 * 2.6; if (r() < 0.4) { kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95); } }
       else if (fbm(x * 0.03, z * 0.03 + 50) > -0.05) kinds.bush.list.push(M(x, z, 0.6 + r() * 0.8, 0.6 + r() * 0.6, 0.05));
     }
     // Drifts of flowers, one colour at a time, where the ground is open.
     for (let i = 0; i < 9000; i++) {
-      const x = (r() * 2 - 1) * 250, z = (r() * 2 - 1) * 250, h = ground(x, z); if (h < 1.6 || h > 30 || slope(x, z) > 0.6) continue; const d = noise(x * 0.045 + 300, z * 0.045); if (d < 0.22 || r() > d * 1.5 || Math.hypot(x, z + 171) < 26) continue;
+      const x = (r() * 2 - 1) * 250, z = (r() * 2 - 1) * 250, h = plan(x, z); if (h < 1.6 || h > 30 || planSlope(x, z) > 0.6) continue; const d = noise(x * 0.045 + 300, z * 0.045); if (d < 0.22 || r() > d * 1.5 || Math.hypot(x, z + 171) < 26) continue;
       kinds.flower.list.push(M(x, z, 0.75 + r() * 0.6, 0.75 + r() * 0.6, 0.02)); kinds.flower.hue!.push(Math.floor((noise(x * 0.017 + 60, z * 0.017 + 9) * 0.5 + 0.5) * 4.99) % 5);
     }
     this.low(kinds, M2, 250, 3400, (x, z, h) => h > 0.45 && h < 40 && slope(x, z) < 0.75 && free(x, z, 5), 0.8);
@@ -250,6 +254,10 @@ export class Flora {
     for (const s of [-1, 1]) this.block(WONDERS.arch.x + s * 3.3, WONDERS.arch.z, 1.6);
     for (let i = 0; i < 9; i++) this.block(WONDERS.ochre.x + (i - 4) * 2.4, WONDERS.ochre.z - 4, 2.4);
 
+    }
+    for (let i = 0, n = reg ? 2600 : 3600, S = HALF - 14, top = reg ? reg.line : 58, thick = reg ? Math.min(1, reg.spruce + reg.larch + reg.birch) : 0.9; i < n; i++) {
+      const x = (q0() * 2 - 1) * S, z = (q0() * 2 - 1) * S, u = q0(), v = q0(); if (inside(x, z)) continue; const h = ground(x, z); if (h < 1 || h > top || slope(x, z) > 0.9 || u > woods(x, z) * thick * smooth(top, top * 0.7, h)) continue;
+      const s = 0.65 + v * 0.6; kinds[reg ? (v * thick < reg.spruce ? 'spruce' : v * thick < reg.spruce + reg.larch ? 'larch' : 'birch') : v < 0.7 ? 'spruce' : 'larch'].list.push(M2(x, z, s, s * (0.9 + u * 0.3), 0.2));
     }
     // Split into cells so whole patches of forest can be culled.
     const CELLS = reg ? 14 : 9, size = (HALF * 2) / CELLS;

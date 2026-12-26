@@ -53,21 +53,22 @@ function mountain(x: number, z: number, d: number) {
   if (RIM.stair) { const q = h / RIM.stair, l = Math.floor(q), f = q - l; h = (l + smooth(0.62, 0.92, f)) * RIM.stair + (h % 9) * 0.35; }
   return h;
 }
-const home = new Float32Array((N + 1) * (N + 1));
-for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, m = Math.max(Math.abs(x), Math.abs(z)), d = Math.max(m - LIMIT - 7, m * 0.75 + Math.hypot(x, z) * 0.25 - 278); home[j * (N + 1) + i] = d > 0 ? lerp(shape(x, z), mountain(x, z, d), smooth(0, 30, d)) : shape(x, z); }
-let H = home;
+/** `plan` is the ground as first surveyed. It equals the real ground everywhere you can walk; planting reads it so no tree ever moves when the far mountains are reshaped. */
+const home = new Float32Array((N + 1) * (N + 1)), home0 = new Float32Array(home.length), plan0 = new Float32Array(home.length);
+for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, m = Math.max(Math.abs(x), Math.abs(z)), d = m - LIMIT - 7, k = j * (N + 1) + i; home0[k] = shape(x, z); home[k] = d > 0 ? lerp(home0[k], mountain(x, z, d), smooth(0, 30, d)) : home0[k]; }
+let H = home, P = home0;
 /** Real ground inside, and at the edge a wall of mountains of our own, so the world ends in something you can look at. */
 function walled(src: Float32Array, seed: number) {
-  const h = new Float32Array(src), rg = (x: number, z: number, k: number, o: number) => 1 - Math.abs(noise(x * k + o, z * k - o));
+  const h = new Float32Array(src); plan0.set(src); const rg = (x: number, z: number, k: number, o: number) => 1 - Math.abs(noise(x * k + o, z * k - o));
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const x = -HALF + i * STEP, z = -HALF + j * STEP, r = Math.max(Math.abs(x), Math.abs(z)) * 0.8 + Math.hypot(x, z) * 0.2 + noise(x * 0.012 + seed, z * 0.012) * 16; const k = j * (N + 1) + i, w = smooth(584, 622, r), e = smooth(590, 680, r); if (w <= 0) continue;
-    const d = Math.max(Math.max(Math.abs(x), Math.abs(z)) - LIMIT - 13, r - 626); const was = Math.max(h[k], h[k] * 0.6 + w * 6) + w * (58 + rg(x, z, 0.04, seed) ** 2 * 26) + e * (40 + rg(x, z, 0.011, seed + 4) ** 2 * 96 + rg(x, z, 0.031, seed + 9) ** 2 * 30);
-    h[k] = d > 0 ? lerp(was, Math.max(h[k] * 0.55, 0) + mountain(x, z, d), smooth(0, 46, d)) : was;
+    const d = Math.max(Math.abs(x), Math.abs(z)) - LIMIT - 13; const was = Math.max(h[k], h[k] * 0.6 + w * 6) + w * (58 + rg(x, z, 0.04, seed) ** 2 * 26) + e * (40 + rg(x, z, 0.011, seed + 4) ** 2 * 96 + rg(x, z, 0.031, seed + 9) ** 2 * 30);
+    plan0[k] = was; h[k] = d > 0 ? lerp(was, Math.max(h[k] * 0.55, 0) + mountain(x, z, d), smooth(0, 46, d)) : was;
   }
   return h;
 }
 export function setRegion(r: Region | null) {
-  REG = r; HALF = r ? 680 : 340; LIMIT = r ? 590 : 256; STEP = (HALF * 2) / N; TEXEL.STEP = STEP; { const q = r && RIMS[r.id]; RIM = q ? { amp: q[0], near: q[1], stair: q[2], seed: r.lat } : { amp: 640, near: 1, seed: 3 }; } H = r ? walled(reliefOf(r.id), r.lat) : home;
+  REG = r; HALF = r ? 680 : 340; LIMIT = r ? 590 : 256; STEP = (HALF * 2) / N; TEXEL.STEP = STEP; { const q = r && RIMS[r.id]; RIM = q ? { amp: q[0], near: q[1], stair: q[2], seed: r.lat } : { amp: 640, near: 1, seed: 3 }; } H = r ? walled(reliefOf(r.id), r.lat) : home; P = r ? plan0 : home0;
   G.uHalf.value = HALF; G.uStep.value = STEP; G.uHome.value = r ? 0 : 1; G.uPeak.value = r ? r.peak : 120; G.uSand.value = r?.sand ?? 0; G.uDry.value = r?.dry ?? 0;
   if (r) { G.uRockA.value.set(r.stone[0]); G.uRockB.value.set(r.stone[1]); } else { G.uRockA.value.setRGB(0.17, 0.16, 0.16); G.uRockB.value.setRGB(0.46, 0.41, 0.35); }
 }
@@ -77,13 +78,15 @@ export const DEEP = -1.25;
 /** What feet stand on: the ground, or the ice over it. */
 export function ground(x: number, z: number) { const h = bed(x, z); return REG?.ice && h < 0.04 ? 0.04 : h; }
 /** Height of the rendered triangle under a point, so feet never float. */
-export function bed(x: number, z: number) {
+export function bed(x: number, z: number, H0 = H) {
   const gx = clamp((x + HALF) / STEP, 0, N - 0.001), gz = clamp((z + HALF) / STEP, 0, N - 0.001);
   const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, w = N + 1;
-  const a = H[j * w + i], b = H[(j + 1) * w + i], c = H[(j + 1) * w + i + 1], d = H[j * w + i + 1];
+  const a = H0[j * w + i], b = H0[(j + 1) * w + i], c = H0[(j + 1) * w + i + 1], d = H0[j * w + i + 1];
   return u + v < 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 }
 export const slope = (x: number, z: number) => Math.hypot(ground(x + 1.5, z) - ground(x - 1.5, z), ground(x, z + 1.5) - ground(x, z - 1.5)) / 3;
+export const plan = (x: number, z: number) => { const h = bed(x, z, P); return REG?.ice && h < 0.04 ? 0.04 : h; };
+export const planSlope = (x: number, z: number) => Math.hypot(plan(x + 1.5, z) - plan(x - 1.5, z), plan(x, z + 1.5) - plan(x, z - 1.5)) / 3;
 
 export function heightTexture() {
   const data = new Uint16Array(H.length);
@@ -170,7 +173,7 @@ function earth() {
       // Snow lies in hollows and on ledges first; wind keeps the steep and the sharp bare.
       float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=flat0+.5*(r2.x-.5)*steep+.42*(r1.x-.5)*steep-.22*steep*smoothstep(.75,.4,flat0);
       float peak=smoothstep(uPeak,uPeak+26.,line)*smoothstep(.42,.62,lie);
-      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8)*step(.01,uSnow))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.34,.66,lie),steep);
+      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8)*step(.01,uSnow))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.27,.6,lie),steep);
       vec3 ice=mix(vec3(.55,.64,.78),vec3(.76,.79,.83),smoothstep(.25,.7,s2.r*.5+mid*.5))*(.93+.12*grit);
       col=mix(col,ice,snow);nb.xz+=(vec2(s2.r,s1.r)-.5)*.34*snow*(1.-steep)+(vec2(s2.g,s2.r)-.45)*.16*(1.-snow)*(1.-steep)*(1.-smoothstep(60.,200.,dist));
       col*=cloudy(vW.xz,uSoil,uTime,uSun);

@@ -47,4 +47,4 @@ vec2 stone(vec3 p,inout vec3 n,float s,float k){vec3 q=p;q.y+=.2*p.x-.13*p.z;q/=
  vec3 g=vec3(B.x*w.z+C.x*w.y,A.y*w.x+B.y*w.z,A.x*w.x+C.y*w.y);n=normalize(n-k*(g-n*dot(g,n)));return a.ba*w.x+b.ba*w.z+c.ba*w.y;}`;
 /** Slow cloud shadows over open ground: 1 in sun, less in shade. */
 export const GLSL_CLOUD = /* glsl */ `
-float cloudy(vec2 p,sampler2D t,float time,float sun){float c=texture2D(t,(p+time*vec2(5.,2.2))/760.).r;return 1.-.42*sun*smoothstep(.5,.72,c);}`;
+float cloudy(vec2 p,sampler2D t,float time,float sun){float c=texture2D(t,(p+time*vec2(5.,2.2))/760.).r;return 1.-.32*sun*smoothstep(.5,.72,c);}`;
