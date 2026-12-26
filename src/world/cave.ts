@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, CanvasTexture, Raycaster, SphereGeometry, Vector3 } from 'three';
 import { clamp, fbm, lerp, rng } from '../core/math';
+import { REG } from './terrain';
 import { CAVE } from './places';
 import { GLYPHS } from '../game/words';
 import { U, GLSL_NOISE } from './season';
@@ -110,6 +111,7 @@ export function caveClamp(p: { x: number; z: number }, r = 0.4) {
 }
 /** Is this point inside solid rock? Used to pull the camera in. */
 export function caveSolid(p: Vector3) {
+  if (REG) return false;
   const x = p.x - CAVE.x, y = p.y - CAVE.y, z = p.z - CAVE.z;
   if (Math.hypot(x / OUT.x, y / OUT.y, z / OUT.z) > 1.12) return false;
   if (Math.hypot(x / (IN.x * 0.84), y / (IN.y * 0.84), z / (IN.z * 0.86)) < 1) return false;

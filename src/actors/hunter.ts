@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { clamp, damp, turnTo, wrapAngle } from '../core/math';
 import { audio } from '../core/audio';
 import type { Game } from '../game/game';
-import { LIMIT, ground } from '../world/terrain';
+import { DEEP, LIMIT, REG, bed, ground } from '../world/terrain';
 import { HumanModel, type Look, type Pose } from './human';
 import type { Animal } from './animal';
 
@@ -51,11 +51,19 @@ export class Hunter {
     if (this.hp <= 0) { this.hp = 0; this.torch = 0; this.down = true; this.downT = 0; }
     return true;
   }
+  /** Cliffs turn you along their foot, and deep water turns you back. */
+  private bar(x0: number, z0: number) {
+    const p = this.pos, dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz); if (d < 1e-4 || d > 2) return;
+    if (REG && !REG.ice && bed(p.x, p.z) < DEEP && bed(x0, z0) >= DEEP) { if (bed(p.x, z0) >= DEEP) p.z = z0; else if (bed(x0, p.z) >= DEEP) p.x = x0; else { p.x = x0; p.z = z0; } return; }
+    const e = 0.7, gx = (ground(x0 + e, z0) - ground(x0 - e, z0)) / (2 * e), gz = (ground(x0, z0 + e) - ground(x0, z0 - e)) / (2 * e), m = Math.hypot(gx, gz); if (m < 1.18 || (!REG && Math.max(Math.abs(x0), Math.abs(z0)) < 226)) return;
+    const up = (dx * gx + dz * gz) / m; if (up > 0) { p.x -= (gx / m) * up; p.z -= (gz / m) * up; }
+  }
   /** Swap in an older body, keeping the actor. */
   grow(look: Look, g: Game) { if (look === this.look) return; g.scene.remove(this.model.root); this.look = look; this.model = new HumanModel(look); g.scene.add(this.model.root); this.sync(); }
   revive(hp = 45) { this.down = false; this.hp = Math.max(this.hp, hp); this.safeT = 2; }
 
   update(dt: number, g: Game) {
+    const x0 = this.pos.x, z0 = this.pos.z;
     this.throwT += dt; this.jabT += dt; this.dodgeT += dt; this.staggerT -= dt; this.safeT -= dt;
     this.aimT = this.aiming ? this.aimT + dt : 0;
     if (this.dodgeT < 0.55) { const v = (g.has('crag') ? 8.6 : 7.4) * Math.cos((this.dodgeT / 0.55) * 1.2); this.pos.x += Math.sin(this.dodgeDir) * v * dt; this.pos.z += Math.cos(this.dodgeDir) * v * dt; }
@@ -63,7 +71,7 @@ export class Hunter {
     if (this.fly || this.air > 0) { this.air += this.fly * dt; this.fly -= 14 * dt; if (this.air <= 0) { this.air = 0; this.fly = 0; audio.play('ground'); g.fx.puff(this.pos, g.snowy ? '#eef3f8' : '#8d7a58', 9, 1.6); } }
     if (this !== g.me || g.auto) this.think(dt, g);
     else if (this.busy) this.speed = damp(this.speed, 0, 9, dt);
-    this.pos.x = clamp(this.pos.x, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z, -LIMIT, LIMIT);
+    this.bar(x0, z0); this.pos.x = clamp(this.pos.x, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z, -LIMIT, LIMIT);
     if (!this.crowd) this.inCave = g.flora.collide(this.pos, 0.36);
     this.pos.y = Math.max(ground(this.pos.x, this.pos.z), -0.55);
     if (this.down && !this.crowd) { this.downT += dt; if (this !== g.me && !g.me.down && this.downT > 9) this.revive(40); }

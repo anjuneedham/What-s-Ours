@@ -3,7 +3,7 @@ import { audio, near } from '../core/audio';
 import { TAU, clamp, damp, turnTo, wrapAngle } from '../core/math';
 import type { Game } from '../game/game';
 import { level } from '../game/state';
-import { LIMIT, ground } from '../world/terrain';
+import { DEEP, REG, bed, LIMIT, ground } from '../world/terrain';
 import { BeastModel, STATS, type Kind, type Stats } from './beast';
 import type { Hunter } from './hunter';
 
@@ -11,7 +11,8 @@ export type Brain = 'prey' | 'predator' | 'brute' | 'mammoth' | 'gentle' | 'hurt
 
 export class Animal {
   model: BeastModel; stats: Stats; pos = new Vector3(); vel = new Vector3(); home = new Vector3(); yaw = Math.random() * TAU; speed = 0;
-  hp: number; dead = false; deadT = 0; taken = 0; mode = 'idle'; t = Math.random() * 3; hostile = false; charging = false;
+  /** Story animals can be brought low without being killed. */
+  floor = 0; hp: number; dead = false; deadT = 0; taken = 0; mode = 'idle'; t = Math.random() * 3; hostile = false; charging = false;
   target: Hunter | null = null; goal: { x: number; z: number } | null = null; goalSpeed = 0;
   slow = 0; hits = 0; charges = 0; unease = 0; alert = 0; quarry: Animal | null = null; sulk = 0;
   onFlee: (() => void) | null = null;
@@ -40,7 +41,7 @@ export class Animal {
 
   hurt(d: number, head: boolean, by: Hunter | null, g: Game) {
     if (this.dead) return;
-    this.hp -= d; this.hits++; this.alert = 1; this.unease = 1;
+    this.hp = Math.max(this.floor, this.hp - d); this.hits++; this.alert = 1; this.unease = 1;
     const v = near(this.dist(g.me.pos), 60) + 0.2;
     audio.play(head ? 'head' : 'hit', v);
     g.fx.puff(head ? this.model.headPos() : this.chest(), this.stats.hp > 1e6 ? '#7a5230' : '#7d2a18', head ? 14 : 7, 2);
@@ -63,8 +64,9 @@ export class Animal {
     if (this.dead) { this.deadT += dt; this.speed = damp(this.speed, 0, 5, dt); }
     else if (!g.frozen || this.brain === 'script' || this.brain === 'pal') { p.jaw = 0; p.headUp = 0; p.rear = 0; this[this.brain](dt, g); }
     else this.speed = damp(this.speed, 0, 5, dt);
-    const sx = Math.sin(this.yaw) * this.speed, sz = Math.cos(this.yaw) * this.speed; this.vel.set(sx, 0, sz);
+    const px = this.pos.x, pz = this.pos.z, sx = Math.sin(this.yaw) * this.speed, sz = Math.cos(this.yaw) * this.speed; this.vel.set(sx, 0, sz);
     this.pos.x = clamp(this.pos.x + sx * dt, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z + sz * dt, -LIMIT, LIMIT);
+    if (REG && !this.dead && bed(this.pos.x, this.pos.z) < DEEP && !REG.ice && bed(this.pos.x, this.pos.z) < bed(px, pz)) { this.pos.x = px; this.pos.z = pz; this.yaw += 0.9; }
     if (this.kind !== 'mammoth' && !this.dead) g.flora.collide(this.pos, this.stats.body * 0.8);
     this.pos.y = Math.max(ground(this.pos.x, this.pos.z), -0.5);
     if (this.kind === 'mammoth' && this.speed > 0.5) { this.step -= this.speed * dt; if (this.step < 0) { this.step = 2.1; const v = near(this.dist(g.me.pos), 60); audio.play('stomp', v * (this.speed > 3 ? 1 : 0.5)); if (this.speed > 3) { g.jolt(v * 0.28); g.fx.puff(this.pos, g.snowy ? '#eef3f8' : '#94805c', 9, 2.4); } } }

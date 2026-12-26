@@ -7,8 +7,8 @@ window.bot = (() => {
   const stop = () => { for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) keys.delete(k); rel('run'); };
   const goalText = () => (document.querySelector('.goal h3')?.textContent ?? '') + ' | ' + (document.querySelector('.goal p')?.textContent ?? '');
   const walk = (p, near, run = true) => {
-    const m = g.me; { const inn = Math.hypot(p.x, p.z + 175) < 16 && p.z < -160, h = Math.hypot(m.pos.x, m.pos.z + 175) < 21; if (h && m.pos.z < -160 && !inn) { p = { x: 0, z: -146 }; near = 0.1; } else if (inn && m.pos.z > -147.5) { p = { x: 0, z: -149 }; near = 0.1; } } const d = m.dist(p); if (d < near) { stop(); return true; }
-    let a = m.yawTo(p); if (S.jig > 0) { S.jig -= 1 / 30; a += S.jigA; } g.cam.yaw = a; g.cam.pitch = 0.12; keys.add('KeyW'); run && d > near + 2 ? press('run') : rel('run');
+    const m = g.me; if (g.trip) { const tr = g.trip, far = m.dist(p); if (far > 22) { if (!S.way || S.t > S.wayT || Math.hypot(p.x - S.goal.x, p.z - S.goal.z) > 12) { S.way = tr.path(tr.dry(m.pos), tr.dry(p)); S.wayT = S.t + 240; S.goal = { x: p.x, z: p.z }; } while (S.way.length > 1 && m.dist(S.way[0]) < 9) S.way.shift(); if (S.way.length > 1) { p = S.way[Math.min(1, S.way.length - 1)]; near = 0.1; } } } else { const inn = Math.hypot(p.x, p.z + 175) < 16 && p.z < -160, h = Math.hypot(m.pos.x, m.pos.z + 175) < 21; if (h && m.pos.z < -160 && !inn) { p = { x: 0, z: -146 }; near = 0.1; } else if (inn && m.pos.z > -147.5) { p = { x: 0, z: -149 }; near = 0.1; } } const d = m.dist(p); if (d < near) { stop(); return true; }
+    let a = m.yawTo(p); if (S.jig > 0) { S.jig -= 1 / 30; a += S.jigA; } g.cam.yaw = a; g.cam.pitch = 0.12; for (const k of ['KeyA', 'KeyS', 'KeyD']) keys.delete(k); keys.add('KeyW'); run && d > near + 2 ? press('run') : rel('run');
     S.stuck += 1 / 30; if (S.stuck > 1.2) { if (Math.hypot(m.pos.x - S.lx, m.pos.z - S.lz) < 1.2) { S.jig = 0.9; S.jigA = (Math.random() < 0.5 ? 1 : -1) * (1.1 + Math.random() * 0.8); } S.stuck = 0; S.lx = m.pos.x; S.lz = m.pos.z; } return false;
   };
   const aimAt = (p) => { const e = g.cam3.position, dx = p.x - e.x, dy = p.y - e.y, dz = p.z - e.z; g.cam.yaw += wrap(Math.atan2(dx, dz) - g.cam.yaw) * 0.5; g.cam.pitch += (Math.atan2(-dy, Math.hypot(dx, dz)) - g.cam.pitch) * 0.5; };
@@ -34,6 +34,24 @@ window.bot = (() => {
   /** Things a person works out from the goal text. */
   const clever = (gt) => {
     const m = g.me;
+    const tg = g.target?.(); if (tg) S.seen = { x: tg.x, z: tg.z };
+    if (/Which way is/.test(gt)) { if (tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; press('point'); } stop(); return true; }
+    if (/Within seven paces/.test(gt) && tg) { if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else creep(tg, 5); return true; }
+    if (/Crouch, come from downwind/.test(gt)) return hunt('deer');
+    if (/for bait/.test(gt)) return hunt(/horse/.test(gt) ? 'horse' : 'deer');
+    if (/Get out of sight/.test(gt) && tg) { walk(tg, 2); return true; }
+    if (/wait for it/.test(gt)) { stop(); crouch(true); return true; }
+    if (/One good throw/.test(gt)) { const q = g.animals.filter((a) => a.brain === 'script' && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (q) shoot(q); return true; }
+    if (/Its prints are fresh/.test(gt)) { rel('attack'); const q = g.animals.filter((a) => a.floor > 0)[0], l = m.spears < m.quiver && g.spearOf(m); if (l && m.dist(l) < 40) walk(l, 0.6); else if (q) walk(q.pos, 9); return true; }
+    if (/or walk away/.test(gt)) { rel('attack'); const q = g.animals.filter((a) => a.brain === 'script' && !a.dead).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (S.kill && q) shoot(q); else if (q) walk({ x: m.pos.x * 2 - q.pos.x, z: m.pos.z * 2 - q.pos.z }, 0.1); return true; }
+    if (!tg && /Look around here|Find where it goes|stand where you can|Look for its prints/.test(gt)) { const c = S.seen ?? m.pos; S.sp = (S.sp ?? 0) + 1 / 30; walk({ x: c.x + Math.sin(S.sp * 0.5) * (5 + (S.sp % 18)), z: c.z + Math.cos(S.sp * 0.5) * (5 + (S.sp % 18)) }, 1); return true; }
+    if (g.trip) {
+      if (/Bring down/.test(gt)) return hunt(/horse/.test(gt) ? 'horse' : 'deer');
+      if (/without a fuss/.test(gt)) { const t = g.target?.(); if (t) { if (g.animals.some((a) => a.kind === 'rhino' && a.unease > 0.4 && a.dist(m.pos) < 26)) { stop(); crouch(true); } else creep(t, 5); } return true; }
+      if (/Drive the herd/.test(gt)) { const aim = g.target?.(), q = g.animals.filter((a) => a.kind === 'horse' && a.brain === 'script' && a.dist(aim) > 17).sort((a, b) => a.dist(m.pos) - b.dist(m.pos))[0]; if (q) { const d = q.dist(aim) || 1, b = { x: q.pos.x + ((q.pos.x - aim.x) / d) * 9, z: q.pos.z + ((q.pos.z - aim.z) / d) * 9 }; walk(b, 1); } return true; }
+      if (/Stand back and look/.test(gt) || g.pointing) { const t = g.target?.(); if (t) { g.cam.yaw = m.yawTo(t); g.cam.pitch = 0; stop(); press('point'); return true; } }
+      if (/signs|marks|prints|find|Find|goal/i.test(gt) && !g.target?.()) { const c = S.goal ?? m.pos; S.sp = (S.sp ?? 0) + 1 / 30; walk({ x: c.x + Math.sin(S.sp * 0.5) * (6 + (S.sp % 20)), z: c.z + Math.cos(S.sp * 0.5) * (6 + (S.sp % 20)) }, 1); return true; }
+    }
     if (/Show him the cave/.test(gt)) { g.cam.yaw = m.yawTo({ x: 0, z: -175 }); g.cam.pitch = 0; stop(); press('point'); return true; } rel('point');
     if (/Keep the fire alive/.test(gt)) { if (g.asking?.id === 'feed' && g.hearth.fuel < 30) { stop(); press('use'); } else { rel('use'); walk({ x: 1, z: -174.6 }, 0.5); } return true; }
     if (/hear it drink/.test(gt)) { const t = g.target?.(); if (t) { if (g.animals.some((a) => a.alert > 0.25 && a.dist(m.pos) < 25)) { stop(); crouch(true); } else creep(t, 5); } return true; }
@@ -52,8 +70,9 @@ window.bot = (() => {
     if (gt !== S.lastGoal) { S.lastGoal = gt; S.goalAt = S.t; if (!/\d of/.test(gt)) S.log.push((S.t / 30).toFixed(0) + 's ' + gt); }
     if (g.wiping && !S.w) S.wipes++; S.w = g.wiping;
     if (g.ui.open === 'coin') { document.querySelector('.coin button').click(); return; }
-    if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); press('skip'); rel('skip'); return; }
+    if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); if (!S.patient) { press('skip'); rel('skip'); } return; }
     const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
+    if (S.curious && g.trip && g.wild && !/Drive|Carry|Climb|torch|Follow the prints|without a fuss|Cross|Walk it home|Keep up|Point|Stand back/.test(gt)) { const st = g.trip.st, c = [...(st.seen ? g.trip.finds.map((p, i) => [p, st.finds.includes(i)]) : []), ...g.trip.stones.map((p, i) => [p, st.stones.includes(i)])]; S.bad ??= new Set(); const left = c.filter((q) => !q[1] && !S.bad.has(q[0])); if (!left.some((q) => q[0] === S.det)) { S.det = left.filter((q) => m.dist(q[0]) < S.curious).sort((a, b) => m.dist(a[0]) - m.dist(b[0]))[0]?.[0]; S.detT = S.t; } if (S.det) { if (S.t - S.detT > 3600) { S.bad.add(S.det); S.det = null; } else { walk(S.det, 0.4); return; } } }
     if (clever(gt)) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }
     const t = g.target?.(); const a = g.asking;

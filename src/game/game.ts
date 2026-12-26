@@ -14,7 +14,9 @@ import { Fire, Fx, beacon } from '../world/fx';
 import { P } from '../world/places';
 import { SEASONS, U, type Season } from '../world/season';
 import { Sky } from '../world/sky';
-import { ground, makeTerrain, makeWater, riverZ } from '../world/terrain';
+import { HALF, LIMIT, REG, bed, ground, makeTerrain, makeWater, setRegion, shore, slope } from '../world/terrain';
+import { REGIONS } from '../world/regions';
+import { Trip } from './journeys';
 import { NOTES, fresh, kitFor, level, load, store, yearOf, type Save, type Skill } from './state';
 import { Story } from './story';
 import { WORDS } from './words';
@@ -28,7 +30,7 @@ const V = () => new Vector3();
 const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
-  scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.1, 1200); gl: WebGLRenderer;
+  scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
   sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story;
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
@@ -41,16 +43,17 @@ export class Game {
   onWipe: (() => void) | null = null; onRestart: (() => void) | null = null; checkpoint = P.caveMouth as { x: number; z: number }; wiping = false;
   target: (() => { x: number; z: number; y?: number } | null) | null = null; targetText = '';
   tally: Record<string, number> = {}; clear = 0; slow = 1; private edge = 0; private birds = new Birds(); private cairns = makeCairns();
-  storyTorch = false; callT = 0; private pressT = -1; private lastStrike = -9; private lastBy: Animal | null = null; private beam = beacon(); private time = 0; private wildT = 40; private slowFrames = 0;
-  private aimPos = V(); private hot: '' | 'body' | 'head' = ''; private hint = new Set<string>();
+  private shoreT = -9; private shoreD = 99; storyTorch = false; callT = 0; private pressT = -1; private lastStrike = -9; private lastBy: Animal | null = null; private beam = beacon(); private time = 0; private wildT = 40; private slowFrames = 0;
+  private soil = makeTerrain(); private lake = makeWater(); private homeOnly = new Group(); trip: Trip | null = null; private homeNodes: Node[] = []; private count0 = 24000;
+  private aimPos = V(); private hot: '' | 'body' | 'head' = ''; hint = new Set<string>();
 
   constructor(canvas: HTMLCanvasElement) {
     const small = matchMedia('(pointer: coarse)').matches; this.low = small;
     this.gl = new WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' }); this.gl.toneMapping = ACESFilmicToneMapping; this.gl.toneMappingExposure = 1.02;
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFSoftShadowMap;
-    this.sky = new Sky(this.scene, small ? 1024 : 2048); this.flora = new Flora(small ? 8000 : 24000); this.fx = new Fx(small ? 1100 : 2600);
-    this.scene.add(this.sky.group, makeTerrain(), makeWater(), makeCave(), this.wall.group, this.flora.group, this.fx.group, this.beam, this.birds.mesh, makeWonders(), ...this.cairns, this.denny.model.root, this.neander.model.root);
-    this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
+    this.sky = new Sky(this.scene, small ? 1024 : 2048); this.count0 = small ? 8000 : 24000; this.flora = new Flora(this.count0); this.fx = new Fx(small ? 1100 : 2600);
+    this.scene.add(this.sky.group, this.soil, this.lake, this.homeOnly, this.flora.group, this.fx.group, this.beam, this.birds.mesh, this.denny.model.root, this.neander.model.root);
+    this.homeOnly.add(makeCave(), this.wall.group, makeWonders(), ...this.cairns); this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
     this.makeNodes(); this.ui = new UI(this);
     this.input = new Input(canvas, this.ui.el('knob'), this.ui.el('ring'));
     const b = (k: string, a: Parameters<Input['button']>[1], l = false) => this.input.button(this.ui.el(k), a, l);
@@ -63,11 +66,26 @@ export class Game {
   /** Something worth looking at behind the title. */
   scenery() { this.sky.hour = 17.5; this.hearth.fuel = 1e4; this.denny.put(-2.6, -144.4, 0.35); this.neander.put(-1.1, -144.2, 0.1); this.denny.mode = this.neander.mode = 'none'; this.cam.cut = null; }
 
-  begin(over: boolean) { if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.scene.remove(this.wall.group); this.wall = new Wall(); this.scene.add(this.wall.group); } this.running = true; this.jump(this.save.done ? 30 : this.save.chapter); }
+  begin(over: boolean) { if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.homeOnly.remove(this.wall.group); this.wall = new Wall(); this.homeOnly.add(this.wall.group); } this.running = true; if (this.save.land && REGIONS[this.save.land]) void this.story.travel(this.save.land); else if (this.save.day) void this.story.day(this.save.day); else this.jump(this.save.done ? 30 : this.save.chapter); }
   dressWall() { this.wall.hand('father'); if (this.save.painted) { this.wall.hand('denny'); this.wall.hand('neander'); } for (const id of Object.keys(this.save.words)) this.wall.paint(id); }
+  /** Back to the valley, to the day or chapter they left. */
+  home() { const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
+  go(id: string) { this.running = true; void this.story.travel(id); }
+  /** Walk a finished place again from the start; everything found stays found. */
+  again(id: string) { const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; } this.go(id); }
   jump(ch: number) { this.story.start(ch); }
   quality(l: boolean) { this.low = l; this.resize(); }
   resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, this.low ? 1.1 : 2)); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
+
+  /** Go to a real place, or home (null): new ground, new trees, new things to pick up. */
+  land(id: string | null) {
+    if ((REG?.id ?? null) === id) return; const r = id ? REGIONS[id] : null, old = this.flora, dirt = this.soil; setRegion(r); if (!this.homeNodes.length) this.homeNodes = this.nodes; else for (const n of this.nodes) if (!this.homeNodes.includes(n)) { this.scene.remove(n.mesh); n.mesh.traverse((o) => (o as Mesh).geometry?.dispose()); }
+    this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(this.count0); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose(); this.lake.scale.setScalar(HALF / 680);
+    this.homeOnly.visible = !r; this.hearth.group.visible = !r; this.fires = this.fires.filter((f) => f !== this.hearth); if (!r) this.fires.unshift(this.hearth); for (const n of this.homeNodes) n.mesh.visible = !r && n.full; this.nodes = r ? [] : this.homeNodes; if (r) this.landNodes(); this.sky.reach = r ? 2.7 : 1; this.trip?.leave(); this.trip = null; this.birds.at = null;
+  }
+  private landNodes() {
+    const r = rng(REG!.id.length * 91 + Math.round(REG!.lat * 10)), S = LIMIT * 1.86; let n = 0; for (let i = 0; i < 900 && n < 130; i++) { const x = (r() - 0.5) * S, z = (r() - 0.5) * S, h = bed(x, z); if (h < 0.9 || h > REG!.line * 1.1 || slope(x, z) > 0.7) continue; const q = r(); if (REG!.season === 'winter' && q > 0.72 && q < 0.92) continue; this.put(q < 0.6 ? 'wood' : q < 0.88 ? 'berries' : q < 0.95 ? 'willow' : 'flint', x, z, r); n++; }
+  }
 
   /* ---------- bookkeeping ---------- */
   reset(ch: number) {
@@ -78,13 +96,13 @@ export class Game {
     for (const h of [this.denny, this.neander]) { h.maxHp = this.vigor(ch); h.hp = h.maxHp; h.torch = 0; h.down = false; h.mode = 'follow'; h.goal = null; h.face = null; h.pose = {}; h.crouch = false; h.aiming = false; h.drawn = false; h.strike = null; }
     this.me = this.denny; this.mate = this.neander; this.gear(); this.dressWall(); this.keep();
   }
-  vigor(ch = this.save.chapter) { return 90 + yearOf(ch) * 15 + this.save.cairns.length * 3; }
-  has(w: string) { return this.save.wonders.includes(w); }
+  vigor(ch = this.save.chapter) { return 90 + yearOf(ch) * 15 + this.save.cairns.length * 3 + Object.values(this.save.lands).reduce((n, l) => n + l.stones.length + (l.finds.length > 5 ? 5 : 0) + (l.old === 'spared' ? 4 : 0), 0) + (this.save.gifts.includes('twelve') ? 25 : 0); }
+  has(w: string) { return this.save.wonders.includes(w) || this.save.gifts.includes(w); }
   count(k: string, n = 1) { this.tally[k] = (this.tally[k] ?? 0) + n; }
   /** A roll timed into the blow: the world slows and the next strike is sure. */
   clearEye() { this.clear = 1.5; this.edge = 4; this.ui.pop('Clear eye'); audio.play('clear'); this.count('clear'); if (!this.hint.has('clear')) { this.hint.add('clear'); this.ui.tip('You rolled through the blow. For a breath everything slows, and your <b>next hit</b> lands half as hard again.', 6); } }
   gear() {
-    const s = this.save; this.denny.armed = s.dennySpear && (s.chapter > 4 || this.tally.madeSpear) ? 'spear' : 'stone'; this.neander.armed = 'spear'; for (const h of [this.denny, this.neander]) { h.quiver = s.quiver; h.spears = h.armed === 'spear' ? h.quiver : 0; h.model.cloak.visible = s.cloak && s.chapter >= 13; }
+    const s = this.save; this.denny.armed = s.dennySpear && (s.chapter > 4 || !!REG || this.tally.madeSpear) ? 'spear' : 'stone'; this.neander.armed = 'spear'; for (const h of [this.denny, this.neander]) { h.quiver = s.quiver; h.spears = h.armed === 'spear' ? h.quiver : 0; h.model.cloak.visible = s.cloak && (s.chapter >= 13 || !!REG); }
   }
   keep() { this.save.best = Math.max(this.save.best, this.save.chapter); store(this.save); }
   gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
@@ -107,21 +125,22 @@ export class Game {
 
   /* ---------- things to gather ---------- */
   private makeNodes() {
-    const r = rng(808); const put = (kind: Node['kind'], x: number, z: number) => {
+    const r = rng(808), put = (k: Node['kind'], x: number, z: number) => this.put(k, x, z, r);
+    for (const [x, z] of [[-38, 14], [-33, 24], [-52, 12], [-28, 10], [-44, 32], [-22, 20]]) put('berries', x, z);
+    for (const [x, z] of [[-9, -143], [10, -141], [-17, -134], [19, -131], [4, -126], [-25, -124], [28, -122], [-7, -118], [14, -112], [34, -138]]) put('wood', x, z);
+    for (const [x, z] of [[116, -86], [121, -91], [114, -93]]) put('flint', x, z);
+    for (const [x, z] of [[-150, 60], [-160, 48], [-14, 128], [6, 134], [44, 128], [-30, 138], [24, 122]]) put('willow', x, z);
+    for (let i = 0; i < 60; i++) { const x = (r() * 2 - 1) * 210, z = (r() * 2 - 1) * 200; if (ground(x, z) < 1.4 || ground(x, z) > 24 || shore(x, z) < 9 || Math.hypot(x, z + 175) < 32) continue; put(i % 2 ? 'berries' : 'wood', x, z); }
+  }
+  put(kind: Node['kind'], x: number, z: number, r: () => number) {
       const m = new Mold(), g = new Group();
       if (kind === 'berries') { for (let i = 0; i < 34; i++) { const a = r() * TAU, d = 0.3 + r() * 0.3, y = 0.25 + r() * 0.5; m.add(ball(Math.sin(a) * d, y, Math.cos(a) * d, 0.042, 0.042, 0.042, 7), i % 4 ? '#b3201f' : '#d8452e'); } for (let i = 0; i < 46; i++) { const a = r() * TAU, d = r() * 0.5, y = 0.1 + r() * 0.65; m.add(spike([Math.sin(a) * d, y, Math.cos(a) * d], [Math.sin(a) * (d + 0.18), y + 0.06, Math.cos(a) * (d + 0.18)], 0.055, 0.02, 4), i % 3 ? '#4d7a34' : '#6f9440'); } }
       if (kind === 'wood') for (let i = 0; i < 7; i++) m.add(loft([[-0.62 + r() * 0.2, 0.06, 0, 0.04], [0, 0.09, 0.03, 0.05], [0.62 - r() * 0.2, 0.06, 0, 0.026]], 7, 'z'), i % 2 ? '#7a6048' : '#5a4634', [0, i * 0.045, (r() - 0.5) * 0.3], [0, (r() - 0.5) * 1.3, 0]);
       if (kind === 'flint') for (let i = 0; i < 6; i++) m.add(loft([[0, 0, 0, 0.13, 0.06], [0.02, 0.13, 0, 0.1, 0.04], [0.04, 0.26, 0.01, 0.02, 0.01]], 5), i % 2 ? '#3a3f45' : '#59616a', [(r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7], [(r() - 0.5) * 1.4, r() * 6, (r() - 0.5) * 1.4]);
       if (kind === 'willow') for (let i = 0; i < 26; i++) { const a = r() * TAU, h = 0.8 + r() * 0.6; m.add(spike([Math.sin(a) * 0.1, 0, Math.cos(a) * 0.1], [Math.sin(a) * 0.5, h, Math.cos(a) * 0.5], 0.022, 0.1), i % 2 ? '#a9a23f' : '#7c8f3b'); }
       g.add(m.build(0.3)); g.position.set(x, ground(x, z), z); g.rotation.y = r() * 6; this.scene.add(g); this.nodes.push({ kind, x, z, mesh: g, full: true, at: 0 });
-    };
-    for (const [x, z] of [[-38, 14], [-33, 24], [-52, 12], [-28, 10], [-44, 32], [-22, 20]]) put('berries', x, z);
-    for (const [x, z] of [[-9, -143], [10, -141], [-17, -134], [19, -131], [4, -126], [-25, -124], [28, -122], [-7, -118], [14, -112], [34, -138]]) put('wood', x, z);
-    for (const [x, z] of [[116, -86], [121, -91], [114, -93]]) put('flint', x, z);
-    for (const [x, z] of [[-150, 60], [-160, 48], [-14, 128], [6, 134], [44, 128], [-30, 138], [24, 122]]) put('willow', x, z);
-    for (let i = 0; i < 60; i++) { const x = (r() * 2 - 1) * 210, z = (r() * 2 - 1) * 200; if (ground(x, z) < 1.4 || ground(x, z) > 24 || Math.abs(z - riverZ(x)) < 9 || Math.hypot(x, z + 175) < 32) continue; put(i % 2 ? 'berries' : 'wood', x, z); }
   }
-  private dress(n: Node) { n.mesh.visible = n.full; }
+  dress(n: Node) { n.mesh.visible = n.full; }
   private gatherAsk(): Ask | null {
     const m = this.me; let b: Node | null = null, d = 2.1; for (const n of this.nodes) if (n.full) { const e = m.dist(n); if (e < d) { d = e; b = n; } } if (!b) return null; const n = b;
     const text = { berries: 'Pick berries', wood: 'Gather wood', flint: 'Take flint', willow: 'Cut young willow' }[n.kind];
@@ -131,7 +150,7 @@ export class Game {
     const m = this.me, inv = this.save.inv;
     if (this.duo && this.mate.down && m.dist(this.mate.pos) < 2.2) return { id: 'up', at: () => this.mate.pos, r: 2.2, label: `Help ${this.mate.name} up`, hold: 1.2, run: () => this.mate.revive(60) };
     const f = this.fires.find((q) => m.dist(q) < 2.6);
-    if (f?.lit && inv.wood > 0 && f.fuel > 40 && m.torch < 20 && this.save.chapter >= 5 && inv.meat < 1 && (this.sky.night > 0.4 || this.storyTorch)) return { id: 'torch', at: () => f, r: 2.6, label: 'Light a torch (1 wood)', hold: 0.5, run: () => { inv.wood--; m.torch = 100; this.count('torch'); audio.play('chop'); if (!this.hint.has('torch')) { this.hint.add('torch'); this.ui.tip('Hunters in the dark keep their distance from a torch. It burns out.'); } } };
+    if (f?.lit && inv.wood > 0 && f.fuel > 40 && m.torch < 20 && (this.save.chapter >= 5 || !!REG) && inv.meat < 1 && (this.sky.night > 0.4 || this.storyTorch)) return { id: 'torch', at: () => f, r: 2.6, label: 'Light a torch (1 wood)', hold: 0.5, run: () => { inv.wood--; m.torch = 100; this.count('torch'); audio.play('chop'); if (!this.hint.has('torch')) { this.hint.add('torch'); this.ui.tip('Hunters in the dark keep their distance from a torch. It burns out.'); } } };
     if (f && !this.frozen) {
       if (f.lit && inv.meat > 0) return { id: 'cook', at: () => f, r: 2.6, label: `Cook meat (${inv.meat})`, hold: 0.8, run: () => { inv.cooked += inv.meat; inv.meat = 0; this.count('cook'); this.gain('fire', 2); audio.play('pick'); } };
       if (inv.wood > 0 && f.fuel < 150) return { id: 'feed', at: () => f, r: 2.6, label: f.lit ? 'Feed the fire (1 wood)' : 'Light the fire (1 wood)', hold: 0.6, run: () => { inv.wood--; f.fuel += 55; this.count('feed'); this.gain('fire', 1); audio.play('chop'); } };
@@ -152,7 +171,7 @@ export class Game {
     const from = T1.set(h.pos.x + Math.sin(h.yaw) * 0.45 - Math.cos(h.yaw) * 0.25, h.pos.y + 1.55, h.pos.z + Math.cos(h.yaw) * 0.45 + Math.sin(h.yaw) * 0.25).clone();
     const d = from.distanceTo(at), v = lerp(19, 29, power), t = d / v, vel = at.clone().sub(from).divideScalar(Math.max(t, 0.02)); vel.y += 4.9 * t;
     const mesh = stone ? new Mold().add(ball(0, 0, 0, 0.055, 0.045, 0.06, 7), '#6d6a64').build(0.2) : makeSpear(); this.scene.add(mesh);
-    const lv = level(this.save.skills.aim); this.spears.push({ mesh, pos: from, vel, owner: h, kind: stone ? 'stone' : 'spear', state: 'fly', t: 0, dmg: (stone ? 7 : 21) * lerp(0.55, 1, power) * (1 + lv * 0.07) * (stone ? 1 : [1, 1, 1.18, 1.42, 1.65][this.save.tier]) * (this.has('star') ? 1.12 : 1), on: null, local: V(), sure });
+    const lv = level(this.save.skills.aim); this.spears.push({ mesh, pos: from, vel, owner: h, kind: stone ? 'stone' : 'spear', state: 'fly', t: 0, dmg: (stone ? 7 : 21) * lerp(0.55, 1, power) * (1 + lv * 0.07) * (stone ? 1 : [1, 1, 1.18, 1.42, 1.65][this.save.tier]) * (this.has('star') ? 1.12 : 1) * (this.has('balance') && !stone ? 1.15 : 1) * (1 + Object.values(this.save.lands).filter((l) => l.old === 'slain').length * 0.025), on: null, local: V(), sure });
   }
   spearOf(h: Hunter) { const s = this.spears.find((q) => q.owner === h && q.kind === 'spear' && q.state === 'lie'); return s ? s.pos : null; }
   /** Distance along a segment to a sphere, or null. */
@@ -213,7 +232,7 @@ export class Game {
     if (want && !armed && this.pressT > 0.17 && this.pressT - dt <= 0.17) this.ui.pop('Your spear is out there');
     m.aiming = want && armed; if (m.aiming) { m.drawn = true; m.crouch &&= mag < 0.5; }
     if (m.busy) return;
-    const swift = this.has('arch') ? 1.09 : 1; const run = mag > 0.05 && !m.aiming && !m.crouch && (i.is('run') || (i.touch && mag > 0.93));
+    const swift = (this.has('arch') ? 1.09 : 1) * (this.has('sand') ? 1.08 : 1); const run = mag > 0.05 && !m.aiming && !m.crouch && (i.is('run') || (i.touch && mag > 0.93));
     if (m.aiming) { m.yaw = c.yaw; m.aimPitch = -c.pitch + 0.05; m.move(dt, heading, mag * 1.7, this); }
     else m.move(dt, mag > 0.05 ? heading : m.yaw, mag * (m.crouch ? 1.5 : run ? 5.7 * swift : 2.8), this);
     if (run && !this.input.touch) this.food -= dt * 0.035;
@@ -221,7 +240,7 @@ export class Game {
   }
   private get steady() { return clamp((this.me.aimT - 0.1) / 0.75); }
   private aim() {
-    const m = this.me, lv = level(this.save.skills.aim), sway = (0.0095 - lv * 0.0014) * (m.speed > 0.3 ? 1.9 : 1) * lerp(2.1, 0.7, this.steady) * (this.warm < 25 ? 1.8 : 1), t = this.time;
+    const m = this.me, lv = level(this.save.skills.aim), sway = (0.0095 - lv * 0.0014) * (m.speed > 0.3 ? 1.9 : 1) * lerp(2.1, 0.7, this.steady) * (this.warm < 25 ? 1.8 : 1) * (this.has('song') ? 0.55 : 1), t = this.time;
     const ax = noise(t * 1.1, 3) * sway, ay = noise(9, t * 1.2) * sway;
     const q = this.cam3.quaternion, dir = V().set(0, 0, -1).applyQuaternion(q), rt = V().set(1, 0, 0).applyQuaternion(q), up = V().set(0, 1, 0).applyQuaternion(q); dir.addScaledVector(rt, ax * 2).addScaledVector(up, ay * 2).normalize();
     const o = this.cam3.position, h = this.hitTest(o, dir, 75, this.input.touch ? 0.16 : 0.04); let d = 60;
@@ -243,7 +262,7 @@ export class Game {
     const q = this.cam3.quaternion, dir = V().set(0, 0, -1).applyQuaternion(q); let b: Animal | null = null, s = 0.93;
     for (const a of this.animals) { if (a.dead || a.brain === 'pal' || a.brain === 'hurtwolf' || a.brain === 'gentle' || a.dist(this.me.pos) > 46) continue; const c = a.chest().sub(this.cam3.position).normalize().dot(dir); if (c > s) { s = c; b = a; } } b ??= this.foeNear(this.me.pos, 26);
     const p = this.me.pitch, lv = level(this.save.skills.tongue);
-    if (b && w.spear) { audio.speak(w.spear, p); this.ui.pop(w.spear + '!'); if (this.duo && !this.mate.down) this.mate.strike = b; if (this.wolf?.brain === 'pal') this.wolf.quarry = b; this.callT = 9 - lv * 1.1; if (b.hostile || b.brain === 'prey') this.gain('tongue', 1); }
+    if (b && w.spear) { audio.speak(w.spear, p); this.ui.pop(w.spear + '!'); if (this.duo && !this.mate.down) this.mate.strike = b; if (this.wolf?.brain === 'pal') this.wolf.quarry = b; this.callT = (9 - lv * 1.1) * (this.has('horn') ? 0.6 : 1); if (b.hostile || b.brain === 'prey') this.gain('tongue', 1); }
     else if (w.friend) { audio.speak(w.friend, p); this.ui.pop(w.friend + '!'); this.mate.strike = null; if (this.wolf) this.wolf.quarry = null; if (this.duo && this.mate.dist(this.me.pos) > 14) { this.mate.goal = { x: this.me.pos.x, z: this.me.pos.z, run: true, r: 3 }; } this.callT = 1.6; }
     else { audio.speak('hoa', p); this.callT = 1.5; }
   }
@@ -252,10 +271,10 @@ export class Game {
   private live(dt: number) {
     const m = this.me, hf = this.fireNear(m.pos, 5.2 + level(this.save.skills.fire) * 0.5);
     if (!this.frozen && !this.cam.cut) {
-      this.food = Math.max(0, this.food - dt * 0.075); const chill = SEASONS[this.season].cold * 1.15 + this.sky.night * 0.35 + this.sky.storm * 0.95 + (m.pos.y < 0 && !this.has('otter') ? 0.9 : 0);
-      this.warm = clamp(this.warm + dt * (hf ? 9 : m.inCave ? 0.8 - chill * 0.35 : chill < 0.2 ? 2.2 : -chill * 0.5 * (this.save.cloak ? 0.42 : 1) * (this.has('spring') ? 0.75 : 1) * (m.torch > 0 ? 0.6 : 1)), 0, 100);
+      this.food = Math.max(0, this.food - dt * 0.075 * (this.has('fat') ? 0.65 : 1)); const chill = SEASONS[this.season].cold * 1.15 + this.sky.night * 0.35 + this.sky.storm * 0.95 + (m.pos.y < 0 && !this.has('otter') ? 0.9 : 0);
+      this.warm = clamp(this.warm + dt * (hf ? 9 : m.inCave ? 0.8 - chill * 0.35 : chill < 0.2 ? 2.2 : -chill * 0.5 * (this.save.cloak ? 0.42 : 1) * (this.has('spring') ? 0.75 : 1) * (this.has('boots') ? 0.68 : 1) * (this.has('needle') ? 0.68 : 1) * (m.torch > 0 ? 0.6 : 1)), 0, 100);
       if (this.food <= 0 || this.warm <= 0) m.hp = Math.max(0, m.hp - dt * 1.6); if (m.hp <= 0 && !m.down) { m.down = true; m.downT = 0; }
-      if (this.food > 30 && this.warm > 25 && !this.foeNear(m.pos, 25)) for (const h of this.party()) if (!h.down) h.hp = Math.min(h.maxHp, h.hp + dt * 1.9);
+      if (this.food > 30 && this.warm > 25 && !this.foeNear(m.pos, 25)) for (const h of this.party()) if (!h.down) h.hp = Math.min(h.maxHp, h.hp + dt * (this.has('tea') ? 3.8 : 1.9));
       if (this.warm < 28 && !this.hint.has('cold')) { this.hint.add('cold'); this.ui.tip('You are freezing. Get to a fire, or make one with 3 wood.'); }
       if (this.food < 25 && !this.hint.has('food')) { this.hint.add('food'); this.ui.tip('You are hungry. Eat berries or cooked meat.'); }
     }
@@ -268,9 +287,9 @@ export class Game {
   private wilds(dt: number) {
     if (!this.wild) return; this.wildT -= dt; if (this.wildT > 0) return; this.wildT = 14; const m = this.me.pos;
     for (const a of this.animals.slice()) if (a.dist(m) > 150 && (a.brain === 'prey' || a.brain === 'predator')) this.remove(a); else if (a.dead && a.deadT > 90 && a.dist(m) > 40) this.remove(a);
-    const count = (b: Brain) => this.animals.filter((a) => a.brain === b && !a.dead).length, spot = (lo: number, hi: number) => { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = lo + Math.random() * (hi - lo), x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d; if (Math.abs(x) < 200 && Math.abs(z) < 200 && ground(x, z) > 1.2 && ground(x, z) < 26 && Math.hypot(x, z + 175) > 45) return { x, z }; } return null; };
-    if (count('prey') < 5) { const s = spot(55, 110); if (s) for (let i = 0; i < 2 + Math.random() * 2; i++) this.spawn('deer', 'prey', s.x + Math.random() * 8, s.z + Math.random() * 8); }
-    if (!this.peace && count('predator') === 0 && Math.random() < 0.16 + this.sky.night * 0.25) { const s = spot(60, 95); if (s) { if (Math.random() < 0.3) this.spawn('cat', 'predator', s.x, s.z); else for (let i = 0; i < 2; i++) this.spawn('hyena', 'predator', s.x + i * 4, s.z); } }
+    const count = (b: Brain) => this.animals.filter((a) => a.brain === b && !a.dead).length, spot = (lo: number, hi: number) => { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = lo + Math.random() * (hi - lo), x = m.x + Math.sin(a) * d, z = m.z + Math.cos(a) * d; const L = LIMIT * 0.8, h = bed(x, z); if (Math.abs(x) < L && Math.abs(z) < L && h > (REG?.ice ? -9 : 1.2) && h < (REG?.line ?? 26) && slope(x, z) < 0.7 && (REG ? !this.trip?.near(x, z, 60) : Math.hypot(x, z + 175) > 45)) return { x, z }; } return null; };
+    if (count('prey') < 5) { const s = spot(55, 110); if (s) for (let i = 0; i < 2 + Math.random() * 2; i++) this.spawn(this.trip?.prey() ?? 'deer', 'prey', s.x + Math.random() * 8, s.z + Math.random() * 8); }
+    if (!this.peace && count('predator') === 0 && Math.random() < 0.16 + this.sky.night * 0.25) { const s = spot(60, 95); if (s) { const h = this.trip?.hunter(); if (h) { this.spawn(h, 'predator', s.x, s.z); if (h !== 'lion' && h !== 'cat') this.spawn(h, 'predator', s.x + 4, s.z); } else if (Math.random() < 0.3) this.spawn('cat', 'predator', s.x, s.z); else for (let i = 0; i < 2; i++) this.spawn('hyena', 'predator', s.x + i * 4, s.z); } }
     for (const n of this.nodes) if (!n.full && this.time - n.at > 200 && !(this.season === 'winter' && (n.kind === 'berries' || n.kind === 'willow')) && this.me.dist(n) > 40) { n.full = true; this.dress(n); }
   }
 
@@ -303,7 +322,7 @@ export class Game {
 
   /** Wonders and cairns: found by walking up to them, at any time. */
   private discover() {
-    if (this.frozen || this.cam.cut || !this.running) return; const m = this.me, s = this.save; let near1: { x: number; z: number } | null = null, d = 210;
+    if (this.frozen || this.cam.cut || !this.running) return; const m = this.me, s = this.save; if (REG) { this.birds.at = this.trip?.discover() ?? null; return; } let near1: { x: number; z: number } | null = null, d = 210;
     for (const [id, w] of Object.entries(WONDERS)) { if (s.wonders.includes(id)) continue; const e = m.dist(w); if (e < 8.5) { s.wonders.push(id); audio.play('found'); this.ui.found(w.name, w.line, w.perk); this.gain('track', 3); this.keep(); return; } if (e < d) { d = e; near1 = w; } }
     this.birds.at = s.chapter >= 3 ? near1 : null;
     if (s.chapter >= 3) CAIRNS.forEach((c, i) => { if (!s.cairns.includes(i) && m.dist(c) < 2.6) { s.cairns.push(i); audio.play('found'); for (const h of [this.denny, this.neander]) { h.maxHp += 3; h.hp = Math.min(h.maxHp, h.hp + 30); } this.count('cairn'); this.ui.found(`Cairn ${s.cairns.length} of ${CAIRNS.length}`, c.t, 'You are both a little stronger for finding it.'); this.keep(); } });
@@ -330,9 +349,9 @@ export class Game {
       this.live(dt); this.discover(); this.wilds(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) f.update(dt, this.fx, keep); this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
-    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
+    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
-    audio.ambient(this.time, this.sky.storm, near(fd, 14), near(Math.abs(e.z - riverZ(e.x)), 42), foe ? 1 : 0); this.ui.update(dt); this.input.flush();
+    if (this.time - this.shoreT > 0.5) { this.shoreT = this.time; this.shoreD = shore(e.x, e.z); } audio.ambient(this.time, this.sky.storm, near(fd, 14), REG?.ice ? 0 : near(this.shoreD, 42), foe ? 1 : 0); this.ui.update(dt); this.input.flush();
   }
   frame(dt: number) { this.slow = damp(this.slow, this.clear > 0 ? 0.3 : 1, 12, dt); this.step(dt * this.slow); if (this.clear > 0) this.clear -= dt * (1 - this.slow); this.gl.render(this.scene, this.cam3); if (!this.low && this.running) { this.slowFrames = dt > 0.036 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1); if (this.slowFrames > 90) this.quality(true); } }
   /** Coin a word: gesture, choose a sound, both say it, and it goes on the wall. */

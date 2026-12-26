@@ -12,7 +12,7 @@ export class Sky {
   hemi = new HemisphereLight('#fff', '#444', 1);
   group = new Group();
   /** 0..24 hours. */
-  hour = 15;
+  hour = 15; /** How far the air lets you see; wider in open country. */ reach = 1;
   storm = 0; stormTo = 0;
   night = 0;
   private dir = new Vector3();
@@ -64,7 +64,7 @@ export class Sky {
     const grey = this.a.setScalar(lerp(0.52, 0.085, this.night)); grey.b *= 1.12;
     this.u.top.value.lerp(grey, this.storm * 0.85); this.u.hor.value.lerp(grey, this.storm * 0.8);
     U.uHor.value.copy(this.u.hor.value); U.uTop.value.copy(this.u.top.value); this.u.night.value = this.night; this.u.storm.value = this.storm; this.u.aur.value = clamp(U.uSnow.value * 1.2);
-    const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470, 85, this.storm);
+    const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470 * this.reach, 85, this.storm);
     mix('sun', this.sun.color); this.sun.intensity = lerp(lerp(2.5, 3.4, day), 1.05, this.night) * (1 - this.storm * 0.75);
     mix('hemi', this.hemi.color); mix('gnd', this.hemi.groundColor);
     this.hemi.intensity = lerp(lerp(2.3, 1.6, day), 2.6, this.night) * lerp(1, 0.55, inCave);

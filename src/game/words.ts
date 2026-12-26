@@ -19,6 +19,16 @@ export const WORDS: Record<string, Word> = {
   give: { gloss: 'give / thank you', sounds: ['Dada', 'Sila', 'Noh'] },
   calf: { gloss: 'little one', sounds: ['Pipi', 'Nula', 'Chi'] },
   gentle: { gloss: 'softly', sounds: ['Shuma', 'Lea', 'Mimi'] },
+  kin: { gloss: 'family, far away', sounds: ['Baru', 'Eno', 'Tatta'] },
+  wait: { gloss: 'wait for me', sounds: ['Mmm', 'Haaa', 'Suu'] },
+  look: { gloss: 'look', sounds: ['Ish', 'Vey', 'Onko'] },
+  far: { gloss: 'far', sounds: ['Leyaa', 'Dorro', 'Uuu'] },
+  stand: { gloss: 'stand tall', sounds: ['Hatak', 'Yun', 'Pella'] },
+  ice: { gloss: 'ice that speaks', sounds: ['Krii', 'Goom', 'Tilik'] },
+  follow: { gloss: 'follow my voice', sounds: ['Ooo-la', 'Hey-da', 'Tuu'] },
+  mother: { gloss: 'mother', sounds: ['Mama', 'Ama', 'Nana'] },
+  old: { gloss: 'old and good', sounds: ['Wum', 'Karra', 'Dosho'] },
+  song: { gloss: 'the low song', sounds: ['Ommm', 'Hrrum', 'Ngaa'] },
 };
 /** 64-unit stroke paths, used on the cave wall, in the journal and as word icons. */
 export const GLYPHS: Record<string, string[]> = {
@@ -39,6 +49,16 @@ export const GLYPHS: Record<string, string[]> = {
   people: ['M14 22a4 4 0 1 0 .1 0M32 14a5 5 0 1 0 .1 0M50 22a4 4 0 1 0 .1 0', 'M14 32V46L9 56M14 46L19 56M32 26V44L25 58M32 44L39 58M50 32V46L45 56M50 46L55 56', 'M14 36L32 32L50 36'],
   give: ['M8 40C18 32 26 36 34 40L52 34', 'M8 52C24 56 40 52 56 36', 'M36 24a8 8 0 1 0 .1 0'],
   calf: ['M14 40C14 28 26 22 36 28C44 24 50 30 50 36C52 42 50 46 46 48', 'M18 42V56M26 42V56M38 42V56M44 44V56'],
+  kin: ['M32 10L54 28V54H10V28Z', 'M22 54V40M32 54V34M42 54V40'],
+  wait: ['M14 56V34C14 24 22 20 30 22', 'M34 16a5 5 0 1 0 .1 0M30 24L26 44H44L46 56', 'M54 10V56'],
+  look: ['M6 32C18 14 46 14 58 32C46 50 18 50 6 32Z', 'M32 24a8 8 0 1 0 .1 0'],
+  far: ['M6 50L22 26L32 40L44 14L58 50', 'M10 58H54', 'M44 14V6'],
+  stand: ['M32 8a6 6 0 1 0 .1 0', 'M32 20V58M22 24V46M42 24V46', 'M18 58H46'],
+  ice: ['M32 6V58M10 18L54 46M54 18L10 46', 'M24 10L32 18L40 10M24 54L32 46L40 54'],
+  follow: ['M12 52a4 6 0 1 0 .1 0M26 40a4 6 0 1 0 .1 0M36 26a4 6 0 1 0 .1 0', 'M44 20L58 8M58 8H46M58 8V20'],
+  mother: ['M26 12a7 7 0 1 0 .1 0', 'M26 26C14 34 14 48 18 58H38C42 48 40 36 26 26Z', 'M44 34a5 5 0 1 0 .1 0M44 44V58'],
+  old: ['M10 12H54M10 24C24 20 40 28 54 24M10 36C24 32 40 40 54 36M10 48C24 44 40 52 54 48M10 58H54'],
+  song: ['M8 32C14 12 20 12 26 32S38 52 44 32S54 14 58 26'],
   gentle: ['M20 56V30M20 30V14M28 30V10M36 30V12M44 32V18M20 34L10 28M44 32C44 46 40 50 38 56'],
 };
 export const glyphSvg = (id: string) => `<svg viewBox="0 0 64 64" aria-hidden="true">${(GLYPHS[id] ?? []).map((d) => `<path d="${d}"/>`).join('')}</svg>`;

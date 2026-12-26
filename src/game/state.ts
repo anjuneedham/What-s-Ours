@@ -13,15 +13,25 @@ const STEPS = [0, 1, 12, 34, 70, 120];
 export const level = (xp: number) => { let l = 0; while (l < 5 && xp >= STEPS[l + 1]) l++; return l; };
 export const progress = (xp: number) => { const l = level(xp); return l >= 5 ? 1 : (xp - STEPS[l]) / (STEPS[l + 1] - STEPS[l]); };
 
+export interface Land { step: number; done: boolean; seen: boolean; finds: number[]; stones: number[]; signs: number; old?: 'slain' | 'spared' }
 export interface Save {
   v: 1; chapter: number; best: number;
   words: Record<string, string>; skills: Record<Skill, number>; notes: string[]; places: string[];
   inv: { wood: number; meat: number; cooked: number; berries: number; stone: number; willow: number };
   dennySpear: boolean; tier: number; quiver: number; wonders: string[]; cairns: number[]; painted: boolean; cloak: boolean; wolf: boolean; trust: number; attempts: number; done: boolean;
+  /** Where they are on the long road ('' = home), and what each place has given up so far. */
+  land: string; lands: Record<string, Land>; gifts: string[];
+  /** The free day being lived between chapters (0 = none). */
+  day: number;
+  /** Travelling before chapter 30 borrows the later kit; this is what to hand back. */
+  kept: Pick<Save, 'words' | 'dennySpear' | 'tier' | 'quiver' | 'painted' | 'cloak' | 'wolf' | 'skills'> | null;
 }
+export const ROADWORDS = ['kin', 'wait', 'look', 'far', 'stand', 'ice', 'follow', 'mother', 'old', 'song'];
+export function lend(s: Save) { if (!s.done && !s.kept) s.kept = structuredClone({ words: s.words, dennySpear: s.dennySpear, tier: s.tier, quiver: s.quiver, painted: s.painted, cloak: s.cloak, wolf: s.wolf, skills: s.skills }); }
+export function handBack(s: Save) { const k = s.kept; if (!k) return; s.kept = null; const road = Object.fromEntries(ROADWORDS.filter((w) => s.words[w]).map((w) => [w, s.words[w]])); const sk = { ...s.skills }; Object.assign(s, k, { words: { ...k.words, ...road } }); if (s.gifts.includes('uncle')) s.quiver = Math.max(s.quiver, k.quiver + 1); for (const q of Object.keys(sk) as Skill[]) if (k.skills[q] > 0) s.skills[q] = Math.max(k.skills[q], sk[q]); }
 export const fresh = (): Save => ({
   v: 1, chapter: 0, best: 0, words: {}, skills: { aim: 0, head: 0, tongue: 0, track: 0, fire: 0, bond: 0 }, notes: [], places: [],
-  inv: { wood: 0, meat: 0, cooked: 0, berries: 0, stone: 0, willow: 0 }, dennySpear: false, tier: 1, quiver: 1, wonders: [], cairns: [], painted: false, cloak: false, wolf: false, trust: 0, attempts: 0, done: false,
+  inv: { wood: 0, meat: 0, cooked: 0, berries: 0, stone: 0, willow: 0 }, dennySpear: false, tier: 1, quiver: 1, wonders: [], cairns: [], painted: false, cloak: false, wolf: false, trust: 0, attempts: 0, done: false, land: '', lands: {}, gifts: [], kept: null, day: 0,
 });
 const KEY = 'denny-neander-30';
 export function load(): Save | null {
@@ -60,5 +70,25 @@ export const NOTES: Record<string, { t: string; b: string }> = {
   lion: { t: 'Cave lions', b: 'Panthera fossilis and its descendants were larger than living lions. Later cave painters drew the males without manes.' },
   care: { t: 'Looking after the hurt', b: 'Fossils show people surviving injuries they could not have survived alone. Somebody fed them. That is one of the oldest human things we can prove.' },
   wolf: { t: 'Before dogs', b: 'Clear evidence of dogs is only around 15,000 years old, with older claims still argued over. This friendship is imagined hundreds of thousands of years early. Somebody had to be first.' },
+  chagyr: { t: 'A father and his daughter', b: 'Chagyrskaya Cave, about 100 km from Denisova, was home to Neanderthals between about 59,000 and 51,000 years ago. Ancient DNA read from eleven of them in 2022 included a father and his teenage daughter: the first Neanderthal family ever identified. They hunted bison and horses here.' },
+  plain: { t: 'This ground is real', b: 'The hills and rivers of every place on the long road come from satellite and survey measurements of Siberia as it is today. The rivers and ice of 400,000 years ago ran differently, and nobody can map them exactly. The wall of mountains round the edge of each place is ours.' },
+  lake: { t: 'Lake Teletskoye', b: 'A lake in a deep crack in the Altai mountains, nearly 80 km long, only a few wide, and more than 300 m deep. Its walls really are this steep.' },
+  signal: { t: 'Signal fires are a guess', b: 'Nobody knows if people this long ago signalled with fire. A fire at night can be seen for many kilometres over water, and somebody must have noticed.' },
+  belukha: { t: 'The roof of the Altai', b: 'Belukha stands 4,506 m high, the tallest mountain in the Altai. The Katun river starts in its glaciers, joins the Biya, and becomes the Ob, one of the great rivers of the world.' },
+  shells: { t: 'Shells on mountains', b: 'Much of the rock in high mountains began as mud on a sea floor, and was pushed up afterwards. People have been puzzled by the shells in it for as long as there are records.' },
+  flood: { t: 'The ripples are real', b: 'The giant ripples of the Kurai basin are up to 18 m high, with around 200 m between them. They were made when lakes held back by ice burst out, in some of the largest floods known. Most of those floods were much later than this story.' },
+  elasmo: { t: 'A horn nobody has found', b: 'No Elasmotherium horn has ever been dug up. The one Neander finds is invented. The dome on the skull shows only that something large stood there.' },
+  stolby: { t: 'The Stolby', b: 'The pillars near Krasnoyarsk are syenite, a rock that cooled slowly underground and was uncovered by weather. People still climb them, many without ropes. Please do not.' },
+  hands: { t: 'Whose hands?', b: 'In 2021 researchers reported small hand and foot prints pressed into stone at Quesang in Tibet, perhaps 169,000 to 226,000 years old and perhaps made by children. If that is right, they are among the oldest marks anybody made for no practical reason.' },
+  baikal: { t: 'The deepest lake', b: 'Baikal is 1,642 m deep and around 25 million years old, and it holds about a fifth of the world’s unfrozen fresh water. In winter the ice does crack and boom.' },
+  seal: { t: 'A seal, far from any sea', b: 'The Baikal seal lives only here. How it arrived is still argued about, and so is when: estimates run from about 400,000 to two million years ago. It keeps breathing holes open all winter.' },
+  chara: { t: 'A desert in the snow', b: 'The Chara Sands are real dunes, about 10 km long, among mountains with permafrost all around. They probably formed near the end of the last ice age, long after this story.' },
+  track: { t: 'Reading the ground', b: 'Footprints can last. Those at Happisburgh in England are over 800,000 years old, and show adults and children walking together.' },
+  diring: { t: 'Who came this far?', b: 'At Diring Yuriakh, on the Lena, archaeologists found thousands of broken pebbles in ground dated to roughly 260,000 to 370,000 years old. If people made them, they lived at 61 degrees north through winters below minus 40. Some researchers doubt that people did.' },
+  denny2: { t: 'What the bone says', b: 'The real Denny had a Neanderthal mother and a Denisovan father, and died at about thirteen. That is all anybody knows of her. This family, the walk and the ending are made up, and we hope she had something like them.' },
+  batagay: { t: 'The oldest ice in Eurasia', b: 'At the bottom of the Batagay crater is permafrost that has been frozen for at least 650,000 years, so it was already old at the time of this story. The crater itself only began to open in the 1960s.' },
+  foal: { t: 'The foal was real', b: 'In 2018 a foal was found in the crater, whole, with its skin, hair and hooves. It had been frozen for about 42,000 years. That is far too late for Denny, but something like it was surely there.' },
+  traps: { t: 'The black steps', b: 'The Putorana plateau is made of lava, flow on top of flow, from eruptions about 252 million years ago. They are linked with the worst extinction in the history of life.' },
+  memory: { t: 'Do they remember?', b: 'Living elephants recognise relatives they have not met for years, talk in rumbles too low for us to hear, and stop at the bones of their dead. Mammoths were their close cousins.' },
   tame: { t: 'Nobody ever tamed one', b: 'There is no evidence that any human ever tamed a mammoth. That is why they have to keep trying.' },
 };

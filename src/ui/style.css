@@ -89,6 +89,12 @@ svg path { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: ro
 .map { width: min(66vh, 100%); display: block; margin: auto; border-radius: 48% 52% 50% 50% / 50% 47% 53% 50%; }
 .set { display: grid; gap: 12px; justify-items: start; max-width: 560px; } .chs { display: flex; flex-wrap: wrap; gap: 9px; } .chs button { padding: 9px 16px; min-height: 44px; background: #1d1510b0; border-radius: 20px; } .chs button:disabled { opacity: .4; cursor: default; }
 
+.map.sq { width: min(74vh, 100%); border-radius: 26px 34px 24px 30px; } .cred { margin-top: 30px; font-size: 14px; color: #cbbb9c; max-width: 80ch; } .cap { text-align: center; margin-top: 12px; color: #e0d2b6; }
+.sib { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(250px, 1fr); gap: 28px; align-items: start; } .chart { position: relative; } .chart img { width: 100%; display: block; border-radius: 26px 34px 24px 30px; } .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; } .chart polyline { fill: none; stroke: #ff9b57; stroke-width: 7; stroke-dasharray: 2 15; stroke-linecap: round; }
+.pin { position: absolute; width: 44px; height: 44px; margin: -22px; padding: 0; display: grid; place-items: center; font: 900 20px/1 'Londrina Solid', sans-serif; } .pin::before { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: #2a1c12; border: 2px solid #efe4cb; z-index: -1; } .pin { z-index: 1; } .pin.done::before { background: #5d4a34; } .pin.next::before { background: #a63d1c; } .pin.on::before { inset: 3px; box-shadow: 0 0 0 3px #ffb36b; } .pin svg { position: static; width: 20px; height: 20px; }
+.home { position: absolute; width: 24px; height: 24px; margin: -12px; color: #f4ead2; background: #7a2410; border-radius: 50%; padding: 5px; } .home svg { position: static; }
+.about h2 { font-size: clamp(30px, 5vh, 44px); line-height: 1; } .about p { margin: 9px 0; font-size: 18px; } .about .real { font-size: 16px; color: #dccdb0; } .acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; } @media (max-width: 620px) { .sib { grid-template-columns: 1fr; } }
+
 /* Touch */
 .touch { display: none; } .is-touch .touch { display: block; } .is-touch .pack { bottom: auto; top: calc(18px + var(--t)); right: calc(74px + var(--r)); }
 .ring { position: absolute; width: 124px; height: 124px; margin: -62px; border-radius: 50%; border: 3px solid #efe4cb60; opacity: 0; } .ring b { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #efe4cb80; }

@@ -8,7 +8,8 @@ import { caveClamp, rockSnow } from './cave';
 import { CAIRNS, WONDERS } from './wonders';
 import { CAVE, P } from './places';
 import { GLSL_NOISE, SEASONS, U, type Season } from './season';
-import { HALF, TEXEL, ground, heightTexture, riverZ, slope } from './terrain';
+import { G, HALF, REG, TEXEL, heightTexture, riverZ, slope, woods } from './terrain';
+import { bed as ground } from './terrain';
 
 const paint = (g: BufferGeometry, f: (x: number, y: number, z: number) => Color) => {
   const p = g.attributes.position, c = new Float32Array(p.count * 3);
@@ -105,8 +106,10 @@ export class Flora {
   private trunks = new Map<number, { x: number; z: number; r: number }[]>();
   grass: Mesh;
 
+  private cells: { mesh: InstancedMesh; x: number; z: number; far: number; on: boolean }[] = [];
+
   constructor(grassCount: number) {
-    const r = rng(4242), kinds: Record<string, Kind> = {};
+    const reg = REG, r = rng(reg ? Math.round(reg.lat * 97 + reg.lon) : 4242), kinds: Record<string, Kind> = {};
     const bark = (_x: number, y: number, z: number) => new Color(Math.sin(y * 9 + z * 20) + Math.sin(y * 23) > 1.0 ? '#3b352f' : '#ddd6c6');
     const brown = () => new Color('#5d4632');
     const blob = (cy: number, ry: number, rx: number) => (): [Vector3, Vector3] => {
@@ -133,12 +136,27 @@ export class Flora {
     const rm = new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }); rockSnow(rm);
     def('rock', paint(flat(rock), () => new Color('#8a8071')), rm);
 
+    const M = (x: number, z: number, s: number, sy = s, sink = 0.15) => new Matrix4().compose(new Vector3(x, ground(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((r() - 0.5) * 0.08, r() * TAU, (r() - 0.5) * 0.08)), new Vector3(s, sy, s));
+    if (reg) {
+      const S = 1130, R = () => (r() - 0.5) * S, dune = (x: number, z: number) => reg.sand ? 1 - smooth(150, 250, Math.hypot(x - 60, z - 70)) : 0, sum = reg.spruce + reg.larch + reg.birch;
+      for (let i = 0; i < 17000; i++) {
+        const x = R(), z = R(), h = ground(x, z), sl = slope(x, z); if (h < 0.9 || h > reg.line || sl > 1.05) continue;
+        if (r() > woods(x, z) * Math.min(1, sum) * smooth(reg.line, reg.line * 0.75, h) * (1 - dune(x, z) * 0.96)) continue;
+        // Short and crooked near the cold edge of what a tree can bear.
+        const s = (0.7 + r() * 0.6) * lerp(1, 0.55, smooth(reg.line * 0.6, reg.line, h)), m = M(x, z, s, s * (0.9 + r() * 0.3)), q = (noise(x * 0.018 + 9, z * 0.018) * 0.5 + 0.5) * 0.7 + r() * 0.3, k = q * sum < reg.spruce ? 'spruce' : q * sum < reg.spruce + reg.larch ? 'larch' : 'birch';
+        kinds[k + 'T'].list.push(m); kinds[k + 'L'].list.push(m); this.block(x, z, (k === 'birch' ? 0.24 : 0.32) * s); if (r() < 0.4) kinds.fern.list.push(M(x + (r() - 0.5) * 5, z + (r() - 0.5) * 5, 0.7 + r() * 0.7, 0.8, 0.04));
+      }
+      for (let i = 0; i < 5200; i++) {
+        const x = R(), z = R(), h = ground(x, z); if (h < 0.7 || slope(x, z) > 0.95 || dune(x, z) > 0.5) continue;
+        if (r() < 0.4 * reg.rock) { const s = 0.25 + r() ** 5 * 3.4; kinds.rock.list.push(M(x, z, s, s * (0.7 + r() * 0.5), s * 0.2)); if (s > 0.7) this.block(x, z, s * 0.95); } else if (r() < reg.bush && fbm(x * 0.03, z * 0.03 + 50) > -0.1) kinds.bush.list.push(M(x, z, 0.6 + r() * 0.8, 0.6 + r() * 0.6, 0.05));
+      }
+      if (reg.flower) for (let i = 0; i < 15000; i++) { const x = R(), z = R(), h = ground(x, z); if (h < 1 || h > reg.line || slope(x, z) > 0.7 || dune(x, z) > 0.3) continue; const d = noise(x * 0.03 + 300, z * 0.03); if (d < 0.2 || r() > d * 1.4 * reg.flower) continue; kinds[FLOWERS[Math.floor((noise(x * 0.012 + 60, z * 0.012 + 9) * 0.5 + 0.5) * 4.99) % 5][0]].list.push(M(x, z, 0.75 + r() * 0.6, 0.75 + r() * 0.6, 0.02)); }
+    } else {
     const clear: { x: number; z: number }[] = [...Object.values(P), ...Object.values(WONDERS)]; const stones = CAIRNS;
     const free = (x: number, z: number, rad: number) => {
       if (Math.abs(z - riverZ(x)) < 11 || Math.hypot(x - CAVE.x, z - CAVE.z) < 30 || (Math.abs(x) < 11 && z > CAVE.z && z < -118)) return false;
       return stones.every((c) => Math.hypot(c.x - x, c.z - z) > 3.5) && clear.every((c) => Math.hypot(c.x - x, c.z - z) > rad);
     };
-    const M = (x: number, z: number, s: number, sy = s, sink = 0.15) => new Matrix4().compose(new Vector3(x, ground(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((r() - 0.5) * 0.08, r() * TAU, (r() - 0.5) * 0.08)), new Vector3(s, sy, s));
     for (let i = 0; i < 9000; i++) {
       const x = (r() * 2 - 1) * (HALF - 14), z = (r() * 2 - 1) * (HALF - 14), h = ground(x, z);
       if (h < 1 || h > 52 || slope(x, z) > 0.95) continue;
@@ -166,28 +184,34 @@ export class Flora {
       const f = FLOWERS[Math.floor((noise(x * 0.017 + 60, z * 0.017 + 9) * 0.5 + 0.5) * 4.99) % 5]; kinds[f[0]].list.push(M(x, z, 0.75 + r() * 0.6, 0.75 + r() * 0.6, 0.02));
     }
     // The flint outcrop.
-    for (let i = 0; i < 16; i++) { const a = i * 1.1, d = 5 + r() * 6, x = P.flint.x + Math.cos(a) * d, z = P.flint.z + Math.sin(a) * d, s = 1 + r() * 2.6; kinds.rock.list.push(M(x, z, s, s * 1.3, s * 0.3)); this.block(x, z, s * 0.95); }
+    for (let i = 0; i < 16; i++) { const a = i * 1.1, d = 5 + r() * 6, x = P.flint.x + Math.cos(a) * d, z = P.flint.z + Math.sin(a) * d, s = 1 + r() * 2.6; if (Math.cos(a) < -0.2 && Math.abs(Math.sin(a)) < 0.95) continue; kinds.rock.list.push(M(x, z, s, s * 1.3, s * 0.3)); this.block(x, z, s * 0.95); }
 
     for (const [id, r0] of [['larch', 1.6], ['honey', 1], ['star', 1.8], ['hide', 2.2], ['crag', 3.4]] as const) this.block(WONDERS[id].x, WONDERS[id].z, r0);
     for (const s of [-1, 1]) this.block(WONDERS.arch.x + s * 3.3, WONDERS.arch.z, 1.6);
     for (let i = 0; i < 9; i++) this.block(WONDERS.ochre.x + (i - 4) * 2.4, WONDERS.ochre.z - 4, 2.4);
 
+    }
     // Split into cells so whole patches of forest can be culled.
-    const CELLS = 7, size = (HALF * 2) / CELLS;
-    for (const k of Object.values(kinds)) {
-      const cell = new Map<number, Matrix4[]>();
-      for (const m of k.list) { const c = Math.floor((m.elements[12] + HALF) / size) * 10 + Math.floor((m.elements[14] + HALF) / size); if (!cell.has(c)) cell.set(c, []); cell.get(c)!.push(m); }
+    const CELLS = reg ? 14 : 9, size = (HALF * 2) / CELLS;
+    for (const [name, k] of Object.entries(kinds)) {
+      const far = /^fl|fern/.test(name) ? 95 : name === 'bush' ? 150 : name === 'rock' ? 210 : reg ? 270 : 300; const cell = new Map<number, Matrix4[]>();
+      for (const m of k.list) { const c = Math.floor((m.elements[12] + HALF) / size) * 20 + Math.floor((m.elements[14] + HALF) / size); if (!cell.has(c)) cell.set(c, []); cell.get(c)!.push(m); }
       for (const list of cell.values()) {
         const mesh = new InstancedMesh(k.geo, k.mat, list.length); list.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.castShadow = k.shadow; mesh.receiveShadow = true; mesh.computeBoundingSphere();
         if (k.season) this.tinted.push({ mesh, key: k.season, hue: FLOWERS.find((f) => kinds[f[0]] === k)?.[1] ?? '' });
-        this.group.add(mesh);
+        this.group.add(mesh); const b = mesh.boundingSphere!.center; this.cells.push({ mesh, x: b.x, z: b.z, far: far + size * 0.5, on: true });
       }
     }
     this.grass = this.makeGrass(grassCount); this.group.add(this.grass);
   }
-  private block(x: number, z: number, r: number) { const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r }); }
-  private key(x: number, z: number) { return Math.floor((x + 400) / 8) * 200 + Math.floor((z + 400) / 8); }
+  /** Far patches are only colour on the hill; near ones are leaves. Called each frame with the eye. */
+  cull(e: Vector3, k = 1) { for (const c of this.cells) { const on = Math.hypot(c.x - e.x, c.z - e.z) < c.far * k; if (on !== c.on) { c.on = on; if (on) this.group.add(c.mesh); else this.group.remove(c.mesh); } } }
+  /** Let go of everything this planting put on the graphics card. */
+  dispose() { const seen = new Set<{ dispose(): void }>(); for (const c of this.cells) { c.mesh.dispose(); seen.add(c.mesh.geometry); const m = c.mesh.material as MeshLambertMaterial; seen.add(m); if (m.map) seen.add(m.map); } seen.add(this.grass.geometry); seen.add(this.grass.material as MeshLambertMaterial); seen.add(this.hm.value); seen.forEach((x) => x.dispose()); }
+  private hm = { value: null as unknown as ReturnType<typeof heightTexture> };
+  block(x: number, z: number, r: number) { const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r }); }
+  private key(x: number, z: number) { return Math.floor((x + 800) / 8) * 400 + Math.floor((z + 800) / 8); }
 
   /** Push a circle out of trunks, boulders and the cave wall. */
   collide(p: { x: number; z: number }, rad: number) {
@@ -195,7 +219,7 @@ export class Flora {
       const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz), m = t.r + rad;
       if (d < m && d > 1e-4) { p.x = t.x + (dx / d) * m; p.z = t.z + (dz / d) * m; }
     }
-    return caveClamp(p, rad);
+    return REG ? false : caveClamp(p, rad);
   }
   season(s: Season) {
     const pal = SEASONS[s], c = new Color(), b = new Color(), r = rng(5);
@@ -222,19 +246,19 @@ export class Flora {
     const o = new Float32Array(count * 4); for (let i = 0; i < count; i++) o.set([r() * S, r() * S, r() * TAU, r()], i * 4);
     g.setAttribute('aO', new InstancedBufferAttribute(o, 4)); g.instanceCount = count;
     const m = new MeshLambertMaterial({ side: DoubleSide });
-    const hm = { value: heightTexture() };
+    const hm = this.hm; hm.value = heightTexture();
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U, { hm });
+      Object.assign(s.uniforms, U, G, { hm });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec4 aO;uniform sampler2D hm;uniform float uTime,uWind,uSnow;uniform vec3 uEye;varying float vT;varying vec2 vR;${GLSL_NOISE}
-        float hat(vec2 p){return texture2D(hm,((p+${HALF.toFixed(1)})/${TEXEL.STEP.toFixed(5)}+.5)/${(TEXEL.N + 1).toFixed(1)}).r;}`)
+        attribute vec4 aO;uniform sampler2D hm;uniform float uTime,uWind,uSnow;uniform vec3 uEye;uniform float uHalf,uStep,uHome,uDry,uSand,uPeak;varying float vT;varying vec2 vR;${GLSL_NOISE}
+        float hat(vec2 p){return texture2D(hm,((p+uHalf)/uStep+.5)/${(TEXEL.N + 1).toFixed(1)}).r;}`)
         .replace('#include <begin_vertex>', `
         vec2 w=mod(aO.xy-uEye.xz+${(S / 2).toFixed(1)},${S.toFixed(1)})-${(S / 2).toFixed(1)}+uEye.xz;
         float d=distance(w,uEye.xz),y=hat(w);
         float sl=length(vec2(hat(w+vec2(1.5,0.))-hat(w-vec2(1.5,0.)),hat(w+vec2(0.,1.5))-hat(w-vec2(0.,1.5))))/3.;
         float dens=smoothstep(.18,.5,vn(w*.16)+.35*vn(w*.9));
-        float sc=(.32+.5*aO.w)*dens*(1.-smoothstep(${(S * 0.33).toFixed(1)},${(S * 0.49).toFixed(1)},d))*smoothstep(1.,1.8,y)*(1.-smoothstep(.5,.75,sl))*(1.-smoothstep(28.,40.,y));
-        sc*=smoothstep(.7,2.7,d);sc*=smoothstep(16.,30.,length(w-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)})))*(1.-uSnow*.35);
+        float sc=(.32+.5*aO.w)*dens*(1.-smoothstep(${(S * 0.33).toFixed(1)},${(S * 0.49).toFixed(1)},d))*smoothstep(1.,1.8,y)*(1.-smoothstep(.5,.75,sl))*(1.-smoothstep(uPeak-6.,uPeak+6.,y))*step(uDry,vn(w*.5+20.)*.999)*(1.-uSand*(1.-smoothstep(170.,260.,length(w-vec2(60.,70.)))));
+        sc*=smoothstep(.7,2.7,d);sc*=max(1.-uHome,smoothstep(16.,30.,length(w-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)}))))*(1.-uSnow*.35);
         float ca=cos(aO.z),sa=sin(aO.z);vec3 q=position*vec3(1.25,1.,1.25)*sc;q.xz=mat2(ca,-sa,sa,ca)*q.xz;
         float g=vn(w*.07-uTime*vec2(.55,.3))*2.-.6;
         q.xz+=vec2(.8,.45)*position.y*position.y*sc*(g+.22*sin(uTime*5.+aO.z*3.))*(.25+uWind);

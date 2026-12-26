@@ -5,7 +5,12 @@ import type { Game } from '../game/game';
 import { NOTES, SKILLS, TIERS, level, progress, type Skill } from '../game/state';
 import { WORDS, glyphSvg } from '../game/words';
 import { P } from '../world/places';
-import { ground, riverZ } from '../world/terrain';
+import { HALF, REG, bed, ground, riverZ } from '../world/terrain';
+import { HOME, REGIONS, ROAD, km } from '../world/regions';
+import { PARTS } from '../game/journeys';
+import { DAYS } from '../game/days';
+import { LANDS, OLD } from '../game/lands';
+import siberia from '../world/data/siberia.webp?inline';
 import { CHAPTERS, OPEN } from '../game/chapters';
 import { CAIRNS, WONDERS } from '../world/wonders';
 
@@ -26,7 +31,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export class UI {
   root = document.getElementById('ui')!; private q: Record<string, HTMLElement> = {};
-  private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' = 'title'; private tab = 'words'; private tipT = 0;
+  private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' = 'title'; private tab = 'words'; private pick = ''; private tipT = 0;
   constructor(private g: Game) {
     this.root.innerHTML = `
     <div class="vig"></div><div class="cold" data-k="cold"></div><div class="hurt" data-k="hurt"></div>
@@ -97,35 +102,58 @@ export class UI {
   }
 
   title() {
-    this.open = 'title'; const g = this.g, s = g.save, cont = s.best > 0 || s.done; const k = this.k.bind(this);
-    this.q.over.innerHTML = `<div class="title"><h1>Denny <span>&amp;</span><br>Neander</h1><p>Siberia, 400,000 years ago. Two kinds of human, one cave, and no words yet.</p><div class="menu">${cont ? `<button class="btn p" data-a="go">${s.chapter >= OPEN ? 'Play again' : 'Continue'}: ${esc(s.done ? 'the open valley' : `${Math.min(s.chapter, OPEN - 1) + 1}. ${CHAPTERS[Math.min(s.chapter, OPEN - 1)][0]}`)}</button><button class="btn" data-a="new">Start over</button>` : '<button class="btn p" data-a="go">Begin</button>'}<button class="btn" data-a="chs">Chapters</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button></div>
+    this.open = 'title'; const g = this.g, s = g.save, cont = s.best > 0 || s.done || !!s.land; const k = this.k.bind(this);
+    this.q.over.innerHTML = `<div class="title"><h1>Denny <span>&amp;</span><br>Neander</h1><p>Siberia, 400,000 years ago. Two kinds of human, one cave, and no words yet.</p><div class="menu">${cont ? `<button class="btn p" data-a="go">${s.chapter >= OPEN ? 'Play again' : 'Continue'}: ${esc(s.land && REGIONS[s.land] ? REGIONS[s.land].name : s.day && DAYS[s.day] ? DAYS[s.day].t : s.done ? 'the open valley' : `${Math.min(s.chapter, OPEN - 1) + 1}. ${CHAPTERS[Math.min(s.chapter, OPEN - 1)][0]}`)}</button><button class="btn" data-a="new">Start over</button>` : '<button class="btn p" data-a="go">Begin</button>'}<button class="btn" data-a="sib">The long road</button><button class="btn" data-a="chs">Chapters</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button></div>
     <div class="keys">${g.input.touch ? 'Left thumb walks. Right thumb looks. Hold the spear button to aim, slide to steer it, let go to throw.' : `${k('W')} ${k('A')} ${k('S')} ${k('D')} walk &nbsp;${k('Shift')} run &nbsp;${k('Space')} roll &nbsp;${k('C')} crouch<br>Hold ${k('Left mouse')} aim, let go to throw. Click to jab.<br>${k('E')} use &nbsp;${k('F')} eat &nbsp;${k('Q')} call &nbsp;${k('Tab')} swap &nbsp;${k('J')} the wall`}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       audio.start(); audio.play('ui');
       if (b.dataset.a === 'snd') { audio.setMuted(!audio.muted); b.textContent = `Sound: ${audio.muted ? 'off' : 'on'}`; return; }
-      if (b.dataset.a === 'chs') { this.q.over.innerHTML = ''; this.open = ''; g.running = true; g.frozen = true; this.book('menu'); return; }
+      if (b.dataset.a === 'chs' || b.dataset.a === 'sib') { this.q.over.innerHTML = ''; this.open = ''; g.running = true; g.frozen = true; this.book(b.dataset.a === 'sib' ? 'road' : 'menu'); return; }
       if (b.dataset.a === 'new' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Lose all progress?'; return; }
       this.q.over.innerHTML = ''; this.open = ''; g.begin(b.dataset.a === 'new');
     }));
   }
 
+  /** The real map: ten places at their true positions, and how far each is on foot. */
+  private siberia() {
+    const s = this.g.save, next = ROAD.find((id) => !s.lands[id]?.done) ?? 'charysh', id = REGIONS[this.pick] ? this.pick : (REG?.id ?? next), r = REGIONS[id], st = s.lands[id], here = REG?.id === id, d = km(HOME, r), i = ROAD.indexOf(id), ll = (v: number, a: string, b: string) => `${Math.abs(v).toFixed(2)}° ${v < 0 ? b : a}`;
+    const line = ROAD.slice(0, 8).map((q) => REGIONS[q].pin), pts = [HOME.pin, ...line].map(([x, y]) => `${(x * 1400).toFixed(0)},${(y * 860).toFixed(0)}`).join(' ');
+    const pins = ROAD.map((q, n) => { const p = REGIONS[q].pin, l = s.lands[q]; return `<button class="pin ${q === id ? 'on' : ''} ${l?.done ? 'done' : ''} ${q === next ? 'next' : ''}" data-p="${q}" style="left:${p[0] * 100}%;top:${p[1] * 100}%;translate:${{ charysh: '-20px -10px', teletskoye: '20px -20px', belukha: '-10px 24px', kurai: '27px 14px' }[q] ?? '0'}" aria-label="${esc(REGIONS[q].name)}, ${esc(REGIONS[q].modern)}">${l?.done ? glyphSvg('cave') : n + 1}</button>`; }).join('');
+    return `<div class="sib"><div class="chart"><img src="${siberia}" alt="Map of Siberia made from measured elevation"><svg viewBox="0 0 1400 860" aria-hidden="true"><polyline points="${pts}"/></svg><i class="home" style="left:${HOME.pin[0] * 100}%;top:${HOME.pin[1] * 100}%">${glyphSvg('cave')}</i>${pins}</div>
+    <div class="about"><h2>${esc(r.name)}</h2><p class="real">${esc(r.modern)}. ${ll(r.lat, 'N', 'S')}, ${ll(r.lon, 'E', 'W')}</p><p>${esc(r.line1)}</p><p class="real">${Math.round(d / 10) * 10} km from home in a straight line: about ${Math.round(d / 25)} days on foot.</p>
+    <p>${st ? (st.done ? 'You have walked this road.' : `So far: ${PARTS[Math.min(st.step, PARTS.length - 1)].toLowerCase()}, part ${Math.min(st.step + 1, PARTS.length)} of ${PARTS.length}.`) + ` Hidden things ${st.finds.length} of 6, waymarks ${st.stones.length} of 8.${st.old ? ` ${OLD[id].name}: ${st.old === 'slain' ? 'you took it' : 'you let it go'}.` : st.done ? ' They have a story about an old animal; go and hear it.' : ''}` : i < 8 ? `Place ${i + 1} on the long road. You have not been here.` : 'Beyond the end of the road. You have not been here.'}</p>
+    <div class="acts">${here ? '<button class="btn p" data-a="x">You are here</button>' : `<button class="btn p" data-go="${id}">${st ? 'Go back there' : 'Walk there'}</button>`}${st?.done ? `<button class="btn" data-again="${id}">Walk it again</button>` : ''}<button class="btn" data-p="${ROAD[(i + 9) % 10]}">Previous</button><button class="btn" data-p="${ROAD[(i + 1) % 10]}">Next</button>${REG || s.land ? '<button class="btn" data-home="1">Go home</button>' : ''}</div>
+    ${s.done || s.best >= 29 ? '' : '<p class="real">The long road is set after chapter 30. You can walk it now with the spears and words you will have by then; your chapter is kept.</p>'}<p class="real">Relief: today’s Siberia, measured from orbit. The land of 400,000 years ago had other rivers and more ice.</p></div></div>`;
+  }
+
   book(tab = this.tab) {
     this.open = 'book'; this.tab = tab; const g = this.g, s = g.save; let body = '';
     if (tab === 'words') body = `<div class="lex">${Object.entries(WORDS).map(([id, w]) => `<div class="${s.words[id] ? '' : 'no'}">${glyphSvg(id)}<b>${esc(s.words[id] ?? '?')}</b><span>${s.words[id] ? w.gloss : 'no sound yet'}</span></div>`).join('')}</div>`;
-    if (tab === 'skills') body = `<div class="sk">${(Object.keys(SKILLS) as Skill[]).map((k) => { const x = s.skills[k], l = level(x), d = SKILLS[k]; return `<div><h3><span>${d.name}</span><span>${l ? l + ' of 5' : 'not learned'}</span></h3><div class="m"><b style="width:${progress(x) * 100}%"></b></div><p>${d.does}. ${d.how}.</p></div>`; }).join('')}</div><h3 class="big sub">${TIERS[s.tier]}, ${s.quiver} carried</h3><h3 class="big sub">Wonders found: ${s.wonders.length} of ${Object.keys(WONDERS).length}</h3><div class="sk">${s.wonders.map((w) => `<div><h3>${WONDERS[w].name}</h3><p>${WONDERS[w].perk}</p></div>`).join('')}</div>`;
-    if (tab === 'map') body = '<canvas class="map" width="560" height="560"></canvas>';
-    if (tab === 'notes') body = s.notes.length ? `<div class="nt">${s.notes.map((n) => `<article><h3>${NOTES[n].t}</h3><p>${NOTES[n].b}</p></article>`).join('')}</div>` : '<p>What is really known about this time will collect here as you play.</p>';
-    if (tab === 'menu') body = `<div class="set"><button class="btn p" data-a="x">Back to the valley</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button><button class="btn" data-a="low">Picture: ${g.low ? 'faster' : 'finer'}</button><h3 class="big" style="font-size:27px;margin-top:12px">Return to a chapter</h3><div class="chs">${CHAPTERS.map((c, i) => `<button data-c="${i}" ${i >= OPEN ? 'disabled' : ''}>${esc(i + 1 + '. ' + (i >= OPEN ? 'Not yet' : c[0]))}</button>`).join('')}</div></div>`;
-    this.q.over.innerHTML = `<div class="book"><div class="in"><div class="tabs">${[['words', 'Words'], ['skills', 'Skills'], ['map', 'Valley'], ['notes', 'What is known'], ['menu', 'Menu']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}<button class="x" data-a="x">Close</button></div>${body}</div></div>`;
+    if (tab === 'skills') body = `<div class="sk">${(Object.keys(SKILLS) as Skill[]).map((k) => { const x = s.skills[k], l = level(x), d = SKILLS[k]; return `<div><h3><span>${d.name}</span><span>${l ? l + ' of 5' : 'not learned'}</span></h3><div class="m"><b style="width:${progress(x) * 100}%"></b></div><p>${d.does}. ${d.how}.</p></div>`; }).join('')}</div><h3 class="big sub">${TIERS[s.tier]}, ${s.quiver} carried</h3>${s.gifts.length ? `<h3 class="big sub">Given to you on the road</h3><div class="sk">${ROAD.map((q) => LANDS[q].people.gift).filter((q) => s.gifts.includes(q[0])).map((q) => `<div><h3>${q[1]}</h3><p>${q[2]}</p></div>`).join('')}</div>` : ''}<h3 class="big sub">Wonders found: ${s.wonders.length} of ${Object.keys(WONDERS).length}</h3><div class="sk">${s.wonders.map((w) => `<div><h3>${WONDERS[w].name}</h3><p>${WONDERS[w].perk}</p></div>`).join('')}</div>`;
+    if (tab === 'map') body = `<canvas class="map ${REG ? 'sq' : ''}" width="${REG ? 720 : 560}" height="${REG ? 720 : 560}"></canvas>${REG ? `<p class="cap">${esc(REG.modern)}. North is up. ${s.lands[REG.id]?.seen ? 'Question marks are things you have not found yet.' : 'Reach the high place to fill in the rest.'}</p>` : ''}`;
+    if (tab === 'road') body = this.siberia();
+    if (tab === 'notes') body = (s.notes.length ? `<div class="nt">${s.notes.map((n) => `<article><h3>${NOTES[n].t}</h3><p>${NOTES[n].b}</p></article>`).join('')}</div>` : '<p>What is really known about this time will collect here as you play.</p>') + '<p class="cred">Relief: AWS Terrain Tiles (SRTM and GMTED2010 courtesy of the U.S. Geological Survey, ETOPO1 from NOAA, ArcticDEM from the Polar Geospatial Center under NSF-OPP awards 1043681, 1559691, 1542736). Map lines: Natural Earth. Base bodies: MakeHuman, CC0. The people and their story are invented.</p>';
+    if (tab === 'menu') body = `<div class="set"><button class="btn p" data-a="x">${REG ? 'Back to the road' : 'Back to the valley'}</button>${s.day && !REG && g.story.tok ? `<button class="btn" data-a="sleep">Sleep: go on to chapter ${s.day + 2}</button>` : ''}<button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button><button class="btn" data-a="low">Picture: ${g.low ? 'faster' : 'finer'}</button><h3 class="big" style="font-size:27px;margin-top:12px">Return to a chapter</h3><div class="chs">${CHAPTERS.map((c, i) => `<button data-c="${i}" ${i >= OPEN ? 'disabled' : ''}>${esc(i + 1 + '. ' + (i >= OPEN ? 'Not yet' : c[0]))}</button>`).join('')}</div></div>`;
+    this.q.over.innerHTML = `<div class="book"><div class="in"><div class="tabs">${[['words', 'Words'], ['skills', 'Skills'], ['map', REG ? 'Map' : 'Valley'], ['road', 'Siberia'], ['notes', 'What is known'], ['menu', 'Menu']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}<button class="x" data-a="x">Close</button></div>${body}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       audio.play('ui'); const d = b.dataset;
-      if (d.t) this.book(d.t); else if (d.a === 'x') { g.toggleBook(); if (!g.story.tok) { g.running = false; g.frozen = false; this.title(); } } else if (d.a === 'snd') { audio.setMuted(!audio.muted); this.book('menu'); } else if (d.a === 'low') { g.quality(!g.low); this.book('menu'); } else if (d.c) { this.closeBook(); g.jump(+d.c); }
+      if (d.t) this.book(d.t); else if (d.p) { this.pick = d.p; this.book('road'); } else if (d.go) { this.closeBook(); g.go(d.go); } else if (d.again) { this.closeBook(); g.again(d.again); } else if (d.home) { this.closeBook(); g.home(); } else if (d.a === 'x') { g.toggleBook(); if (!g.story.tok) { g.running = false; g.frozen = false; this.title(); } } else if (d.a === 'sleep') { this.closeBook(); g.story.sleep(); } else if (d.a === 'snd') { audio.setMuted(!audio.muted); this.book('menu'); } else if (d.a === 'low') { g.quality(!g.low); this.book('menu'); } else if (d.c) { this.closeBook(); g.jump(+d.c); }
     }));
     if (tab === 'map') this.map(this.q.over.querySelector('canvas')!);
   }
+  /** A real place from above, lit from the north-west as a survey sheet would be. */
+  private region(c: HTMLCanvasElement) {
+    const x = c.getContext('2d')!, S = c.width, R = HALF * 0.9, im = x.createImageData(S, S), at = (v: number) => ((v + R) / (2 * R)) * S, t = this.g.trip!, s = t.st, W = Math.floor(S / 2) + 1, H = new Float32Array(W * W), P2 = (2 * R) / (W - 1); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) H[j * W + i] = bed(i * P2 - R, j * P2 - R);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const a = i >> 1, b = j >> 1, k = b * W + a, h = H[k], e = clamp(0.62 + ((h - H[k + (a < W - 1 ? 1 : 0)]) + (h - H[k + (b < W - 1 ? W : 0)])) * -0.09, 0.3, 1.25), ln = Math.abs(((h / 12) % 1) - 0.5) > 0.46 ? 0.86 : 1; const v = h < 0 ? (REG!.ice ? [150, 170, 176] : [62, 84, 88]) : h > REG!.peak ? [222, 216, 202] : [166, 138, 100]; im.data.set([v[0] * e * ln, v[1] * e * ln, v[2] * e * ln, 255], (j * S + i) * 4); }
+    x.putImageData(im, 0, 0); x.textAlign = 'center'; const dot = (p: { x: number; z: number }, col: string, r = 6) => { x.fillStyle = col; x.strokeStyle = '#2a1a10'; x.lineWidth = 2; x.beginPath(); x.arc(at(p.x), at(p.z), r, 0, 7); x.fill(); x.stroke(); }, name = (p: { x: number; z: number }, n: string) => { x.font = "400 20px 'Londrina Solid'"; x.lineWidth = 4; x.strokeStyle = '#1d1510'; x.fillStyle = '#f4ead2'; x.strokeText(n, at(p.x), at(p.z) - 11); x.fillText(n, at(p.x), at(p.z) - 11); };
+    dot(t.lookout, '#efe4cb'); name(t.lookout, 'The high place'); if (s.seen) { dot(t.camp, '#e08a3c', 8); name(t.camp, LANDS[REG!.id].people.name); } t.signs.forEach((p, i) => { if (i < s.signs) dot(p, '#c4401c', 5); });
+    t.finds.forEach((p, i) => { if (s.finds.includes(i)) { dot(p, '#efe4cb', 5); name(p, LANDS[REG!.id].finds[i].n); } else if (s.seen) { x.font = "900 30px 'Londrina Solid'"; x.lineWidth = 5; x.strokeStyle = '#1d1510'; x.fillStyle = '#ffb36b'; x.strokeText('?', at(p.x), at(p.z) + 9); x.fillText('?', at(p.x), at(p.z) + 9); } });
+    const g = this.g.target?.(); if (g) { x.strokeStyle = '#ffdf9a'; x.lineWidth = 4; x.beginPath(); x.arc(at(g.x), at(g.z), 15, 0, 7); x.stroke(); }
+    const m = this.g.me; x.save(); x.translate(at(m.pos.x), at(m.pos.z)); x.rotate(-m.yaw + Math.PI); x.fillStyle = '#fff6e0'; x.strokeStyle = '#2a1a10'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -15); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.stroke(); x.restore();
+  }
   closeBook() { this.q.over.innerHTML = ''; this.open = ''; }
   private map(c: HTMLCanvasElement) {
-    const x = c.getContext('2d')!, S = c.width, R = 270, im = x.createImageData(S, S), at = (v: number) => ((v + R) / (2 * R)) * S;
+    if (REG) { this.region(c); return; } const x = c.getContext('2d')!, S = c.width, R = 270, im = x.createImageData(S, S), at = (v: number) => ((v + R) / (2 * R)) * S;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const wx = (i / S) * 2 * R - R, wz = (j / S) * 2 * R - R, h = ground(wx, wz), e = ground(wx + 3, wz + 3) - h, line = Math.abs(((h / 5) % 1) - 0.5) > 0.44; let v = [148 - e * 13, 122 - e * 12, 88 - e * 10];
       if (h < 0.2 || Math.abs(wz - riverZ(wx)) < 5) v = [74, 92, 92]; else if (line) v = v.map((q) => q * 0.8); im.data.set([v[0], v[1], v[2], 255], (j * S + i) * 4);
