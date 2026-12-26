@@ -3,6 +3,7 @@ import { clamp, damp, lerp, noise, rng, smooth } from '../core/math';
 import { Mold, ball, loft, mix, type Ring } from './mold';
 import { coat, furred, thin } from './fur';
 import { clothe, wear, type Wear } from './wardrobe';
+import { lightGeo, plain, shade } from './light';
 import { H, beardGeo, bodyGeo, clothMat, furMat, hairGeo, hairMat, maneGeo, skinMat, smallMat, type Base } from './people';
 
 export interface Look {
@@ -33,7 +34,7 @@ export function makeSpear() {
 }
 
 type J = 'hips' | 'spine' | 'head' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'legL' | 'legR' | 'shinL' | 'shinR';
-export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: number; down?: boolean; sit?: boolean; point?: number | null; crouch?: boolean; reach?: boolean; carry?: boolean; stagger?: boolean; torch?: boolean; pitch?: number; /** 0 leaving the ground, 1 about to land. */ hop?: number; landed?: number; swim?: boolean };
+export type Pose = { aim?: boolean; throwT?: number; jabT?: number; dodgeT?: number; down?: boolean; sit?: boolean; point?: number | null; crouch?: boolean; reach?: boolean; carry?: boolean; stagger?: boolean; torch?: boolean; pitch?: number; /** 0 leaving the ground, 1 about to land. */ hop?: number; landed?: number; swim?: boolean; /** Hands at a job: how many strokes a second, near enough. */ work?: number };
 
 const DOWN = new Vector3(0, -1, 0);
 export class HumanModel {
@@ -41,6 +42,7 @@ export class HumanModel {
   /** Set by a scene to hold an expression; left empty, the face follows what the body is doing. */
   mood: Mood | null = null; private brow: SkinnedMesh; private gaze = 0; private seed = Math.random() * 99;
   private x = {} as Record<string, Object3D>; private ph = 0; private t = Math.random() * 9; private k = 1; private face: SkinnedMesh; private blinkT = 2 + Math.random() * 3; private grip: { o: Object3D; ax: Vector3; q: number }[] = []; private curl = 0;
+  private fine: Object3D[] = []; private rough!: SkinnedMesh; private stand!: { o: Object3D; seen: boolean }; private far = false;
 
   constructor(readonly look: Look) {
     const L = look, r = rng(L.seed), base: Base = L.base ?? (L.female ? (L.height > 1.5 ? 'woman' : 'girl') : L.beard || L.height > 1.63 ? 'man' : 'boy'), B = H.bodies[base], x = this.x, j = this.j;
@@ -64,9 +66,11 @@ export class HumanModel {
     const styles = Object.keys(B.hair).filter((h) => !h.startsWith('@')), style = L.style && B.hair[L.style] ? L.style : L.tied ? styles.find((s) => s.startsWith('ponytail')) ?? styles[1] : styles[Math.floor(r() * styles.length)];
     const sx = L.female ? 'f' : 'm'; if (!W0.hood) { put(hairGeo(base, style), hairMat(style, L.hair)); if (L.hairLen) put(maneGeo(base, L.hair, L.tied ? 0.09 : L.hairLen, L.tied ? 0.2 : L.female ? 0.6 : 0.95, L.seed, !L.female), furMat()); }
     put(hairGeo(base, '@eyes'), smallMat('eye_' + sx), false); this.brow = put(hairGeo(base, L.female ? '@browf' : '@brow'), smallMat('brow_' + sx, L.hair), false); if (L.female) put(hairGeo(base, '@lash'), smallMat('lash'), false); if (L.beard && L.height >= 1.68) put(beardGeo(base, L.hair, 0.5), furMat(), false);
+    this.rough = put(lightGeo(base, L.seed + JSON.stringify(W0) + L.height, on.cloth, L.skin, L.hair, W0.hood ? null : style), plain()); this.rough.visible = false; this.stand = shade(this.rough);
     const W = L.width;
     if (L.ochre) { const nk = new Mold(), e = J('neck'); for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.27; nk.add(ball(Math.sin(a) * 0.082, -0.035 - Math.cos(a) * 0.05, Math.cos(a) * 0.088 + 0.028, 0.0085, 0.014, 0.007, 6), i === 4 ? '#a63d1c' : '#e6dcc4'); } const m = nk.build(0.2); m.position.copy(e).sub(J('chest')); chest.add(m); }
-    const pouch = new Mold().add(ball(0, 0, 0, 0.055, 0.07, 0.036), '#5b3f28').add(ball(0, 0.045, 0.012, 0.05, 0.02, 0.034), '#3a2718').build(0.4); pouch.position.set(0.15, 0.03, 0.085); hips.add(pouch);
+    const pouch = new Mold().add(ball(0, 0, 0, 0.055, 0.07, 0.036), '#5b3f28').add(ball(0, 0.045, 0.012, 0.05, 0.02, 0.034), '#3a2718').build(0.4); pouch.position.set(0.15, 0.03, 0.085); pouch.castShadow = false; hips.add(pouch);
+    this.fine = [...body.children.filter((q) => q !== this.rough && (q as Mesh).isMesh), pouch]; for (const q of this.fine) q.castShadow = false;
     // The great moose cloak: only worn once it has been earned.
     const cl = new Mold();
     const key: Ring[] = [[0, 0.42, -0.02, 0.13 * W, 0.11], [0, 0.37, -0.03, 0.225 * W, 0.15], [0, 0.22, -0.055, 0.245 * W, 0.165], [0, -0.05, -0.085, 0.25 * W, 0.16], [0, -0.42, -0.12, 0.27 * W, 0.16], [0, -0.44, -0.12, 0.24 * W, 0.13]];
@@ -104,6 +108,7 @@ export class HumanModel {
     if (p.carry) { aL = [-0.75, 0, -0.15]; aR = [-0.75, 0, 0.15]; fL = fR = -1.05; }
     if (p.torch) { aL = [-1.25 + s * 0.05, 0, 0.35]; fL = -0.8; }
     if (p.sit) { hipY = 0.2; lt = [-1.5, -1.42]; kn = [1.75, 1.6]; lean = 0.24; aL = [-0.75, 0, -0.1]; aR = [-0.75, 0, 0.1]; fL = fR = -0.75; headX = 0.08 + br; }
+    if (p.work && mv < 0.3) { const w = Math.sin(this.t * p.work), o = Math.max(0, w); aR = [-0.75 - o * 0.55, 0, 0.1]; fR = -1.15 + o * 0.35; aL = [-0.72, 0, -0.12]; fL = -0.85; lean += 0.1 - o * 0.05; headX = 0.3 + br; kArm = 22; }
     if (p.hop !== undefined) { const t = p.hop, tuck = Math.sin(Math.min(1, t * 1.15) * Math.PI); hipY = 0.87; lean += 0.12 + tuck * 0.12; lt = [-0.35 - tuck * 0.85, 0.35 - tuck * 0.75]; kn = [0.15 + tuck * 1.25, 0.35 + tuck * 1.15]; if (!p.aim) { aL = [-0.9 + t * 0.5, 0, 0.5 + tuck * 0.35]; fL = -0.7; if (!this.spearHand.visible) { aR = [-0.9 + t * 0.5, 0, -0.5 - tuck * 0.35]; fR = -0.7; } } }
     else if (p.landed !== undefined && p.landed < 0.22) { const o = Math.sin((p.landed / 0.22) * Math.PI); hipY -= 0.17 * o; lean += 0.2 * o; lt = lt.map((v) => v - 0.5 * o); kn = kn.map((v) => v + 0.85 * o); }
     if (p.stagger) { lean = -0.3; aL = [-0.8, 0, 0.9]; aR = [-0.8, 0, -0.9]; }
@@ -132,5 +137,7 @@ export class HumanModel {
     set('legL', lt[0]); set('legR', lt[1]); set('shinL', kn[0]); set('shinR', kn[1]);
     this.spearHand.rotation.x = damp(this.spearHand.rotation.x, spear, 18, dt);
   }
+  /** Far off, the light body; close to, everything. */
+  detail(far: boolean) { if (far === this.far) return; this.far = far; for (const q of this.fine) q.visible = !far; this.rough.visible = this.stand.seen = far; }
   headPos(v = new Vector3()) { return this.j.head.getWorldPosition(v).add(new Vector3(0, 0.1, 0)); }
 }

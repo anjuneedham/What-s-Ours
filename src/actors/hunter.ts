@@ -18,7 +18,7 @@ export class Hunter {
   mode: 'follow' | 'stay' | 'none' = 'none';
   goal: { x: number; z: number; run?: boolean | number; r?: number } | null = null; face: { x: number; z: number } | null = null;
   strike: Animal | null = null; private aiT = 2; private side = 1; private windT = -1; private windAt: Animal | null = null; private windHead = false;
-  inCave = false; crowd = false; /** Under 1 while a foot is sore. */ lame = 1;
+  inCave = false; crowd = false; /** Who this is in the register, and how fast they go about. */ pid = ''; pace = 1; /** Under 1 while a foot is sore. */ lame = 1;
 
   constructor(readonly name: string, public look: Look, readonly pitch: number) { this.model = new HumanModel(look); }
   put(x: number, z: number, yaw = this.yaw) { this.pos.set(x, ground(x, z), z); this.yaw = yaw; this.goal = null; this.speed = 0; this.knock.set(0, 0, 0); this.air = this.fly = 0; this.hop = this.deck = this.swim = false; this.hopIn = -1; this.sync(); return this; }
@@ -97,7 +97,7 @@ export class Hunter {
   private walk(dt: number, g: Game) {
     const q = this.goal!; const d = this.dist(q), r = q.r ?? 0.5;
     if (d < r) { this.move(dt, this.yaw, 0, g); return true; }
-    this.move(dt, this.yawTo(q), q.run ? Math.min(q.run === true ? 6 : q.run, 2.2 + d) : Math.min(this.crouch ? 1.4 : 1.9, 0.5 + d), g); return false;
+    this.move(dt, this.yawTo(q), q.run ? Math.min(q.run === true ? 6 : q.run, 2.2 + d) : Math.min((this.crouch ? 1.4 : 1.9) * this.pace, 0.5 + d), g); return false;
   }
   private think(dt: number, g: Game) {
     if (this.busy) { this.speed = damp(this.speed, 0, 8, dt); return; }
