@@ -2,6 +2,7 @@ import type { Animal } from '../actors/animal';
 import { Mold, ball, loft, spike } from '../actors/mold';
 import { audio } from '../core/audio';
 import type { Game } from './game';
+import { FOLK } from './folk';
 import type { Road } from './road';
 
 /**
@@ -22,6 +23,14 @@ const own = (a: Animal) => { a.wild = false; return a; };
 const slab = (R: Road, p: { x: number; z: number }, n: number) => { const m = new Mold(); R.stone(m, 0, 0.9, 0, 1.15, 1.35, 0.55, 12); const hand = (x: number, y: number, k: number) => { m.add(ball(x, y, 0.56, 0.1 * k, 0.12 * k, 0.05), '#b8391a'); for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.42; m.add(spike([x + Math.sin(a) * 0.08 * k, y + Math.cos(a) * 0.1 * k, 0.58], [x + Math.sin(a) * 0.23 * k, y + Math.cos(a) * 0.25 * k, 0.58], 0.026 * k), '#b8391a'); } }; hand(-0.25, 0.75, 0.7); if (n > 1) hand(0.2, 0.95, 1); if (n > 2) { hand(0.05, 1.5, 1.05); m.add(ball(-0.1, 0.4, 0.55, 0.06, 0.05, 0.05), '#b8391a'); for (let i = -1; i < 2; i++) m.add(ball(-0.1 + i * 0.07, 0.49, 0.55, 0.025, 0.03, 0.04), '#b8391a'); } return R.put(m, p, R.g.me.yawTo(p) + Math.PI); };
 
 export const CARDS: Card[] = [
+  {
+    id: 'folk', outs: ['meet', 'leave'], most: 99, when: (g) => g.me === g.denny || !g.mate.down,
+    async run(R, g) {
+      const id = R.guest || g.talk.next(); R.guest = ''; if (!id) return; const F = FOLK[id], n = Math.min(g.talk.mem().who[id]?.n ?? 0, F.visits.length - 1), p = R.ahead(42, 5), h = R.person(id === 'knapper' && n === 2 ? { ...F.look, hair: '#6b4a2c', height: 1.56 } : F.look, p); const with2 = { crook: [0, 0, 0.82], wary: [0, 0, 1.18], copier: [0, 0, 1.2] }[id as 'crook']?.[n]; if (with2) { const k = R.person({ height: with2, hair: F.look.hair }, { x: p.x + 1, z: p.z + 0.5 }); k.pose.sit = with2 < 1; }
+      h.pose.sit = !!F.sit; const o = await R.pick(...F.t[n], () => h.pos, [{ id: 'meet', t: n ? 'Go up to them' : 'Go up slowly', how: 'use', at: () => h.pos, r: 3.4, hold: 0.4 }], 0, 90);
+      if (o === 'leave') { h.pose = {}; return; } if (g.me !== g.denny) g.swap(); R.stage('', '', p, []); await g.talk.meet(id, h); h.pose.sit = !!F.sit; if (!F.sit) h.goal = R.off(p, 60, 0.9);
+    },
+  },
   {
     id: 'ravens', outs: ['cut', 'wait', 'leave'], teeth: true, when: (g) => bigHere(g) < 5,
     async run(R, g) {
@@ -204,15 +213,15 @@ export const CARDS: Card[] = [
 
 /** What each place tends to have in it. A card not listed never turns up there. */
 export const DECK: Record<string, Record<string, number>> = {
-  home: { ravens: 2, embers: 2, lame: 2, foal: 2, fog: 1, shelter: 1, carry: 2, groom: 3, stubborn: 2, spearhead: 2, hand: 2, stare: 1, ruka: 3 },
-  charysh: { foal: 4, spearhead: 3, lame: 3, ravens: 2, carry: 2, groom: 1, embers: 1 },
-  teletskoye: { embers: 3, fog: 3, shelter: 3, stubborn: 3, hand: 2, groom: 1, ravens: 1 },
-  belukha: { shelter: 4, stare: 3, ruka: 4, carry: 2, fog: 1 },
-  kurai: { cub: 4, lame: 3, ravens: 2, foal: 2, groom: 2, stubborn: 1 },
-  yenisei: { fog: 4, hand: 3, stare: 3, embers: 2, ravens: 2, carry: 1 },
-  baikal: { fog: 3, shelter: 3, ruka: 4, embers: 1, stubborn: 1 },
-  chara: { carry: 3, ravens: 2, stubborn: 2, lame: 2, hand: 2 },
-  lena: { groom: 3, embers: 3, foal: 3, spearhead: 3, carry: 3, stubborn: 2 },
-  batagay: { cub: 3, ravens: 3, lame: 2, stare: 2, embers: 1, hand: 2 },
-  putorana: { ruka: 3, lame: 2, fog: 2, ravens: 2, shelter: 2, stubborn: 2 },
+  home: { folk: 10, ravens: 2, embers: 2, lame: 2, foal: 2, fog: 1, shelter: 1, carry: 2, groom: 3, stubborn: 2, spearhead: 2, hand: 2, stare: 1, ruka: 3 },
+  charysh: { folk: 6, foal: 4, spearhead: 3, lame: 3, ravens: 2, carry: 2, groom: 1, embers: 1 },
+  teletskoye: { folk: 10, embers: 3, fog: 3, shelter: 3, stubborn: 3, hand: 2, groom: 1, ravens: 1 },
+  belukha: { folk: 8, shelter: 4, stare: 3, ruka: 4, carry: 2, fog: 1 },
+  kurai: { folk: 6, cub: 4, lame: 3, ravens: 2, foal: 2, groom: 2, stubborn: 1 },
+  yenisei: { folk: 8, fog: 4, hand: 3, stare: 3, embers: 2, ravens: 2, carry: 1 },
+  baikal: { folk: 6, fog: 3, shelter: 3, ruka: 4, embers: 1, stubborn: 1 },
+  chara: { folk: 8, carry: 3, ravens: 2, stubborn: 2, lame: 2, hand: 2 },
+  lena: { folk: 10, groom: 3, embers: 3, foal: 3, spearhead: 3, carry: 3, stubborn: 2 },
+  batagay: { folk: 6, cub: 3, ravens: 3, lame: 2, stare: 2, embers: 1, hand: 2 },
+  putorana: { folk: 8, ruka: 3, lame: 2, fog: 2, ravens: 2, shelter: 2, stubborn: 2 },
 };

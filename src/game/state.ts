@@ -25,6 +25,8 @@ export interface Save {
   day: number;
   /** What has happened on the road, and what is still owed. */
   road?: import('./road').Memory;
+  /** People they have met on the way, and the gestures they learned from them. */
+  ties?: import('./talk').Ties;
   /** Travelling before chapter 30 borrows the later kit; this is what to hand back. */
   kept: Pick<Save, 'words' | 'dennySpear' | 'tier' | 'quiver' | 'painted' | 'cloak' | 'wolf' | 'skills'> | null;
 }
@@ -74,6 +76,7 @@ export const NOTES: Record<string, { t: string; b: string }> = {
   care: { t: 'Looking after the hurt', b: 'Fossils show people surviving injuries they could not have survived alone. Somebody fed them. That is one of the oldest human things we can prove.' },
   wolf: { t: 'Before dogs', b: 'Clear evidence of dogs is only around 15,000 years old, with older claims still argued over. This friendship is imagined hundreds of thousands of years early. Somebody had to be first.' },
   chagyr: { t: 'A father and his daughter', b: 'Chagyrskaya Cave, about 100 km from Denisova, was home to Neanderthals between about 59,000 and 51,000 years ago. Ancient DNA read from eleven of them in 2022 included a father and his teenage daughter: the first Neanderthal family ever identified. They hunted bison and horses here.' },
+  gesture: { t: 'Talking without words', b: 'Every meeting on the road in this story is invented. People who met strangers 400,000 years ago left no trace of what they did with their hands. We do know that this girl’s kind and his kind met, and more than once, because both left something in people alive today.' },
   web: { t: 'Everyone else’s business', b: 'Hyenas, lions and people all wanted the same meat. Bones from many sites carry both tooth marks and cut marks, sometimes one on top of the other, so we know they took turns. Exactly how these animals behaved towards each other is a guess from their living relatives.' },
   wind: { t: 'Why the wind matters', b: 'Deer and horses smell a person hundreds of metres off if the wind is right. Hunters everywhere come at them from downwind. Nobody can prove that people did so 400,000 years ago, but nobody ate for long who did not.' },
   plain: { t: 'This ground is real', b: 'The hills and rivers of every place on the long road come from satellite and survey measurements of Siberia as it is today. The rivers and ice of 400,000 years ago ran differently, and nobody can map them exactly. The wall of mountains round the edge of each place is ours.' },

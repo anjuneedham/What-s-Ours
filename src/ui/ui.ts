@@ -31,7 +31,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export class UI {
   root = document.getElementById('ui')!; private q: Record<string, HTMLElement> = {};
-  private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' = 'title'; private tab = 'words'; private pick = ''; private tipT = 0;
+  private last: Record<string, string> = {}; open: '' | 'title' | 'coin' | 'book' | 'talk' = 'title'; private tab = 'words'; private pick = ''; private tipT = 0;
   constructor(private g: Game) {
     this.root.innerHTML = `
     <div class="vig"></div><div class="cold" data-k="cold"></div><div class="hurt" data-k="hurt"></div>

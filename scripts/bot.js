@@ -88,6 +88,7 @@ window.bot = (() => {
     if (gt !== S.lastGoal) { S.lastGoal = gt; S.goalAt = S.t; if (!/\d of/.test(gt)) S.log.push((S.t / 30).toFixed(0) + 's ' + gt); }
     if (g.wiping && !S.w) S.wipes++; S.w = g.wiping;
     if (g.ui.open === 'coin') { document.querySelector('.coin button').click(); return; }
+    if (g.ui.open === 'talk') { const L = [...document.querySelectorAll('.hands button')], b = L.find((q) => q.dataset.a === S.act) ?? L[Math.floor(Math.random() * L.length)]; if (S.t % 30 === 0) b?.click(); return; }
     if (g.frozen || g.cam.cut || m.down) { stop(); rel('attack'); rel('use'); if (!S.patient) { press('skip'); rel('skip'); } return; }
     const foe = g.foeNear(m.pos, 30); if (foe && foe.stats.hp < 1e6 && !(/Keep the fire/.test(gt) && (g.hearth.fuel < 25 || foe.dist(m.pos) > 9))) { rel('use'); fight(foe); return; } if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0) { press('eat'); rel('eat'); }
     if (road()) return;
