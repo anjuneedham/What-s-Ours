@@ -111,11 +111,11 @@ for q in 'LR':
     a = J['foot' + q]; b = J['shin' + q] * .5 + a * .5; v, f = tube([(b[0], y, b[2]) for y in np.linspace(.205, .252, 6)], [.058, .062, .064, .064, .062, .056], 26, 1, (1, 0, 0)); finish('cuff' + q, v, f, mantle, 320, lambda p, q=q: np.eye(len(NAMES))[np.full(len(p), IX['shin' + q])], 2)
 FUR = ['mantle', 'cuffL', 'cuffR']
 # ---------- hair: drawn back from the face and bound, then a plait over the left shoulder
-C0 = np.array([0, EY + .012, .012]); TIE = np.array([0, EY - .022, -.088]); axis = (TIE - C0) / np.linalg.norm(TIE - C0); e1 = np.array([1., 0, 0]); e2 = np.cross(axis, e1)
-(hf, hA), = build([1]); hp = hA[:, :3]; hn = normals(hp, hf); hl = hairline(hp); ok = (hA[:, -1] > .5) & (hl > -.004) & (np.linalg.norm(hp - C0, axis=1) < .16) & ~((np.abs(hp[:, 0]) > .0675) & (hp[:, 1] < EY + .001) & (hp[:, 2] > -.034)); hp, hf = cutout(hp, hf, ok[hf].all(1), 6); hn = normals(hp, hf); hl = hairline(hp)
+C0 = np.array([0, EY + .012, .012]); TIE = np.array([0, EY - .024, -.084]); axis = (TIE - C0) / np.linalg.norm(TIE - C0); e1 = np.array([1., 0, 0]); e2 = np.cross(axis, e1)
+(hf, hA), = build([1]); hp = hA[:, :3]; hn = normals(hp, hf); hl = hairline(hp); ok = (hA[:, -1] > .5) & (hl > -.004) & (np.linalg.norm(hp - C0, axis=1) < .16) & ~((np.abs(hp[:, 0]) > .0675) & (hp[:, 1] < EY + .001) & (hp[:, 2] > -.034) & (hp[:, 2] < .021)); hp, hf = cutout(hp, hf, ok[hf].all(1), 6); hn = normals(hp, hf); hl = hairline(hp)
 def strandfield(p): r = p - C0; a = r @ axis; ph = np.arctan2(r @ e2, r @ e1); return ph, a, np.linalg.norm(r - a[:, None] * axis, axis=1)
 def lift(p, hl): ph, a, rr = strandfield(p); return .0006 + smooth(-.003, .045, hl) * (.0065 + .003 * noise(np.cos(ph) * 3, np.sin(ph) * 3, a * 6, seed=81)) * (1 + .5 * smooth(.02, .06, p[:, 1] - EY))
-hp = hp + hn * lift(hp, hl)[:, None]; hp = hp + (TIE - hp) * (.25 * smooth(.055, .015, np.linalg.norm(hp - TIE, axis=1)))[:, None]
+hp = hp + hn * lift(hp, hl)[:, None]; hp = hp + (TIE - hp) * (.82 * smooth(.062, .010, np.linalg.norm(hp - TIE, axis=1)))[:, None]
 def hairpaint(p, k, n, ph=None, a=None):
     if ph is None: ph, a, _ = strandfield(p)
     q = lambda fr, al, sd: noise(np.cos(ph) * fr, np.sin(ph) * fr, a * al, seed=sd); l1 = q(9, 4, 82); l2 = q(26, 5, 83); l3 = q(56, 6, 84); c = np.tile(SK('#2e1c12'), (len(p), 1)); c = mixin(c, '#5f3b25', .25 + .3 * l1 + .3 * l3); g = np.clip(1 + .22 * l2 + .3 * l3 + .15 * l1, .4, 1.7); return c * g[:, None], .0011 * (1 - np.abs(l1) * 1.6) + .0006 * l2 + .0004 * l3
@@ -146,11 +146,12 @@ def combed(d0, up, w, stop=1., n=8, wob=.0, start=0.):
     ang = math.acos(np.clip(d0 @ AX, -1, 1)); P = []; N_ = []; side = unit(np.cross(d0, AX)[None])[0]; ph = RG.random() * 6
     for t in np.linspace(start, stop, n): d = (math.sin((1 - t) * ang) * d0 + math.sin(t * ang) * AX) / math.sin(ang); d = unit((d + side * wob * math.sin(ph + t * 5) * math.sin(math.pi * t))[None])[0]; r = radius(d) + up * (.4 + .6 * math.sin(math.pi * min(1, t * 1.1))) ; P.append(C0 + d * r); N_.append(d)
     ribbon(P, N_, w * np.interp(np.linspace(0, 1, n), [0, .2, .7, 1], [.7, 1, .9, .45]), .75 + RG.random() * .55, RG.integers(0, 5))
-rim = np.where((hl < .007) & (hp[:, 1] > EY - .01))[0]; top = np.where(hl > .012)[0]
+rim = np.where((hl < .007) & (hp[:, 1] > EY - .02))[0]; top = np.where(hl > .012)[0]
 for i in RG.choice(rim, 190): combed(capd[i], .0008 + RG.random() * .0022, .0035 + RG.random() * .003, .9 + RG.random() * .08, 9, .03)
 for i in RG.choice(top, 170): combed(capd[i], .001 + RG.random() * .003, .004 + RG.random() * .003, .75 + RG.random() * .2, 7, .04)
 for i in RG.choice(top, 46): combed(capd[i], .005 + RG.random() * .007, .0016 + RG.random() * .0014, .35 + RG.random() * .3, 7, .16)     # flyaways
-for i in RG.choice(rim, 520):   # the soft edge: fine short hairs that start in front of it
+tmp_ = rim[(np.abs(hp[rim, 0]) > .04) & (hp[rim, 2] > .02)]
+for i in np.concatenate([RG.choice(rim, 480), RG.choice(tmp_, 160)]):   # the soft edge: fine short hairs that start in front of it
     d = capd[i]; g = unit((d - AX * (d @ AX))[None])[0]; d1 = unit((d - AX * (.03 + RG.random() * .035))[None])[0]; q = C0 + d1 * (radius(d) + .0012); P = []; e = unit((AX - d1 * (AX @ d1))[None])[0]; j = RG.random() - .5; s_ = np.cross(d1, e)
     L = .014 + RG.random() * .018
     for t in np.linspace(0, 1, 5): P.append(q + e * L * t + s_ * j * .012 * t * t + d1 * (.0015 * math.sin(t * 2.2)))

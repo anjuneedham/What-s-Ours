@@ -12,7 +12,7 @@ export type Mood = Partial<Record<'smile' | 'raise' | 'worry' | 'open' | 'round'
 function flesh(m: MeshStandardMaterial) {
   m.customProgramCacheKey = () => 'look-flesh'; m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `vec3 V=normalize(vViewPosition);float nl=dot(normalize(vNormal),directionalLights[0].direction),rm=pow(1.-abs(dot(normal,V)),3.);
-      outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.03,.008,.004)*smoothstep(-.4,.05,nl)*smoothstep(.45,.05,nl)+diffuseColor.rgb*vec3(1.1,.62,.45)*rm*.35*reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.03));\n#include <opaque_fragment>`); }; return m;
+      outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.018,.007,.004)*smoothstep(-.4,.05,nl)*smoothstep(.45,.05,nl)+diffuseColor.rgb*vec3(1.1,.62,.45)*rm*.35*reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.03));\n#include <opaque_fragment>`); }; return m;
 }
 function morphs(g: BufferGeometry, p: Pack, pre: string) { g.morphAttributes.position = (p.faces as string[]).map((k) => { const q = read(p, pre + k), f = new Float32Array(q.length); for (let i = 0; i < f.length; i++) f[i] = q[i] / 160000; return new BufferAttribute(f, 3); }); g.morphTargetsRelative = true; return g; }
 /** Fine strands, eight to a sheet: five full ribbons, three sparse wisps. Painted here, so they cost no file. */
