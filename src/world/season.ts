@@ -19,7 +19,7 @@ export const U = {
   uSunDir: { value: new Vector3(0.4, 0.8, 0.4) },
 };
 export type Season = 'summer' | 'autumn' | 'winter' | 'spring';
-interface Palette { a: string; b: string; birch: string; larch: string; bush: string; heath: string; reed: string; snow: number; leaf: number; larchLeaf: number; cold: number }
+export interface Palette { a: string; b: string; birch: string; larch: string; bush: string; heath: string; reed: string; snow: number; leaf: number; larchLeaf: number; cold: number }
 export const SEASONS: Record<Season, Palette> = {
   summer: { a: '#567232', b: '#97a04e', birch: '#7f9a45', larch: '#74904a', bush: '#5a7236', heath: '#6c7a40', reed: '#7d8a48', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.05 },
   autumn: { a: '#74602f', b: '#b48d4c', birch: '#e6a62a', larch: '#d08a26', bush: '#a8482a', heath: '#8f3a24', reed: '#b0904e', snow: 0, leaf: 1, larchLeaf: 1, cold: 0.35 },

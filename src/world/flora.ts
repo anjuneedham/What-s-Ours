@@ -2,6 +2,7 @@ import {
   BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, FrontSide, CanvasTexture, SRGBColorSpace, type Texture, Group, Euler, InstancedBufferAttribute,
   InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial, Quaternion, Vector3,
 } from 'three';
+import type { Camera } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, fbm, lerp, noise, rng, smooth } from '../core/math';
 import { boulderGeo, caveClamp, rockSnow } from './cave';
@@ -12,6 +13,9 @@ import { CAVE, P } from './places';
 import { GLSL_NOISE, SEASONS, U, type Season } from './season';
 import { G, HALF, LIMIT, REG, TEXEL, hm, plan, planSlope, riverZ, slope, woods } from './terrain';
 import { bed as ground } from './terrain';
+import { Stand, birch as birchN, birchBark, larch as larchN, leaves, meadow, plantMat, shrub, spruce as spruceN, tuft, type Sort } from './grow';
+import { clearCover, paint } from './land';
+import { isNew } from './look';
 
 /* Plants are one mesh each: wood and leaves together. `aLeaf` says which is which, so that only leaves take the season's colour. */
 type Card = { p: Vector3[]; n: Vector3; c: Color; uv?: number[][] };
@@ -174,13 +178,18 @@ export class Flora {
   group = new Group();
   private tinted: { mesh: InstancedMesh; key: Tint; hues: number[]; k: Kind }[] = [];
   private trunks = new Map<number, { x: number; z: number; r: number; low: boolean }[]>();
-  grass: Mesh;
+  grass!: Mesh;
 
   private cells: Cell[] = []; private bareNow = { birch: false, larch: false } as Record<string, boolean>;
 
+  /** The new look keeps its own list of who is drawn and how. */
+  private stand: Stand | null = null; private added: [number, number, number, boolean][] = []; private ready = false;
+
   constructor(grassCount: number) {
+    const neu = isNew();
     const reg = REG, r = rng(reg ? Math.round(reg.lat * 97 + reg.lon) : 4242), kinds: Record<string, Kind> = {}, q0 = rng(77);
     const def = (k: string, geo: BufferGeometry, mat: Kind['mat'], o: Partial<Kind> = {}) => (kinds[k] = { list: [], geo, mat, shadow: true, ...o });
+    if (neu) this.shapes(def as never); else {
     const leafT = foliage('leaf'), firT = foliage('fir'), fernT = foliage('fern'), larchT = foliage('larch'), heathT = foliage('heath'), reedT = foliage('reed');
     const sp = spruce(rng(5), 0), sf = spruce(rng(6), 1), bi = birch(rng(8)), la = larch(rng(9)), rg = rng(12);
     def('spruce', sp[0], leafMat(0.5, firT), { far: sf[0] });
@@ -195,6 +204,7 @@ export class Flora {
     def('log', fallen(rg), leafMat(0), { shadow: true });
     const rock = boulderGeo(4, 14), white = new Float32Array(rock.attributes.position.count * 3).fill(1); rock.setAttribute('color', new BufferAttribute(white, 3)); rock.scale(1, 0.8, 1); rock.computeVertexNormals();
     const rm = new MeshStandardMaterial({ vertexColors: true, roughness: 1 }); rockSnow(rm, 3.1, true); def('rock', rock, rm);
+    }
 
     // The first planting drew this many numbers to shape its leaves before it set a single tree. Skip them, or every trunk in the world moves.
     for (let i = 0; i < 2668; i++) r();
@@ -260,6 +270,7 @@ export class Flora {
       const x = (q0() * 2 - 1) * S, z = (q0() * 2 - 1) * S, u = q0(), v = q0(); if (inside(x, z) || open(x, z)) continue; const h = ground(x, z); if (h < 1 || h > top || slope(x, z) > 0.9 || u > woods(x, z) * thick * smooth(top, top * 0.7, h)) continue;
       const s = 0.65 + v * 0.6; kinds[reg ? (v * thick < reg.spruce ? 'spruce' : v * thick < reg.spruce + reg.larch ? 'larch' : 'birch') : v < 0.7 ? 'spruce' : 'larch'].list.push(M2(x, z, s, s * (0.9 + u * 0.3), 0.2));
     }
+    if (neu) { this.settle(kinds as never); this.ready = true; return; }
     // Split into cells so whole patches of forest can be culled.
     const CELLS = reg ? 14 : 9, size = (HALF * 2) / CELLS;
     for (const [name, k] of Object.entries(kinds)) {
@@ -273,8 +284,24 @@ export class Flora {
       }
       if (!k.list.length) { k.geo.dispose(); k.far?.dispose(); k.bare?.dispose(); k.mat.dispose(); }
     }
-    this.grass = this.makeGrass(grassCount); this.group.add(this.grass);
+    this.grass = this.makeGrass(grassCount); this.group.add(this.grass); this.ready = true;
   }
+  /** Shapes of the new look. The planting itself is the same for both, number for number. */
+  private shapes(def: (k: string, geo: BufferGeometry, mat: Kind['mat'], o?: object) => Kind) {
+    const put = (k: string, s: Omit<Sort, 'list'>) => def(k, s.levels[0].geo, s.mat as Kind['mat'], s), T = (a: BufferGeometry, b: BufferGeometry): Sort['levels'] => [{ geo: a, to: [15, 24, 36], shadow: true }, { geo: b, to: [46, 72, 105], shadow: true }];
+    const far: Sort['far'] = [330, 400, 460]; put('spruce', { mat: plantMat({ map: leaves('fir'), sway: 0.5, glow: 0.12 }), levels: T(spruceN(0), spruceN(1)), far, tint: 'spruce', size: 10.4 }); put('birch', { mat: plantMat({ map: leaves('sprig'), bark: birchBark(), sway: 0.7 }), levels: T(birchN(0), birchN(1)), far, tint: 'birch', size: 9 }); put('larch', { mat: plantMat({ map: leaves('larch'), sway: 0.6 }), levels: T(larchN(0), larchN(1)), far, tint: 'larch', size: 10 });
+    put('bush', { mat: plantMat({ map: leaves('sprig'), sway: 3 }), levels: [{ geo: shrub(0), to: [20, 34, 50] }, { geo: shrub(1), to: [95, 130, 170] }], tint: 'bush', size: 1 });
+    const small = (k: string, t: Texture, sway: number, g: BufferGeometry, tint: Sort['tint'], to: [number, number, number]) => put(k, { mat: plantMat({ map: t, sway }), levels: [{ geo: g, to }], tint, size: 1 }); small('fern', foliage('fern'), 6, tuft(12, 6, 0.55, 0.6, 0.2), 'bush', [40, 60, 90]); small('heath', foliage('heath'), 5, tuft(13, 5, 0.6, 0.42, 0.12), 'heath', [42, 65, 95]); small('reed', foliage('reed'), 5, tuft(14, 5, 0.5, 1.15, 0.12), 'reed', [80, 110, 150]);
+    const rg = rng(12); put('flower', { mat: leafMat(9, null, true), levels: [{ geo: flowers(rg), to: [36, 55, 85] }], tint: 'flower', hue: [], size: 0.5 }); put('log', { mat: leafMat(0), levels: [{ geo: fallen(rg), to: [70, 100, 130], shadow: true }], size: 1 });
+    const stone = (seg: number, cuts: number) => { const g = boulderGeo(4, seg, cuts); g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); g.scale(1, 0.8, 1); g.computeVertexNormals(); return g; }, rm = new MeshStandardMaterial({ vertexColors: true, roughness: 1 }); rockSnow(rm, 3.1, true); put('rock', { mat: rm, levels: [{ geo: stone(18, 13), to: [26, 40, 60], shadow: true }, { geo: stone(8, 13), to: [150, 200, 240] }], size: 1 });
+  }
+  /** Everything planted: hand it to whoever draws it, and mark the ground with its shade and its fallen leaves. */
+  private settle(kinds: Record<string, Sort>) {
+    clearCover(); const lo = REG ? 4.6 : 3.1; for (const [k, a, b] of [['spruce', 0.85, 0.06], ['larch', 0.72, 0.55], ['birch', 0.62, 1]] as const) for (const m of kinds[k].list) { const e = m.elements, s = Math.hypot(e[0], e[1], e[2]); paint(e[12], e[14], Math.max(lo, 3.9 * s), [a, b, 0]); } for (const m of kinds.bush.list) paint(m.elements[12], m.elements[14], REG ? 3 : 1.7, [0.4, 0.4, 0]);
+    this.stand = new Stand(kinds); this.group.add(this.stand.group); this.grass = meadow(); this.group.add(this.grass);
+  }
+  /** Take over what the story has put in the way since the last planting. */
+  keep(o: Flora) { for (const a of o.added) this.block(...a); }
   /** Small things underfoot: berry heath in the woods, reeds by water, old trunks. Nothing here gets in anyone's way. */
   private low(kinds: Record<string, Kind>, M: (x: number, z: number, s: number, sy: number, sink: number) => Matrix4, S: number, n: number, ok: (x: number, z: number, h: number) => boolean, dens: number) {
     const r = rng(31337); for (let i = 0; i < n; i++) {
@@ -283,10 +310,10 @@ export class Flora {
     }
   }
   /** Far patches are only colour on the hill, nearer ones simple trees, and close ones have every twig. Called each frame with the eye. */
-  cull(e: Vector3, k = 1) { for (const c of this.cells) { const d = Math.hypot(c.x - e.x, c.z - e.z), on = d < c.far * k; if (on !== c.on) { c.on = on; if (on) this.group.add(c.mesh); else this.group.remove(c.mesh); } if (!on || !c.k.far) continue; const bare = c.k.bare && this.bareNow[c.k.season!], g = bare ? c.k.bare! : d < (c.near ? 92 : 84) * k ? c.k.geo : c.k.far; c.near = g !== c.k.far; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.castShadow = c.near; } } }
+  cull(e: Vector3, k = 1, cam?: Camera) { if (this.stand) { if (cam) this.stand.look(cam as never); return; } for (const c of this.cells) { const d = Math.hypot(c.x - e.x, c.z - e.z), on = d < c.far * k; if (on !== c.on) { c.on = on; if (on) this.group.add(c.mesh); else this.group.remove(c.mesh); } if (!on || !c.k.far) continue; const bare = c.k.bare && this.bareNow[c.k.season!], g = bare ? c.k.bare! : d < (c.near ? 92 : 84) * k ? c.k.geo : c.k.far; c.near = g !== c.k.far; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.castShadow = c.near; } } }
   /** Let go of everything this planting put on the graphics card. */
-  dispose() { const seen = new Set<{ dispose(): void }>(); for (const c of this.cells) { c.mesh.dispose(); for (const g of [c.k.geo, c.k.far, c.k.bare]) if (g) seen.add(g); const m = c.mesh.material as MeshLambertMaterial; seen.add(m); if (m.map) seen.add(m.map); } seen.add(this.grass.geometry); seen.add(this.grass.material as MeshLambertMaterial); seen.forEach((x) => x.dispose()); }
-  block(x: number, z: number, r: number, low = false) { const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r, low }); }
+  dispose() { if (this.stand) { this.stand.dispose(); this.grass.traverse((o) => { (o as Mesh).geometry.dispose(); ((o as Mesh).material as MeshLambertMaterial).dispose(); }); return; } const seen = new Set<{ dispose(): void }>(); for (const c of this.cells) { c.mesh.dispose(); for (const g of [c.k.geo, c.k.far, c.k.bare]) if (g) seen.add(g); const m = c.mesh.material as MeshLambertMaterial; seen.add(m); if (m.map) seen.add(m.map); } seen.add(this.grass.geometry); seen.add(this.grass.material as MeshLambertMaterial); seen.forEach((x) => x.dispose()); }
+  block(x: number, z: number, r: number, low = false) { if (this.ready) { this.added.push([x, z, r, low]); if (this.stand) paint(x, z, r * 1.5 + 1.6, [0, 0, 0.75]); } const k = this.key(x, z); if (!this.trunks.has(k)) this.trunks.set(k, []); this.trunks.get(k)!.push({ x, z, r, low }); }
   private key(x: number, z: number) { return Math.floor((x + 800) / 8) * 400 + Math.floor((z + 800) / 8); }
 
   /** Push a circle out of trunks, boulders and the cave wall. */
@@ -299,6 +326,7 @@ export class Flora {
     return REG ? false : caveClamp(p, rad);
   }
   season(s: Season) {
+    if (this.stand) { this.stand.season(s); return; }
     const pal = SEASONS[s], c = new Color(), b = new Color(), r = rng(5); this.bareNow = { birch: pal.leaf <= 0, larch: pal.larchLeaf <= 0 };
     for (const { mesh, key, hues } of this.tinted) {
       if (key === 'flower') { mesh.visible = s === 'summer' || s === 'spring'; if (mesh.visible) { for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, b.set(FLOWERS[hues[i]]).multiplyScalar(0.34)); mesh.instanceColor!.needsUpdate = true; } continue; }

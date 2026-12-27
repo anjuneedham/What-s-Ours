@@ -1,0 +1,58 @@
+import { Color, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { SEASONS, type Season } from './season';
+
+/** Places already drawn in the new look. The others keep the old one until they are done: add an id here to convert it. */
+export const DONE = new Set(['home', 'charysh', 'teletskoye']);
+const KEY = 'dn-look';
+/** `q` is how finely things are drawn: 0 low, 1 medium, 2 high. `on` is the new look, wherever a place has one. */
+export const look = { q: 2 as 0 | 1 | 2, on: true };
+/** A phone starts low, anything with a mouse starts high; after that it is whatever the player last chose. */
+export function loadLook(touch: boolean) { look.q = touch ? 0 : 2; try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as typeof look | null; if (s) { if ([0, 1, 2].includes(s.q)) look.q = s.q; look.on = s.on !== false; } } catch { /* no storage here */ } }
+export function keepLook() { try { localStorage.setItem(KEY, JSON.stringify(look)); } catch { /* fine */ } }
+/** Where the map is now. Set by setRegion; kept here so that this file needs nothing from the ground. */
+export const here = { id: 'home' };
+export const isNew = () => look.on && DONE.has(here.id);
+export const LEVELS = ['low', 'medium', 'high'] as const;
+
+/** Colours of the new look, by season. `a` and `b` are the two ends of the grass, `earth` the dark patches in it, `fall` what lies under the trees. */
+export interface Tones { a: string; b: string; earth: string; fall: string; birch: string; larch: string; bush: string; bush2: string; heath: string; reed: string; spruce: string; leaves: number }
+export const TONES: Record<Season, Tones> = {
+  summer: { a: '#4d692f', b: '#8f9a42', earth: '#46482a', fall: '#6a5a34', birch: '#6f8f38', larch: '#557538', bush: '#4d6a30', bush2: '#6d8038', heath: '#5d6f38', reed: '#7a8644', spruce: '#33502f', leaves: 0.15 },
+  autumn: { a: '#694c20', b: '#b48632', earth: '#46321a', fall: '#c07a1c', birch: '#e8a51c', larch: '#d8861a', bush: '#92340a', bush2: '#b8661a', heath: '#86331c', reed: '#a9884a', spruce: '#344b2c', leaves: 1 },
+  winter: { a: '#6e6348', b: '#a59772', earth: '#4b4232', fall: '#6a5238', birch: '#c9b98a', larch: '#8b7a55', bush: '#6a5545', bush2: '#7d6a55', heath: '#64463a', reed: '#a08d64', spruce: '#31463a', leaves: 0.2 },
+  spring: { a: '#4f5f2c', b: '#949048', earth: '#453a22', fall: '#7a5c30', birch: '#9ab84c', larch: '#8db455', bush: '#718a42', bush2: '#8a9a4c', heath: '#6e713e', reed: '#938a50', spruce: '#36532f', leaves: 0.3 },
+};
+/** Uniforms only the new look reads. */
+export const N = { uEarth: { value: new Color() }, uFall: { value: new Color() }, uLeaves: { value: 0 } };
+export const palette = (s: Season) => ({ ...SEASONS[s], ...(isNew() ? TONES[s] : null) });
+
+const urls = import.meta.glob('./data/*.{webp,bin}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+export const url = (n: string) => urls[`./data/${n}`];
+type Name = 'bed' | 'broken' | 'turf' | 'litter' | 'clouds' | 'cliff_n' | 'cliff_m' | 'bark_c' | 'far';
+export const pics = {} as Record<Name, Texture>;
+export async function loadPics() {
+  await Promise.all((['bed', 'broken', 'turf', 'litter', 'clouds', 'cliff_n', 'cliff_m', 'bark_c', 'far'] as Name[]).map(async (n) => {
+    if (!url(n + '.webp')) return; const im = new Image(); im.src = url(n + '.webp'); await im.decode(); const t = new Texture(im); if (n !== 'cliff_n' && n !== 'cliff_m' && n !== 'far') t.wrapS = t.wrapT = RepeatWrapping; if (n === 'litter' || n === 'bark_c') t.colorSpace = SRGBColorSpace;
+    if (n === 'clouds') { t.wrapT = 1001; t.generateMipmaps = false; t.minFilter = LinearFilter; } else t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 4; t.needsUpdate = true; pics[n] = t;
+  }));
+}
+/** Uniforms for photographed rock, shared by ground, cliffs, boulders and the cave. */
+export const stoneU = () => ({ uBed: { value: pics.bed }, uBroken: { value: pics.broken } });
+/** `crag(p, n, dist, cav, hue)`: bedded rock from any side. Bends n; gives colour (0..1 brightness in w). */
+export const GLSL_CRAG = /* glsl */ `
+uniform sampler2D uBed,uBroken;
+vec4 tri(sampler2D t,vec3 q,vec3 w,float k){vec3 a=texture2D(t,q.zy).rgb-.5,b=texture2D(t,q.xz).rgb-.5,c=texture2D(t,q.xy).rgb-.5;
+ return vec4((vec3(0.,a.b,a.g)*w.x+vec3(b.g,0.,-b.b)*w.y+vec3(c.g,c.b,0.)*w.z)*2.*k,a.r*w.x+b.r*w.y+c.r*w.z+.5);}
+vec4 crag(vec3 p,inout vec3 n,float dist,float cav,float hue,vec3 A,vec3 B){
+ vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;vec3 q=p;q.y+=.16*p.x-.11*p.z;
+ vec4 g=vec4(0.,0.,0.,.5),f=g,r=g;float near=1.-smoothstep(30.,100.,dist),far=smoothstep(55.,150.,dist);
+ // Beds close to; whole faces and gullies from far away, where a small pattern would only repeat itself.
+ if(far<1.)g=tri(uBed,q/21.+.37,w,.9);if(far>0.)g=mix(g,tri(uBroken,vec3(p.x,p.y*.8,p.z)/83.+.2,w,1.15),far);vec4 b2=tri(uBroken,p.zyx/37.,w,.5);g.xyz+=b2.xyz;g.w+=(b2.w-.5)*.55;
+ if(near>.0){f=tri(uBed,q/4.3,w,1.5);
+ #ifdef FINE
+ r=tri(uBroken,p/3.1,w,1.4);
+ #endif
+ }
+ float pick=smoothstep(.4,.75,hue);f=mix(mix(f,r,.75*(1.-pick)),f,pick);
+ float h=.5+(g.w-.5)*.8+(f.w-.5)*.75*near;n=normalize(n+g.xyz+f.xyz*near);
+ vec3 c=mix(A*.85,B*1.12,clamp(h*1.25-.15,0.,1.));c*=mix(vec3(.84,.9,.97),vec3(1.12,1.03,.9),smoothstep(.25,.75,hue));c*=mix(.5,1.22,cav)*(.62+.72*h);return vec4(c,h);}`;

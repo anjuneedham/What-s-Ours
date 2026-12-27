@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, CanvasTexture, Raycaster, SphereGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, CanvasTexture, Raycaster, SphereGeometry, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { clamp, fbm, lerp, rng } from '../core/math';
 import { G, REG } from './terrain';
 import { GLSL_CLOUD, GLSL_ROCK, detail } from './paint';
 import { CAVE } from './places';
 import { GLYPHS } from '../game/words';
 import { U } from './season';
+import { GLSL_CRAG, isNew, look, stoneU } from './look';
 
 const OUT = { x: 25, y: 17, z: 21 };
 const IN = { x: 9.5, y: 6.4, z: 10.5 };
@@ -80,8 +81,9 @@ function soften(g0: BufferGeometry, crease = 0.55) {
 }
 /** Stone, wherever it is: beds, cracks and grain from one shared texture, moss on top, snow where it settles. With `land`, it takes the colour of the cliffs around it. */
 export function rockSnow(mat: MeshStandardMaterial, scale = 7, land = false) {
-  mat.customProgramCacheKey = () => 'rock' + scale + land;
+  mat.customProgramCacheKey = () => 'rock' + scale + land + isNew() + (look.q > 0);
   mat.onBeforeCompile = (s) => {
+    if (isNew()) { rockNew(s, land); return; }
     Object.assign(s.uniforms, U, detail(), { uRockA: G.uRockA, uRockB: G.uRockB });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vWN;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -99,6 +101,24 @@ export function rockSnow(mat: MeshStandardMaterial, scale = 7, land = false) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.83),smoothstep(.35,.7,gn.y+(k1.x-.5)*.45-.05)*smoothstep(.15,.9,uSnow));diffuseColor.rgb*=cloudy(vW.xz,uSoil,uTime,uSun);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rn,0.)).xyz);');
   };
+}
+/** The same in the new look: photographed rock from all sides, moss and lichen, snow on what faces up. */
+function rockNew(s: WebGLProgramParametersWithUniforms, land: boolean) {
+  Object.assign(s.uniforms, U, detail(), stoneU(), { uRockA: G.uRockA, uRockB: G.uRockB });
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vWN,vL;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 wq=vec4(transformed,1.);vec3 wn=normal;vL=vec3(0.);
+      #ifdef USE_INSTANCING
+      vL=fract(instanceMatrix[3].xyz*.137)*9.;wq=instanceMatrix*wq;wn=mat3(instanceMatrix)*wn;
+      #endif
+      vW=(modelMatrix*wq).xyz;vWN=mat3(modelMatrix)*wn;`);
+  s.fragmentShader = (look.q > 0 ? '#define FINE\n' : '') + s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW,vWN,vL;uniform float uSnow,uSun,uTime;uniform vec3 uRockA,uRockB,uEye;uniform sampler2D uSoil;${GLSL_CRAG}${GLSL_CLOUD}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 gn=normalize(vWN);if(!gl_FrontFacing)gn=-gn;vec3 rn=gn;vec4 sp=texture2D(uSoil,vW.xz*.09+vW.y*.05),rk=crag(vW+vL,rn,distance(vW,uEye)*.8,.5+.25*(sp.g-.5),sp.r*.6+.35*vL.x/9.,uRockA,uRockB);
+      ${land ? 'diffuseColor.rgb*=rk.rgb*1.1;' : 'diffuseColor.rgb=mix(rk.rgb,diffuseColor.rgb*(.35+.9*rk.w),.45)*1.05;'}
+      float lichen=smoothstep(.56,.7,sp.g*.6+rk.w*.4)*smoothstep(-.1,.5,gn.y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.17)*(.5+rk.w),lichen*.35);
+      float moss=smoothstep(.45,.95,gn.y+.5*(rk.w-.5))*smoothstep(.45,.62,sp.r);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.115,.04)*(.5+rk.w),moss*.75*(1.-uSnow));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.85),smoothstep(.35,.7,gn.y+(rk.w-.5)*.5-.05)*smoothstep(.15,.9,uSnow));diffuseColor.rgb*=cloudy(vW.xz,uSoil,uTime,uSun);`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rn,0.)).xyz);');
 }
 /** A boulder split along its joints: a ball cut by random planes, edges worn soft. */
 export function boulderGeo(seed: number, seg = 14, cuts = 13) {

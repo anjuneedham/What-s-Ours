@@ -3,7 +3,7 @@ import { Hunts } from './hunts';
 import { Hurt } from './hurt';
 import { Body } from './body';
 import { Raft } from './raft';
-import { ACESFilmicToneMapping, Group, Mesh, PCFSoftShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Group, Mesh, type InstancedBufferGeometry, type Material, PCFSoftShadowMap, PerspectiveCamera, PointLight, Scene, Vector3, WebGLRenderer } from 'three';
 import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import { GROW, makeSpear } from '../actors/human';
@@ -19,8 +19,10 @@ import { Flora } from '../world/flora';
 import { Fire, Fx, beacon } from '../world/fx';
 import { P } from '../world/places';
 import { SEASONS, U, type Season } from '../world/season';
+import { N, TONES, isNew, keepLook, look, palette } from '../world/look';
+import { cullCliffs } from '../world/land';
 import { Sky } from '../world/sky';
-import { HALF, LIMIT, REG, bed, ground, makeTerrain, makeWater, setRegion, shore, slope } from '../world/terrain';
+import { G, HALF, LIMIT, REG, bed, ground, makeTerrain, makeWater, setRegion, shore, slope } from '../world/terrain';
 import { REGIONS } from '../world/regions';
 import { Trip } from './journeys';
 import { Wind } from './wind';
@@ -38,6 +40,8 @@ export interface Ask { id: string; at: () => { x: number; z: number }; r: number
 interface Spear { mesh: Mesh; pos: Vector3; vel: Vector3; owner: Hunter; kind: 'spear' | 'stone'; state: 'fly' | 'stuck' | 'lie'; t: number; dmg: number; on: Animal | null; local: Vector3; sure: Animal | null }
 interface Node { kind: 'berries' | 'wood' | 'flint' | 'willow'; x: number; z: number; mesh: Group; full: boolean; at: number }
 
+/** Blades of grass and shadow detail at low, medium and high. */
+const GRASS = [8000, 15000, 24000], SHADOW = [1024, 1536, 2048];
 const V = () => new Vector3();
 const T1 = V(), T2 = V(), T3 = V();
 
@@ -59,14 +63,14 @@ export class Game {
   target: (() => { x: number; z: number; y?: number } | null) | null = null; targetText = '';
   tally: Record<string, number> = {}; clear = 0; slow = 1; private edge = 0; private birds = new Birds(); private cairns = makeCairns();
   private shoreT = -9; private shoreD = 99; storyTorch = false; callT = 0; private pressT = -1; private lastStrike = -9; private lastBy: Animal | null = null; private beam = beacon(); private time = 0; private wildT = 40; private slowFrames = 0;
-  private soil = makeTerrain(); private lake = makeWater(); private homeOnly = new Group(); trip: Trip | null = null; private homeNodes: Node[] = []; private count0 = 24000;
+  private soil = makeTerrain(); private lake = makeWater(); private homeOnly = new Group(); trip: Trip | null = null; private homeNodes: Node[] = [];
   private aimPos = V(); private hot: '' | 'body' | 'head' = ''; hint = new Set<string>();
 
   constructor(canvas: HTMLCanvasElement) {
-    const small = matchMedia('(pointer: coarse)').matches; this.low = small;
+    const small = matchMedia('(pointer: coarse)').matches; this.low = look.q === 0;
     this.gl = new WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' }); this.gl.toneMapping = ACESFilmicToneMapping; this.gl.toneMappingExposure = 1.02;
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFSoftShadowMap;
-    this.sky = new Sky(this.scene, small ? 1024 : 2048); this.count0 = small ? 8000 : 24000; this.flora = new Flora(this.count0); this.fx = new Fx(small ? 1100 : 2600);
+    this.sky = new Sky(this.scene, SHADOW[look.q]); this.flora = new Flora(GRASS[look.q]); this.fx = new Fx(small ? 1100 : 2600);
     this.scene.add(this.sky.group, this.soil, this.lake, this.homeOnly, this.flora.group, this.fx.group, this.beam, this.fill, this.birds.mesh, this.denny.model.root, this.neander.model.root);
     this.homeOnly.add(makeCave(), this.wall.group, makeWonders(), ...this.cairns); this.hearth = this.addFire(P.hearth.x, P.hearth.z, false);
     shadeWith(this.scene, this.sky.sun); this.makeNodes(); this.ui = new UI(this);
@@ -89,13 +93,21 @@ export class Game {
   /** Walk a finished place again from the start; everything found stays found. */
   again(id: string) { const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }
   jump(ch: number) { this.story.start(ch); }
-  quality(l: boolean) { this.low = l; this.resize(); }
-  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, this.low ? 1.1 : 2)); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
+  /** 0 low, 1 medium, 2 high. `soft` is for when play itself is too slow: no planting again in the middle of a fight. */
+  quality(q: 0 | 1 | 2, soft = false) { look.q = q; this.low = q === 0; if (!soft) keepLook(); const m = this.sky.sun.shadow; if (m.mapSize.x !== SHADOW[q]) { m.mapSize.set(SHADOW[q], SHADOW[q]); m.map?.dispose(); m.map = null; } this.resize(); if (!soft) this.redraw(); else this.flora.grass.traverse((o) => { const g = (o as Mesh).geometry as InstancedBufferGeometry; g.instanceCount = Math.round(g.instanceCount * 0.6); }); }
+  /** The new look or the old one, for the places that have both. */
+  relook(on: boolean) { if (look.on === on) return; look.on = on; keepLook(); this.redraw(); }
+  /** Draw the same place again in another way. Everything stands where it stood, and what the story has put in the way stays in the way. */
+  private redraw() {
+    const old = this.flora, dirt = this.soil; setRegion(REG); this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.flora.keep(old); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose();
+    this.homeOnly.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); this.setSeason(this.season);
+  }
+  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, [1.1, 1.5, 2][look.q])); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
 
   /** Go to a real place, or home (null): new ground, new trees, new things to pick up. */
   land(id: string | null) {
     if ((REG?.id ?? null) === id) return; const r = id ? REGIONS[id] : null, old = this.flora, dirt = this.soil; setRegion(r); if (!this.homeNodes.length) this.homeNodes = this.nodes; else for (const n of this.nodes) if (!this.homeNodes.includes(n)) { this.scene.remove(n.mesh); n.mesh.traverse((o) => (o as Mesh).geometry?.dispose()); }
-    this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(this.count0); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose(); this.lake.scale.setScalar(HALF / 680);
+    this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose(); this.lake.scale.setScalar(HALF / 680);
     this.homeOnly.visible = !r; this.hearth.group.visible = !r; this.fires = this.fires.filter((f) => f !== this.hearth); if (!r) this.fires.unshift(this.hearth); for (const n of this.homeNodes) n.mesh.visible = !r && n.full; this.nodes = r ? [] : this.homeNodes; if (r) this.landNodes(); this.sky.reach = r ? 2.7 : 1; this.trip?.leave(); this.trip = null; this.birds.at = null;
   }
   private landNodes() {
@@ -124,7 +136,7 @@ export class Game {
   gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond', wind: 'Long wind' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
   note(id: string) { if (NOTES[id] && !this.save.notes.includes(id)) { this.save.notes.push(id); this.ui.pop('Added to the wall'); this.keep(); } }
   place(id: string) { if (!this.save.places.includes(id)) { this.save.places.push(id); this.keep(); } if (id === 'cave') this.note('cave'); }
-  setSeason(s: Season) { this.season = s; const p = SEASONS[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
+  setSeason(s: Season) { this.season = s; const p = palette(s), t = TONES[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); N.uEarth.value.set(t.earth); N.uFall.value.set(t.fall); N.uLeaves.value = t.leaves; G.uWood.value.set(isNew() ? t.spruce : '#22361f'); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
   get snowy() { return U.uSnow.value > 0.6; }
   party() { return this.duo || this.duel ? [this.denny, this.neander] : [this.me]; }
   nearest(p: Vector3, up = false, not?: Hunter): Hunter { let b = this.me, d = 1e9; for (const h of this.party()) { if (h === not || (up && h.down)) continue; const e = h.dist(p) - (h === this.me ? 2 : 0); if (e < d) { d = e; b = h; } } return b; }
@@ -377,11 +389,11 @@ export class Game {
       this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
-    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
+    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1, this.cam3); if (this.soil.userData.cliffs) cullCliffs(this.soil.userData.cliffs, e); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
     if (this.time - this.shoreT > 0.5) { this.shoreT = this.time; this.shoreD = shore(e.x, e.z); } audio.ambient(this.time, this.sky.storm, near(fd, 14), REG?.ice ? 0 : near(this.shoreD, 42), foe ? 1 : 0); audio.watch(this); this.ui.update(dt); this.input.flush();
   }
-  frame(dt: number) { this.slow = damp(this.slow, this.clear > 0 ? 0.3 : 1, 12, dt); this.step(dt * this.slow); if (this.clear > 0) this.clear -= dt * (1 - this.slow); this.gl.render(this.scene, this.cam3); if (!this.low && this.running) { this.slowFrames = dt > 0.036 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1); if (this.slowFrames > 90) this.quality(true); } }
+  frame(dt: number) { this.slow = damp(this.slow, this.clear > 0 ? 0.3 : 1, 12, dt); this.step(dt * this.slow); if (this.clear > 0) this.clear -= dt * (1 - this.slow); this.gl.render(this.scene, this.cam3); if (look.q > 0 && this.running && !this.frozen) { this.slowFrames = dt > 0.036 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1); if (this.slowFrames > 90) { this.slowFrames = 0; this.quality((look.q - 1) as 0 | 1, true); } } }
   /** Coin a word: gesture, choose a sound, both say it, and it goes on the wall. */
   async coin(id: string) {
     document.exitPointerLock?.(); this.input.clear(); const s = await this.ui.coin(id); this.save.words[id] = s; this.wall.paint(id); this.gain('tongue', 2); this.keep();

@@ -2,6 +2,7 @@ import { ACESFilmicToneMapping, BackSide, DirectionalLight, Fog, Group, LinearFi
 import { loadPeople } from '../actors/people';
 import { Game } from '../game/game';
 import { loadRelief } from '../world/regions';
+import { look } from '../world/look';
 import { U } from '../world/season';
 import { ground } from '../world/terrain';
 import { BeastModel } from '../actors/beast';
@@ -21,7 +22,7 @@ export const VIEWS: Record<string, { eye: [number, number, number]; look: [numbe
   head: { eye: [0.1, 0.95, 1.75], look: [-1.2, 0.8, 0.5], fov: 22 },
   cliff: { eye: [14, 2.6, 12], look: [-16, 24, -34], fov: 58 },
 };
-await Promise.all([loadPeople(), loadRelief()]);
+look.on = false; await Promise.all([loadPeople(), loadRelief()]);
 const g = new Game(canvas), q = new URLSearchParams(location.search), W = window as unknown as Record<string, unknown>; g.gl.setAnimationLoop(null); g.setSeason('autumn'); g.sky.hour = 9.4; U.uTime.value = 20;
 const old = new Group(), neu = new Group(), M = await loadMaps(), y0 = ground(AT.x, AT.z); g.scene.add(old, neu);
 // Before: exactly what the game draws today.

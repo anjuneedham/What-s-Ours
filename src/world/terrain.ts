@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, DataTexture, HalfFloatType, DataUtils, LinearFilter, Mesh, MeshLambertMaterial,
-  PlaneGeometry, MeshStandardMaterial, RedFormat, Color,
+  PlaneGeometry, MeshStandardMaterial, RedFormat, Color, Sphere, Vector3,
 } from 'three';
 import { clamp, fbm, lerp, noise, smooth } from '../core/math';
 import { cut } from './gap';
@@ -8,6 +8,8 @@ import { CAVE } from './places';
 import { reliefOf, type Region } from './regions';
 import { GLSL_CLOUD, GLSL_ROCK, detail } from './paint';
 import { GLSL_NOISE, U } from './season';
+import { cliffs, earthNew } from './land';
+import { here, isNew } from './look';
 
 /** The live map. Home is hand-made; every other place is measured ground. All of these change in setRegion. */
 export let HALF = 340, LIMIT = 256, REG: Region | null = null;
@@ -69,7 +71,7 @@ function walled(src: Float32Array, seed: number) {
   return h;
 }
 export function setRegion(r: Region | null) {
-  REG = r; HALF = r ? 680 : 340; LIMIT = r ? 590 : 256; STEP = (HALF * 2) / N; TEXEL.STEP = STEP; { const q = r && RIMS[r.id]; RIM = q ? { amp: q[0], near: q[1], stair: q[2], seed: r.lat } : { amp: 640, near: 1, seed: 3 }; } H = r ? walled(reliefOf(r.id), r.lat) : home; P = r ? plan0 : home0;
+  REG = r; here.id = r?.id ?? 'home'; HALF = r ? 680 : 340; LIMIT = r ? 590 : 256; STEP = (HALF * 2) / N; TEXEL.STEP = STEP; { const q = r && RIMS[r.id]; RIM = q ? { amp: q[0], near: q[1], stair: q[2], seed: r.lat } : { amp: 640, near: 1, seed: 3 }; } H = r ? walled(reliefOf(r.id), r.lat) : home; P = r ? plan0 : home0;
   G.uHalf.value = HALF; G.uStep.value = STEP; G.uHome.value = r ? 0 : 1; G.uPeak.value = r ? r.peak : 120; G.uSand.value = r?.sand ?? 0; G.uDry.value = r?.dry ?? 0;
   if (r) { G.uRockA.value.set(r.stone[0]); G.uRockB.value.set(r.stone[1]); } else { G.uRockA.value.setRGB(0.17, 0.16, 0.16); G.uRockB.value.setRGB(0.46, 0.41, 0.35); }
 }
@@ -114,7 +116,13 @@ export function makeTerrain() {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3)); g.setIndex(new BufferAttribute(idx, 1)); g.setAttribute('aWood', new BufferAttribute(wood, 1)); g.computeVertexNormals();
-  const m = earth(), mesh = new Mesh(g, m), back = ranges(m, dens, line); mesh.receiveShadow = true; mesh.add(back); g.addEventListener('dispose', () => back.geometry.dispose()); return mesh;
+  if (!isNew()) { const m = earth(), mesh = new Mesh(g, m), back = ranges(m, dens, line); mesh.receiveShadow = true; mesh.add(back); g.addEventListener('dispose', () => back.geometry.dispose()); return mesh; }
+  // Cut into squares that share one set of points, so that what is behind the camera costs nothing.
+  const m = earthNew(), back = ranges(m, dens, line), rock = cliffs(), Q = 4, s = N / Q, parts: Mesh[] = []; for (let b = 0; b < Q; b++) for (let a = 0; a < Q; a++) {
+    const q = new BufferGeometry(), ix = new Uint32Array(s * s * 6); for (let j = 0; j < s; j++) { const o = ((b * s + j) * N + a * s) * 6; ix.set(idx.subarray(o, o + s * 6), j * s * 6); } for (const n of Object.keys(g.attributes)) q.setAttribute(n, g.attributes[n]); q.setIndex(new BufferAttribute(ix, 1));
+    let lo = 1e9, hi = -1e9; for (let j = b * s; j <= (b + 1) * s; j++) for (let i = a * s; i <= (a + 1) * s; i++) { const y = H[j * (N + 1) + i]; lo = Math.min(lo, y); hi = Math.max(hi, y); } const c = new Vector3(-HALF + (a + 0.5) * s * STEP, (lo + hi) / 2, -HALF + (b + 0.5) * s * STEP); q.boundingSphere = new Sphere(c, Math.hypot((s * STEP) / 2, (s * STEP) / 2, (hi - lo) / 2)); const p = new Mesh(q, m); p.receiveShadow = true; parts.push(p);
+  }
+  const mesh = parts[0]; mesh.add(...parts.slice(1), back, rock); mesh.userData.cliffs = rock; mesh.geometry.addEventListener('dispose', () => { back.geometry.dispose(); parts.slice(1).forEach((p) => p.geometry.dispose()); rock.userData.free?.(); }); return mesh;
 }
 /** Everything past the edge of the map: the same ground carried on outward, so that there is always something behind the hills. */
 function ranges(m: MeshLambertMaterial, dens: number, line: number) {
