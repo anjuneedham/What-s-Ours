@@ -3,6 +3,7 @@ import {
   PlaneGeometry, MeshStandardMaterial, RedFormat, Color,
 } from 'three';
 import { clamp, fbm, lerp, noise, smooth } from '../core/math';
+import { cut } from './gap';
 import { CAVE } from './places';
 import { reliefOf, type Region } from './regions';
 import { GLSL_CLOUD, GLSL_ROCK, detail } from './paint';
@@ -55,7 +56,7 @@ function mountain(x: number, z: number, d: number) {
 }
 /** `plan` is the ground as first surveyed. It equals the real ground everywhere you can walk; planting reads it so no tree ever moves when the far mountains are reshaped. */
 const home = new Float32Array((N + 1) * (N + 1)), home0 = new Float32Array(home.length), plan0 = new Float32Array(home.length);
-for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, m = Math.max(Math.abs(x), Math.abs(z)), d = m - LIMIT - 7, k = j * (N + 1) + i; home0[k] = shape(x, z); home[k] = d > 0 ? lerp(home0[k], mountain(x, z, d), smooth(0, 30, d)) : home0[k]; }
+for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, m = Math.max(Math.abs(x), Math.abs(z)), d = m - LIMIT - 7, k = j * (N + 1) + i; home0[k] = shape(x, z); home[k] = cut(x, z, d > 0 ? lerp(home0[k], mountain(x, z, d), smooth(0, 30, d)) : home0[k]); }
 let H = home, P = home0;
 /** Real ground inside, and at the edge a wall of mountains of our own, so the world ends in something you can look at. */
 function walled(src: Float32Array, seed: number) {
