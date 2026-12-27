@@ -6,20 +6,23 @@ Where things stand, for whoever carries on. The owner approved the test scene an
 - Test scene `look.html`: rock wall, light, wolf, Denny, warm autumn. The game itself still draws the old look.
 - West gap in the home valley: `src/world/gap.ts` (centre line `GAP`, `gapAt`, `cut`). It changes only the real ground (`home`), never `home0`, so no tree moves.
 - Denny's face, small remodel: `denny-face-remodel.jpg`. Hair, plait root and resting stance fixed with it.
+- Neander's face at 14: `neander-face.jpg`. **Waiting for the owner to approve it.** Do not build the ages (15, 16, 17) before that. He is only in the look test; the game still uses the old models.
 
 ## Making a model
 Blender's Python is `/opt/blend/v/bin/python`; nothing else may be installed. Photographs (Poly Haven, CC0) are in `/home/user/art-src/polyhaven`; do not use rock_wall_08, and use snow_field_aerial for snow.
 From `scripts/blender`, with `TMP_OUT` set to a scratch folder:
 - Denny: `python denny.py` (about 5 min), then `python denny_move.py`. Both are needed. `python denny_head.py` alone shows only the head (40 s).
+- Neander: the same two scripts with `WHO=neander` in front. `python neander_head.py` alone shows only the head (30 s). He is her base and her clothes, changed: `neander_head.py` holds the skull, ridge, nose, chin, freckles and colours (`TINT`, which `denny_head.py` defines), `neander_hair.py` the hair, `fit()` in `denny.py` the broad chest and short limbs, `DYE` his darker hides. Denny's hair is in `denny_hair.py`.
 - Wolf: `wolf.py`, then `wolf_move.py`. Rock wall: `cliff.py`. Tiling rock, bark, sky: `surfaces.py`.
 - `FAST=1` is a quick low-quality run; `LOOK=1 FAST=1 python denny.py` writes clay pictures to `TMP_OUT`.
 Results go to `src/look/data` and are read by `src/look/rig.ts`.
 
-Face settings, all in `denny_head.py`: `GROW` eye size (1 is the base), `LONG` lower-face length (negative is longer), `hairline()`, `by` and `hh` in `paint()` for the brows, `FACES` for expressions. Hair strands and the plait are at the end of `denny.py`; `TIE` is where the plait starts and must stay on the skull.
+Face settings, all in `denny_head.py`: `GROW` eye size (1 is the base), `LONG` lower-face length (negative is longer), `hairline()`, `by` and `hh` in `paint()` for the brows, `FACES` for expressions. Hair strands and the plait are in `denny_hair.py`; `TIE` is where the plait starts and must stay on the skull.
 
 ## Looking at it
 Start Vite (`npx vite`, or set `URL`). `PW` is the path of a Playwright whose browser is installed (here `/opt/node-tools/node_modules/playwright/index.js`; the one in node_modules has none).
 - `node scripts/look/shots.cjs new,now scene,figure,face,wolf,head,cliff 1600 900`: before and after, with draw calls and triangles. About a minute a picture.
+- `pair.cjs NAME`: Denny and Neander side by side from three sides; `NEAR=1` him alone, `BALD=1` without hair (hair shadows can make a good ridge look like a swelling, so check both).
 - `face.cjs NAME`: Denny from front, three-quarter and side. `cost.cjs`: cost at Low, Medium and High. `tri.cjs`: what costs most. `gap.cjs`: height, slope and width of the west gap. `off.cjs FILES` (absolute paths): do the built files open offline.
 - Builds: `npm run build:look` and `npm run build:single`.
 
@@ -50,6 +53,11 @@ Measured, land alone, worst of 200 views: Low 55 / 55 / 56 calls and 310k / 314k
 Still weak: open water is the old water and its pattern repeats on the lake; the far snow mountains are the old smooth ones; a birch or larch changes shape a little when it turns from tree to picture; frame rate on a real phone has not been measured.
 
 Rules that still hold: `flora.ts` placement is one long random sequence, so never add or remove a call to `r()`. Feet use `bed()`, the drawn triangle, so the ground mesh must stay as it is.
+
+## Next: the leads in the game
+- Triangles now, before any lighter version: Neander 54k without fur (skin 15.5k, clothes 16.1k, solid hair 5.2k, loose hair 17.2k), and more for each layer of fur. The limit on Low is 12k and 4 draw calls, so skin, clothes and loose hair all need lighter copies.
+- His clothes are hers let out and dyed, and still read too light. The game's own words for him (`NW` in `src/actors/human.ts`): dark, heavy, buttoned up to the ears.
+- Denny's loose locks before the ear and her front hair edge still need softening (the locks loop and `the soft edge` in `denny_hair.py`).
 
 ## Later steps
 - Denny and Neander at each age, every action the game has (throw, jab, roll, jump, swim, raft, sit, carry, crouch, down, reach, point, torch). Build ages from this face. Always modest clothes.

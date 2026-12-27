@@ -1,7 +1,7 @@
 """Denny standing easy, and Denny offering her hand. Needs denny.npz from denny.py."""
 import os
 from move import *
-T_ = os.environ.get('TMP_OUT', '/tmp'); d = dict(np.load(f'{T_}/denny.npz')); J = d['J']; N = [str(n) for n in d['names']]; PAR = d['par']; IX = {n: i for i, n in enumerate(N)}; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/look/data')
+T_ = os.environ.get('TMP_OUT', '/tmp'); WHO = os.environ.get('WHO', 'denny'); d = dict(np.load(f'{T_}/{WHO}.npz')); J = d['J']; N = [str(n) for n in d['names']]; PAR = d['par']; IX = {n: i for i, n in enumerate(N)}; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/look/data')
 mover = Mover(J, N, PAR, (('leg', 'shin', 'foot', None, 1),)); F0 = {k + s: J[IX[k + s]].copy() for k in ('foot',) for s in 'LR'}
 def hands(c, spread=0):
     p = {}
@@ -15,4 +15,4 @@ def offer(t):
     br = cyc(t, 2); w = cyc(t); p = {'lift': np.array([.006 * w, -.062 - .002 * br, -.075]), 'hips': E(.22, -.1, 0), 'spine': E(.09 - .01 * br), 'chest': E(.12 - .012 * br, -.10), 'neck': E(-.14, .05), 'head': E(-.14 + .015 * w, .04, .07 + .02 * w), 'clavR': E(0, .12), 'armR': E(-1.0 + .02 * w, 0, .02), 'foreR': E(-.28 + .02 * br), 'handR': E(-.12, 0, 0) @ ry(.5), 'armL': E(-.55, 0, -.02), 'foreL': rx(-.35), 'handL': E(0)}
     p.update(hands(.25)); p['finR'] = rz(.10); p['tipR'] = rz(.14); f = {k: (v, 0, 0) for k, v in F0.items()}; return p, f
 arr = {k[2:]: v for k, v in d.items() if k.startswith('a_')}; clips = record(mover, {'idle': (idle, 9., 12, 0), 'offer': (offer, 6., 12, 0)}, arr)
-write(f'{OUT}/denny.bin', {'s': S, 'bones': N, 'par': PAR.tolist(), 'joints': np.round(J, 5).tolist(), 'clips': clips, 'eye': np.round(d['eye'], 5).tolist(), 'faces': [k[2:] for k in arr if k.startswith('m_')]}, arr)
+write(f'{OUT}/{WHO}.bin', {'s': S, 'bones': N, 'par': PAR.tolist(), 'joints': np.round(J, 5).tolist(), 'clips': clips, 'eye': np.round(d['eye'], 5).tolist(), 'hair': d['hair'].tolist(), 'iris': [str(k) for k in d['iris']], 'lash': str(d['lash']), 'faces': [k[2:] for k in arr if k.startswith('m_')]}, arr)

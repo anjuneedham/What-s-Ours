@@ -8,7 +8,7 @@ import { ground } from '../world/terrain';
 import { BeastModel } from '../actors/beast';
 import { C, loadMaps, rocks, skylight, tex } from './shade';
 import { contacts } from './rig';
-import { makeDenny } from './denny';
+import { makeDenny, makeLead } from './denny';
 import { lod, makeWolf } from './wolf';
 import { land, world } from './world';
 
@@ -54,4 +54,6 @@ const bar = document.getElementById('look')!, btn = (t: string, f: () => void, o
 btn('Now', () => mode(false), () => !W.neo); btn('New', () => mode(true), () => !!W.neo); for (const k of Object.keys(VIEWS)) btn(k[0].toUpperCase() + k.slice(1), () => view(k), () => W.view === k); for (const [i, n] of ['Low', 'Medium', 'High'].entries()) btn(n, () => quality(i), () => W.q === i);
 quality(Math.max(0, ['low', 'medium', 'high'].indexOf(q.get('quality') ?? 'high')));
 mode(q.get('look') !== 'now'); view(q.get('view') ?? 'scene'); for (const h of bar.children) (h as unknown as { up(): void }).up(); void land;
-Object.assign(W, { game: g, L: { mode, view, draw, quality, VIEWS } }); const fps = document.getElementById('fps')!; let fn = 0, ft = 0, last = performance.now(); if (!W.hold) g.gl.setAnimationLoop((t: number) => { const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; draw(dt); fn++; if ((ft += dt) > 1) { fps.textContent = `${Math.round(fn / ft)} frames a second, ${g.gl.info.render.calls} calls`; fn = ft = 0; } });
+/** Neander, only when he is asked for. */
+async function him() { const n = await makeLead('neander'); neu.add(n.root); n.root.position.copy(me.root.position); n.root.scale.setScalar(me.root.scale.x * 1.042); n.rig.play('idle', 0); ticks.push((dt) => n.tick(dt)); W.neander = n; return n; }
+Object.assign(W, { game: g, L: { mode, view, draw, quality, VIEWS, him } }); const fps = document.getElementById('fps')!; let fn = 0, ft = 0, last = performance.now(); if (!W.hold) g.gl.setAnimationLoop((t: number) => { const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; draw(dt); fn++; if ((ft += dt) > 1) { fps.textContent = `${Math.round(fn / ft)} frames a second, ${g.gl.info.render.calls} calls`; fn = ft = 0; } });
