@@ -10,7 +10,7 @@ import type { Opt, XZ } from './road';
 import { chair, girlGame, grave, horn, hornBack, oldman, returns, wall } from './waymarks';
 
 /** One stretch of a place. `hush`: it has its own things going on, so nothing else should turn up. */
-export interface Part { n: string; run: () => Promise<void>; hush?: boolean }
+export interface Part { n: string; run: () => Promise<void>; hush?: boolean; /** The people of the place are in it, and have to be at their fire. */ camp?: boolean }
 const gap = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z), mid = (a: XZ, b: XZ, t = 0.5): XZ => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
 
 /** Lie still somewhere until you have seen how a thing goes. */
@@ -23,7 +23,7 @@ async function each(T: Trip, title: string, sub: string, at: XZ, opts: Opt[], f:
 function lead(T: Trip, a: Animal, to: () => XZ, speed: number, near: number, far: number) { const find = T.guide(a), g = T.g; let held = 0; return g.story.every((dt) => { const e = a.dist(g.me.pos), go = e > near && e < far; a.goal = go ? find(dt, to()) : null; a.goalSpeed = speed; held = a.goal && a.speed < 0.3 ? held + dt : 0; if (held > 5) { held = 0; const k = T.dry(find(0, to())); a.put(k.x, k.z); } }); }
 /** Prints between two places, for anybody who looks down. */
 function prints(T: Trip, a: XZ, b: XZ, n: number, size: number, sway = 0.16) { const y = Math.atan2(b.x - a.x, b.z - a.z), all = []; for (let k = 0; k < n; k++) { const t = k / n, q = print(a.x + (b.x - a.x) * t + Math.cos(y) * (k % 2 ? sway : -sway), a.z + (b.z - a.z) * t - Math.sin(y) * (k % 2 ? sway : -sway), y, size); all.push(q); } const q = track(all); if (q) { T.g.scene.add(q); T.g.story.marks.push(q); } }
-const people = (T: Trip, also?: (T: Trip) => Promise<void>): Part => ({ n: 'The smoke', run: async () => { if (!T.st.met) { await T.asked(); T.st.met = true; T.g.keep(); } if (also) { T.g.road.hush = true; await also(T); T.g.road.hush = false; } } });
+const people = (T: Trip, also?: (T: Trip) => Promise<void>): Part => ({ n: 'The smoke', camp: true, run: async () => { if (!T.st.met) { await T.asked(); T.st.met = true; T.g.keep(); } if (also) { T.g.road.hush = true; await also(T); T.g.road.hush = false; } } });
 /** What the two of them say to each other on the way, once per place. */
 const talk = (T: Trip): Part => ({ n: 'The two of them', run: async () => { await T.g.story.wait(7); for (const c of T.l.talk) await T.chat(c); } });
 const night = (T: Trip): Part => ({ n: 'The night', run: () => T.night() }), end = (T: Trip, also?: (T: Trip) => Promise<void>): Part => ({ n: 'Where the marks stop', run: () => T.end(also && (() => also(T))) }), arrive = (T: Trip): Part => ({ n: 'Arrive', run: () => T.arrive() }), high = (T: Trip): Part => ({ n: 'The high place', run: () => T.high() });
@@ -56,7 +56,7 @@ export const SHAPES: Record<string, (T: Trip) => Part[]> = {
         await mark(T, i * 2 + 1, q);
       }); await T.tell(['Three fires, on the black water, and three more underneath, upside down.', 'You could see that from the end of the world. If anybody had been looking.', 'I am looking, she thinks. I am late. But I am looking.'], L[2]);
     },
-  }, { n: 'The people who saw', run: async () => { T.g.story.bark('Smoke, in the morning, where there was none. Somebody has come to see who lit the lake.'); await T.asked(); T.st.met = true; } }, { n: 'The ones who also saw', run: () => T.beast() }, talk(T), night(T), end(T)],
+  }, { n: 'The people who saw', camp: true, run: async () => { T.g.story.bark('Smoke, in the morning, where there was none. Somebody has come to see who lit the lake.'); await T.asked(); T.st.met = true; } }, { n: 'The ones who also saw', run: () => T.beast() }, talk(T), night(T), end(T)],
 
   /** One climb, and the weather says when. */
   belukha: (T) => [arrive(T), people(T), {
@@ -81,7 +81,7 @@ export const SHAPES: Record<string, (T: Trip) => Part[]> = {
 
   /** Somebody small is lost among the standing stones, and stones answer back. */
   yenisei: (T) => [arrive(T), people(T), {
-    n: 'Somebody is lost', hush: true, async run() {
+    n: 'Somebody is lost', hush: true, camp: true, async run() {
       const g = T.g, s = g.story, P = T.pillars(), word = g.word('friend'); await s.until(() => !g.road.card); T.people(); await s.reach(T.camp, 9, 'They are counting', 'They keep counting, and it keeps coming out one short'); await T.tell(['The woman holds her hand out flat at the height of her hip. This tall. She looks at the stones, and she calls, and all of the stones call back.', 'That is the trouble. Whichever way you shout here, somebody says it to you again.'], T.camp); const kid = T.niko(); const order = [1, 4, 3], small = ['nnn…', 'nna!', 'n-na!']; await s.reach(T.place, 58, 'Go in among the standing stones', 'Then stand still, and call');
       for (let k = 0; k < 3; k++) {
         const right = order[k]; for (;;) {
@@ -93,7 +93,7 @@ export const SHAPES: Record<string, (T: Trip) => Part[]> = {
       const a = Math.atan2(T.place.x - P[3].x, T.place.z - P[3].z), k0 = T.dry({ x: P[3].x + Math.sin(a) * 6.5, z: P[3].z + Math.cos(a) * 6.5 }); kid.pose.sit = false; const t0 = g.clockwork, late = () => g.clockwork - t0 > 9; kid.goal = { x: P[3].x + Math.sin(a + 1.6) * 6.5, z: P[3].z + Math.cos(a + 1.6) * 6.5, run: 3, r: 0.8 }; await s.until(() => !kid.goal || late()); kid.goal = { ...k0, run: 3, r: 0.8 }; await s.until(() => !kid.goal || late());  await T.tell(['He is about five, and he has got himself up on a ledge to be out of the way of the bears, and now he is out of the way of everything.', 'He has red all over both his hands. It was going so well, he shows them, and then it was dark.'], k0, true); await mark(T, 2, k0); kid.pose.sit = false; T.kid = kid; trail(T, kid);
     },
   }, { n: 'The reason he was on a ledge', hush: true, run: async () => { const L = T.lair; T.lair = T.dry(mid(T.place, T.camp, 0.35)); await T.beast(); T.lair = L; } }, {
-    n: 'Home before dark', async run() {
+    n: 'Home before dark', camp: true, async run() {
       const g = T.g, s = g.story, kid = T.kid ?? T.niko(); if (!T.kid) { T.kid = kid; trail(T, kid); } let tired = 0; const w = s.every((dt) => { tired += kid.speed * dt; }); if (kid.dist(g.me.pos) > 30) await s.reach(() => kid.pos, 6, 'Go back for the small one', 'He has short legs'); s.goal('Take him home', 'He has short legs', T.camp); await s.until(() => tired > 55 || g.me.dist(T.camp) < 22); if (g.me.dist(T.camp) > 22) { s.bark('He sits down. That is all the walking there was in him.'); await s.act('He has stopped', 'Pick him up', () => kid.pos, 2.8, 0.8, 'It is not far'); g.people.ride(kid, g.me); s.bark('He goes to sleep on her at once, with all his weight, like something being put down.'); } const me = g.me; await s.reach(T.camp, 6, 'Take him home'); T.kid = null; if (g.people.riding(kid)) g.people.off(kid); me.pose.carry = false; w(); T.kin().push(kid); T.back(3); await T.tell(['The woman does not say anything. She counts. Then she counts again, because it was nice.', 'Then she shouts at him for a very long time, and does not once let go of his ear.'], T.camp); await mark(T, 3, T.camp);
     },
   }, talk(T), night(T), high(T), { n: 'The drawing on the stones', run: () => T.special() }, marks(T, 4, 5, 'The small hand'), end(T, wall)],

@@ -1,15 +1,16 @@
 import {
   BufferAttribute, BufferGeometry, DataTexture, HalfFloatType, DataUtils, LinearFilter, Mesh, MeshLambertMaterial,
-  PlaneGeometry, MeshStandardMaterial, RedFormat, Color, Sphere, Vector3,
+  RedFormat, Color, Sphere, Vector3,
 } from 'three';
 import { clamp, fbm, lerp, noise, smooth } from '../core/math';
 import { cut } from './gap';
 import { CAVE } from './places';
 import { reliefOf, type Region } from './regions';
 import { GLSL_CLOUD, GLSL_ROCK, detail } from './paint';
-import { GLSL_NOISE, U } from './season';
+import { U } from './season';
 import { cliffs, earthNew } from './land';
-import { here, isNew } from './look';
+import { back, openUp, ranges2 } from './far';
+import { here, isNew, own } from './look';
 
 /** The live map. Home is hand-made; every other place is measured ground. All of these change in setRegion. */
 export let HALF = 340, LIMIT = 256, REG: Region | null = null;
@@ -59,7 +60,8 @@ function mountain(x: number, z: number, d: number) {
 /** `plan` is the ground as first surveyed. It equals the real ground everywhere you can walk; planting reads it so no tree ever moves when the far mountains are reshaped. */
 const home = new Float32Array((N + 1) * (N + 1)), home0 = new Float32Array(home.length), plan0 = new Float32Array(home.length);
 for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = -HALF + i * STEP, z = -HALF + j * STEP, m = Math.max(Math.abs(x), Math.abs(z)), d = m - LIMIT - 7, k = j * (N + 1) + i; home0[k] = shape(x, z); home[k] = cut(x, z, d > 0 ? lerp(home0[k], mountain(x, z, d), smooth(0, 30, d)) : home0[k]); }
-let H = home, P = home0;
+/** `H` is what is walked on, `V` what is drawn, `P` what was planted on. */
+let H = home, V = home, P = home0;
 /** Real ground inside, and at the edge a wall of mountains of our own, so the world ends in something you can look at. */
 function walled(src: Float32Array, seed: number) {
   const h = new Float32Array(src); plan0.set(src); const rg = (x: number, z: number, k: number, o: number) => 1 - Math.abs(noise(x * k + o, z * k - o));
@@ -71,9 +73,9 @@ function walled(src: Float32Array, seed: number) {
   return h;
 }
 export function setRegion(r: Region | null) {
-  REG = r; here.id = r?.id ?? 'home'; HALF = r ? 680 : 340; LIMIT = r ? 590 : 256; STEP = (HALF * 2) / N; TEXEL.STEP = STEP; { const q = r && RIMS[r.id]; RIM = q ? { amp: q[0], near: q[1], stair: q[2], seed: r.lat } : { amp: 640, near: 1, seed: 3 }; } H = r ? walled(reliefOf(r.id), r.lat) : home; P = r ? plan0 : home0;
+  REG = r; here.id = r?.id ?? 'home'; HALF = r ? 680 : 340; LIMIT = r ? 590 : 256; STEP = (HALF * 2) / N; TEXEL.STEP = STEP; { const q = r && RIMS[r.id]; RIM = q ? { amp: q[0], near: q[1], stair: q[2], seed: r.lat } : { amp: 640, near: 1, seed: 3 }; } H = r ? walled(reliefOf(r.id), r.lat) : home; P = r ? plan0 : home0; V = r && isNew() && back()?.open ? openUp(H, reliefOf(r.id), N, STEP, HALF, LIMIT) : H;
   G.uHalf.value = HALF; G.uStep.value = STEP; G.uHome.value = r ? 0 : 1; G.uPeak.value = r ? r.peak : 120; G.uSand.value = r?.sand ?? 0; G.uDry.value = r?.dry ?? 0;
-  if (r) { G.uRockA.value.set(r.stone[0]); G.uRockB.value.set(r.stone[1]); } else { G.uRockA.value.setRGB(0.17, 0.16, 0.16); G.uRockB.value.setRGB(0.46, 0.41, 0.35); }
+  const st = own().stone ?? r?.stone; if (st) { G.uRockA.value.set(st[0]); G.uRockB.value.set(st[1]); } else { G.uRockA.value.setRGB(0.17, 0.16, 0.16); G.uRockB.value.setRGB(0.46, 0.41, 0.35); }
 }
 /** Deep water stops you; ice holds you up. */
 export const DEEP = -1.25;
@@ -87,13 +89,18 @@ export function bed(x: number, z: number, H0 = H) {
   const a = H0[j * w + i], b = H0[(j + 1) * w + i], c = H0[(j + 1) * w + i + 1], d = H0[j * w + i + 1];
   return u + v < 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 }
+/** Height of the ground as drawn: the same wherever anyone can stand, different only past the edge of the walked land. */
+export const seen = (x: number, z: number) => { const h = bed(x, z, V); return REG?.ice && h < 0.04 ? 0.04 : h; };
+/** Is what is drawn here also what is walked on? */
+export const asWalked = (x: number, z: number) => V === H || bed(x, z, V) === bed(x, z);
+export const seenSlope = (x: number, z: number) => Math.hypot(seen(x + 1.5, z) - seen(x - 1.5, z), seen(x, z + 1.5) - seen(x, z - 1.5)) / 3;
 export const slope = (x: number, z: number) => Math.hypot(ground(x + 1.5, z) - ground(x - 1.5, z), ground(x, z + 1.5) - ground(x, z - 1.5)) / 3;
 export const plan = (x: number, z: number) => { const h = bed(x, z, P); return REG?.ice && h < 0.04 ? 0.04 : h; };
 export const planSlope = (x: number, z: number) => Math.hypot(plan(x + 1.5, z) - plan(x - 1.5, z), plan(x, z + 1.5) - plan(x, z - 1.5)) / 3;
 
 export function heightTexture() {
-  const data = new Uint16Array(H.length);
-  for (let i = 0; i < H.length; i++) data[i] = DataUtils.toHalfFloat(H[i]);
+  const data = new Uint16Array(V.length);
+  for (let i = 0; i < V.length; i++) data[i] = DataUtils.toHalfFloat(V[i]);
   const t = new DataTexture(data, N + 1, N + 1, RedFormat, HalfFloatType);
   t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
   return t;
@@ -108,7 +115,7 @@ export function makeTerrain() {
   hm.value?.dispose(); hm.value = heightTexture();
   const wood = new Float32Array(H.length), dens = REG ? Math.min(1, (REG.spruce + REG.larch + REG.birch) * 1.3) : 0.8, line = REG?.line ?? 52, pos = new Float32Array(H.length * 3), idx = new Uint32Array(N * N * 6);
   for (let j = 0, k = 0; j <= N; j++) for (let i = 0; i <= N; i++, k++) {
-    pos[k * 3] = -HALF + i * STEP; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = -HALF + j * STEP; wood[k] = canopy(pos[k * 3], pos[k * 3 + 2], H[k], dens, line);
+    pos[k * 3] = -HALF + i * STEP; pos[k * 3 + 1] = V[k]; pos[k * 3 + 2] = -HALF + j * STEP; wood[k] = canopy(pos[k * 3], pos[k * 3 + 2], V[k], dens, line);
   }
   for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = j * (N + 1) + i, b = a + N + 1;
@@ -118,11 +125,17 @@ export function makeTerrain() {
   g.setAttribute('position', new BufferAttribute(pos, 3)); g.setIndex(new BufferAttribute(idx, 1)); g.setAttribute('aWood', new BufferAttribute(wood, 1)); g.computeVertexNormals();
   if (!isNew()) { const m = earth(), mesh = new Mesh(g, m), back = ranges(m, dens, line); mesh.receiveShadow = true; mesh.add(back); g.addEventListener('dispose', () => back.geometry.dispose()); return mesh; }
   // Cut into squares that share one set of points, so that what is behind the camera costs nothing.
-  const m = earthNew(), back = ranges(m, dens, line), rock = cliffs(), Q = 4, s = N / Q, parts: Mesh[] = []; for (let b = 0; b < Q; b++) for (let a = 0; a < Q; a++) {
+  g.setAttribute('aRise', new BufferAttribute(rises(), 1));
+  const m = earthNew(), m2 = earthNew(true), w = N + 1, back = ranges2(m2, HALF, (x, z) => V[Math.round((z + HALF) / STEP) * w + Math.round((x + HALF) / STEP)], (x, z, h) => canopy(x, z, h, dens, line * 1.7)), rock = cliffs(), Q = 4, s = N / Q, parts: Mesh[] = []; for (let b = 0; b < Q; b++) for (let a = 0; a < Q; a++) {
     const q = new BufferGeometry(), ix = new Uint32Array(s * s * 6); for (let j = 0; j < s; j++) { const o = ((b * s + j) * N + a * s) * 6; ix.set(idx.subarray(o, o + s * 6), j * s * 6); } for (const n of Object.keys(g.attributes)) q.setAttribute(n, g.attributes[n]); q.setIndex(new BufferAttribute(ix, 1));
-    let lo = 1e9, hi = -1e9; for (let j = b * s; j <= (b + 1) * s; j++) for (let i = a * s; i <= (a + 1) * s; i++) { const y = H[j * (N + 1) + i]; lo = Math.min(lo, y); hi = Math.max(hi, y); } const c = new Vector3(-HALF + (a + 0.5) * s * STEP, (lo + hi) / 2, -HALF + (b + 0.5) * s * STEP); q.boundingSphere = new Sphere(c, Math.hypot((s * STEP) / 2, (s * STEP) / 2, (hi - lo) / 2)); const p = new Mesh(q, m); p.receiveShadow = true; parts.push(p);
+    let lo = 1e9, hi = -1e9; for (let j = b * s; j <= (b + 1) * s; j++) for (let i = a * s; i <= (a + 1) * s; i++) { const y = V[j * (N + 1) + i]; lo = Math.min(lo, y); hi = Math.max(hi, y); } const c = new Vector3(-HALF + (a + 0.5) * s * STEP, (lo + hi) / 2, -HALF + (b + 0.5) * s * STEP); q.boundingSphere = new Sphere(c, Math.hypot((s * STEP) / 2, (s * STEP) / 2, (hi - lo) / 2)); const p = new Mesh(q, m); p.receiveShadow = true; parts.push(p);
   }
-  const mesh = parts[0]; mesh.add(...parts.slice(1), back, rock); mesh.userData.cliffs = rock; mesh.geometry.addEventListener('dispose', () => { back.geometry.dispose(); parts.slice(1).forEach((p) => p.geometry.dispose()); rock.userData.free?.(); }); return mesh;
+  const mesh = parts[0]; mesh.add(...parts.slice(1), back, rock); mesh.userData.cliffs = rock; mesh.geometry.addEventListener('dispose', () => { back.userData.free(); m2.dispose(); parts.slice(1).forEach((p) => p.geometry.dispose()); rock.userData.free?.(); }); return mesh;
+}
+/** How far each point stands above the ground round it: crests dry out and blow clear, hollows stay green and hold the snow. */
+function rises() {
+  const w = N + 1, R = Math.max(2, Math.round(26 / STEP)), t = new Float32Array(V.length); let a: Float32Array = V; for (const [dx, dy] of [[1, 0], [0, 1], [1, 0], [0, 1]]) { const o = new Float32Array(w * w); for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k++) { let n = 0, q = 0; for (let r = -R; r <= R; r += 2) { const I = i + dx * r, J = j + dy * r; if (I < 0 || J < 0 || I >= w || J >= w) continue; q += a[J * w + I]; n++; } o[k] = q / n; } a = o; }
+  for (let k = 0; k < t.length; k++) t[k] = clamp((V[k] - a[k]) / 3.2, -1, 1); return t;
 }
 /** Everything past the edge of the map: the same ground carried on outward, so that there is always something behind the hills. */
 function ranges(m: MeshLambertMaterial, dens: number, line: number) {
@@ -191,40 +204,4 @@ function earth() {
   };
   return m;
 }
-
-export function makeWater() {
-  const g = new PlaneGeometry(1360, 1360, 1, 1).rotateX(-Math.PI / 2);
-  const m = new MeshStandardMaterial({ color: new Color('#26474b'), roughness: 0.2, metalness: 0, transparent: true, opacity: 0.9 });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, G, detail(), { hm });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW;uniform float uSnow,uTime,uHome,uHalf,uStep,uSun;uniform vec3 uEye,uHor,uTop,uSunDir;uniform sampler2D uSoil,hm;${GLSL_NOISE}`)
-      .replace('#include <opaque_fragment>', `vec3 vd=normalize(uEye-vW);float fr=.03+.97*pow(1.-clamp(dot(vd,wn),0.,1.),5.);vec3 rf=reflect(-vd,wn);rf.y=abs(rf.y);
-      vec3 sky=mix(uHor*.92,uTop,smoothstep(0.,.55,rf.y));float glint=pow(max(dot(rf,uSunDir),0.),420.)*7.*uSun;
-      // Hills and trees across the water darken what it gives back near the horizon.
-      sky*=mix(.62,1.,smoothstep(.02,.2,rf.y+.05*(wn.x+wn.z)));
-      outgoingLight=mix(outgoingLight,sky*.85,fr*(1.-ice*.75))+vec3(1.,.93,.8)*glint*(1.-ice);diffuseColor.a=mix(diffuseColor.a,1.,fr*edge);
-      #include <opaque_fragment>`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      float dw=distance(vW,uEye),deep=.0-texture2D(hm,((vW.xz+uHalf)/uStep+.5)/${(TEXEL.N + 1).toFixed(1)}).r;
-      if(max(abs(vW.x),abs(vW.z))>uHalf-2.)deep=2.;
-      float ice=smoothstep(.55,.9,uSnow)*max(1.-uHome,smoothstep(.3,.42,fb(vW.xz*.07)+.12));float crack=(1.-uHome)*ice*smoothstep(.035,.0,abs(vn(vW.xz*.11+vn(vW.xz*.7)*.5)-.5))*.8+(1.-uHome)*ice*smoothstep(.02,.0,abs(vn(vW.xz*.37+3.)-.5))*.4;
-      // The current runs with the river at home and drifts with the wind on open water.
-      vec2 fl=vec2(vW.x-uTime*mix(.5,1.15,uHome),vW.z+uTime*.12*(1.-uHome));
-      vec4 w1=texture2D(uSoil,fl*vec2(.055,.085)),w2=texture2D(uSoil,(fl*vec2(.6,.8)+vec2(-uTime*.5,uTime*.3))*.21+.4),w3=texture2D(uSoil,fl*.011+.2);
-      float shallow=1.-smoothstep(.05,.95,deep),edge=smoothstep(-.02,.22,deep+.05*(w2.r-.5));
-      vec3 deepC=mix(vec3(.018,.066,.075),vec3(.03,.1,.105),w3.r),shoalC=vec3(.17,.2,.13);
-      diffuseColor.rgb=mix(deepC,shoalC,shallow*.75);diffuseColor.a=mix(.95,.5,shallow)*edge;
-      float lace=smoothstep(.72,.9,w2.g*.6+w1.g*.5)*(uHome*smoothstep(.5,.75,w3.g+.3*shallow)*.4+smoothstep(.42,.1,deep)*.7)*edge;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.8,.82),lace*(1.-ice));diffuseColor.a=max(diffuseColor.a,lace*.8);
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.55,.67,.74),vec3(.07,.27,.35),(1.-uHome)*smoothstep(.35,.6,fb(vW.xz*.05+7.))),vec3(.78,.84,.9),max(crack,fb(vW.xz*.5)*.62)),ice);
-      diffuseColor.a=mix(diffuseColor.a,.97*smoothstep(-.02,.06,deep),ice);
-      // Ripples: small near to, long swells far off, calmer with distance so they never shimmer.
-      vec2 dn=(vec2(w1.r,texture2D(uSoil,fl*vec2(.055,.085)+vec2(.37,.61)).r)-.5)*.34+(w2.ra-.5)*vec2(.16,.1)*smoothstep(60.,6.,dw);dn*=mix(1.,.45,smoothstep(20.,260.,dw))*(1.-ice);
-      vec3 wn=normalize(vec3(dn.x,1.,dn.y));`)
-      .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wn,0.)).xyz);');
-  };
-  const mesh = new Mesh(g, m); mesh.receiveShadow = true;
-  return mesh;
-}
+export { makeWater } from './water';

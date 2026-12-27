@@ -8,7 +8,7 @@ import { LANDS } from './lands';
  * The register. Everybody anybody can see in this game is in here, once, and is the same person wherever they turn up.
  * No scene makes up a walker of its own. Every one of these people is invented: nobody from this time has a name or a story that we know of.
  */
-export type Job = 'fire' | 'water' | 'wood' | 'dig' | 'tend' | 'pound' | 'knap' | 'hide' | 'fish' | 'snare' | 'hunt' | 'mind' | 'play' | 'line' | 'count' | 'rest' | 'eat' | 'sleep';
+export type Job = 'fire' | 'water' | 'wood' | 'dig' | 'tend' | 'pound' | 'knap' | 'hide' | 'fish' | 'snare' | 'hunt' | 'mind' | 'play' | 'line' | 'count' | 'rest' | 'eat' | 'sleep' | /** At the far places: see camps.ts. */ 'work';
 export type Group = 'bend' | 'road' | 'kin' | 'tall' | 'charysh' | 'teletskoye' | 'belukha' | 'kurai' | 'yenisei' | 'baikal' | 'chara' | 'lena' | 'batagay' | 'putorana';
 export interface Person {
   id: string; name: string; /** What Denny calls them before she knows better. */ who: string; group: Group;

@@ -20,10 +20,11 @@ import { Flora } from '../world/flora';
 import { Fire, Fx, beacon } from '../world/fx';
 import { P } from '../world/places';
 import { SEASONS, U, type Season } from '../world/season';
-import { N, TONES, isNew, keepLook, look, palette } from '../world/look';
+import { N, isNew, keepLook, look, palette, tones } from '../world/look';
 import { cullCliffs } from '../world/land';
 import { Sky } from '../world/sky';
-import { G, HALF, LIMIT, REG, bed, ground, makeTerrain, makeWater, setRegion, shore, slope } from '../world/terrain';
+import { fillWater } from '../world/water';
+import { G, LIMIT, REG, bed, ground, makeTerrain, makeWater, seen, setRegion, shore, slope } from '../world/terrain';
 import { REGIONS } from '../world/regions';
 import { Trip } from './journeys';
 import { Wind } from './wind';
@@ -102,7 +103,7 @@ export class Game {
   relook(on: boolean) { if (look.on === on) return; look.on = on; keepLook(); this.redraw(); }
   /** Draw the same place again in another way. Everything stands where it stood, and what the story has put in the way stays in the way. */
   private redraw() {
-    const old = this.flora, dirt = this.soil; setRegion(REG); this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.flora.keep(old); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose();
+    const old = this.flora, dirt = this.soil; setRegion(REG); this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.flora.keep(old); fillWater(this.lake); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose();
     this.homeOnly.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); this.setSeason(this.season);
   }
   resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, [1.1, 1.5, 2][look.q])); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
@@ -110,7 +111,7 @@ export class Game {
   /** Go to a real place, or home (null): new ground, new trees, new things to pick up. */
   land(id: string | null) {
     if ((REG?.id ?? null) === id) return; const r = id ? REGIONS[id] : null, old = this.flora, dirt = this.soil; setRegion(r); if (!this.homeNodes.length) this.homeNodes = this.nodes; else for (const n of this.nodes) if (!this.homeNodes.includes(n)) { this.scene.remove(n.mesh); n.mesh.traverse((o) => (o as Mesh).geometry?.dispose()); }
-    this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose(); this.lake.scale.setScalar(HALF / 680);
+    this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose(); fillWater(this.lake);
     this.homeOnly.visible = !r; this.hearth.group.visible = !r; this.fires = this.fires.filter((f) => f !== this.hearth); if (!r) this.fires.unshift(this.hearth); for (const n of this.homeNodes) n.mesh.visible = !r && n.full; this.nodes = r ? [] : this.homeNodes; if (r) this.landNodes(); this.sky.reach = r ? 2.7 : 1; this.trip?.leave(); this.trip = null; this.birds.at = null;
   }
   private landNodes() {
@@ -139,7 +140,7 @@ export class Game {
   gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond', wind: 'Long wind' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
   note(id: string) { if (NOTES[id] && !this.save.notes.includes(id)) { this.save.notes.push(id); this.ui.pop('Added to the wall'); this.keep(); } }
   place(id: string) { if (!this.save.places.includes(id)) { this.save.places.push(id); this.keep(); } if (id === 'cave') this.note('cave'); }
-  setSeason(s: Season) { this.season = s; const p = palette(s), t = TONES[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); N.uEarth.value.set(t.earth); N.uFall.value.set(t.fall); N.uLeaves.value = t.leaves; G.uWood.value.set(isNew() ? t.spruce : '#22361f'); if (isNew()) G.uWood.value.lerp(N.uEarth.value, 0.4).multiplyScalar(0.75); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
+  setSeason(s: Season) { this.season = s; const p = palette(s), t = tones(s); U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); N.uEarth.value.set(t.earth); N.uFall.value.set(t.fall); N.uLeaves.value = t.leaves; G.uWood.value.set(isNew() ? t.spruce : '#22361f'); if (isNew()) G.uWood.value.lerp(N.uEarth.value, 0.4).multiplyScalar(0.75); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
   get snowy() { return U.uSnow.value > 0.6; }
   party() { return this.duo || this.duel ? [this.denny, this.neander] : [this.me]; }
   nearest(p: Vector3, up = false, not?: Hunter): Hunter { let b = this.me, d = 1e9; for (const h of this.party()) { if (h === not || (up && h.down)) continue; const e = h.dist(p) - (h === this.me ? 2 : 0); if (e < d) { d = e; b = h; } } return b; }
@@ -332,14 +333,14 @@ export class Game {
   private camera(dt: number) {
     const c = this.cam, m = this.me, k = this.cam3; let fov = 60; this.shake = damp(this.shake, 0, 5, dt); this.pain = damp(this.pain, 0, 1.6, dt);
     if (c.cut) {
-      const q = c.cut; q.t += dt; const t = smooth(0, 1, clamp(q.t / q.d)); k.position.lerpVectors(q.a, q.b, t); k.position.y = Math.max(k.position.y, ground(k.position.x, k.position.z) + 0.35); k.lookAt(T1.copy(q.la()).lerp(q.lb(), t)); fov = q.fov;
+      const q = c.cut; q.t += dt; const t = smooth(0, 1, clamp(q.t / q.d)); k.position.lerpVectors(q.a, q.b, t); k.position.y = Math.max(k.position.y, seen(k.position.x, k.position.z) + 0.35); k.lookAt(T1.copy(q.la()).lerp(q.lb(), t)); fov = q.fov;
     } else if (!this.running) { const t = this.time * 0.045; k.position.set(-6.6 + Math.sin(t) * 1.2, ground(-6, -137) + 1.4, -137.2 + Math.cos(t) * 0.6); k.lookAt(3.6, ground(0, -150) + 2.4, -155); fov = 50; }
     else {
       const aim = m.aiming ? 1 : 0; c.dist = damp(c.dist, aim ? 2.15 : m.inCave ? 3.1 : m.speed > 4 ? 5 : 4.3, 7, dt); fov = aim ? 43 : 60 + m.speed * 0.7;
       const fwd = T1.set(Math.sin(c.yaw) * Math.cos(c.pitch), -Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)).clone(), rt = T2.set(-Math.cos(c.yaw), 0, Math.sin(c.yaw)).clone();
       const pv = V().copy(m.pos); pv.y += (m.crouch ? 1.15 : 1.5) + m.lift * 0.55; const side = aim ? 0.62 : 0.32; pv.addScaledVector(rt, side); if (caveSolid(pv)) pv.addScaledVector(rt, -side);
       let d = c.dist; const o = T3; for (let s = 0.4; s <= c.dist; s += 0.2) { o.copy(pv).addScaledVector(fwd, -s); if (caveSolid(o)) { d = Math.max(0.5, s - 0.35); break; } }
-      o.copy(pv).addScaledVector(fwd, -d); const gy = ground(o.x, o.z) + 0.35; if (o.y < gy) o.y = gy; k.position.lerp(o, 1 - Math.exp(-dt * (this.auto ? 6 : 24)));
+      o.copy(pv).addScaledVector(fwd, -d); const gy = seen(o.x, o.z) + 0.35; if (o.y < gy) o.y = gy; k.position.lerp(o, 1 - Math.exp(-dt * (this.auto ? 6 : 24)));
       if (k.position.distanceTo(o) > 9) k.position.copy(o); k.lookAt(o.copy(pv).addScaledVector(fwd, 12));
     }
     if (this.shake > 0.01) { const s = this.shake * 0.12, t = this.time * 31; k.position.x += noise(t, 1) * s; k.position.y += noise(2, t) * s; k.rotation.z += noise(t, 5) * s * 0.25; }
@@ -350,7 +351,7 @@ export class Game {
   get clockwork() { return this.time; }
   /** What is too far off to see well is drawn simply, or not at all. */
   private thin(e: Vector3) {
-    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; const away = (h: Hunter) => Math.hypot(h.pos.x - e.x, h.pos.z - e.z), all = [this.denny, this.neander, ...this.extras]; /* Round a full fire a phone draws the nearest few finely, and the rest a little sooner in the plain body. */ const cut = this.low && all.length > 7 ? Math.max(5 * zoom, Math.min(near, all.map(away).sort((p, q) => p - q)[5])) : near; for (const h of all) h.model.detail(h !== this.me && away(h) > cut);
+    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; const away = (h: Hunter) => Math.hypot(h.pos.x - e.x, h.pos.z - e.z), all = [this.denny, this.neander, ...this.extras]; /* Round a full fire a phone draws the nearest few finely, and the rest a little sooner in the plain body. */ const cut = this.low && all.length > 7 ? Math.max((this.trip ? 3.6 : 5) * zoom, Math.min(near, all.map(away).sort((p, q) => p - q)[this.trip ? 2 : 5])) : near; for (const h of all) h.model.detail(h !== this.me && away(h) > cut);
     for (const n of this.nodes) n.mesh.visible = n.full && (n.x - e.x) ** 2 + (n.z - e.z) ** 2 < reach * reach;
   }
   screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
