@@ -3,7 +3,7 @@ import { Mold } from '../actors/mold';
 import type { Hunter } from '../actors/hunter';
 import { audio } from '../core/audio';
 import { TAU } from '../core/math';
-import { print } from '../world/fx';
+import { print, track } from '../world/fx';
 import { bed } from '../world/terrain';
 import type { Trip } from './journeys';
 import type { Opt, XZ } from './road';
@@ -22,7 +22,7 @@ async function each(T: Trip, title: string, sub: string, at: XZ, opts: Opt[], f:
 /** Go along with somebody who sets their own pace. */
 function lead(T: Trip, a: Animal, to: () => XZ, speed: number, near: number, far: number) { const find = T.guide(a), g = T.g; let held = 0; return g.story.every((dt) => { const e = a.dist(g.me.pos), go = e > near && e < far; a.goal = go ? find(dt, to()) : null; a.goalSpeed = speed; held = a.goal && a.speed < 0.3 ? held + dt : 0; if (held > 5) { held = 0; const k = T.dry(find(0, to())); a.put(k.x, k.z); } }); }
 /** Prints between two places, for anybody who looks down. */
-function prints(T: Trip, a: XZ, b: XZ, n: number, size: number, sway = 0.16) { const y = Math.atan2(b.x - a.x, b.z - a.z); for (let k = 0; k < n; k++) { const t = k / n, q = print(a.x + (b.x - a.x) * t + Math.cos(y) * (k % 2 ? sway : -sway), a.z + (b.z - a.z) * t - Math.sin(y) * (k % 2 ? sway : -sway), y, size); T.g.scene.add(q); T.g.story.marks.push(q); } }
+function prints(T: Trip, a: XZ, b: XZ, n: number, size: number, sway = 0.16) { const y = Math.atan2(b.x - a.x, b.z - a.z), all = []; for (let k = 0; k < n; k++) { const t = k / n, q = print(a.x + (b.x - a.x) * t + Math.cos(y) * (k % 2 ? sway : -sway), a.z + (b.z - a.z) * t - Math.sin(y) * (k % 2 ? sway : -sway), y, size); all.push(q); } const q = track(all); if (q) { T.g.scene.add(q); T.g.story.marks.push(q); } }
 const people = (T: Trip, also?: (T: Trip) => Promise<void>): Part => ({ n: 'The smoke', run: async () => { if (!T.st.met) { await T.asked(); T.st.met = true; T.g.keep(); } if (also) { T.g.road.hush = true; await also(T); T.g.road.hush = false; } } });
 /** What the two of them say to each other on the way, once per place. */
 const talk = (T: Trip): Part => ({ n: 'The two of them', run: async () => { await T.g.story.wait(7); for (const c of T.l.talk) await T.chat(c); } });

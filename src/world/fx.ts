@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Mesh, NormalBlending, PointLight, Points, ShaderMaterial, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, clamp, noise } from '../core/math';
 import { Mold, loft, mix } from '../actors/mold';
 import { boulderGeo } from './cave';
@@ -91,6 +92,8 @@ export class Fire {
   }
 }
 
+/** A line of prints as one thing to draw: a hundred feet across the snow cost no more than one. */
+export function track(all: Mesh[]): Mesh | null { if (!all.length) return null; for (const m of all) { m.updateMatrix(); m.geometry = m.geometry.clone().applyMatrix4(m.matrix); } const m = new Mesh(mergeGeometries(all.map((q) => q.geometry)), all[0].material); m.receiveShadow = all[0].receiveShadow; m.renderOrder = all[0].renderOrder; all.forEach((q) => q.geometry.dispose()); return m; }
 /** Hoof prints pressed into the ground, brightening with the Tracking skill. */
 export function print(x: number, z: number, yaw: number, size: number) {
   const m = new Mold(); for (const s of [-1, 1]) m.add(loft([[0, 0, -0.14, 0.03, 0.008], [0, 0, 0, 0.055, 0.012], [0, 0, 0.13, 0.02, 0.006]], 7), '#2a1c10', [s * 0.062, 0, 0], [0, s * 0.08, 0]);

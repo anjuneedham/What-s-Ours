@@ -94,7 +94,7 @@ export function plantMat(o: { map?: Texture | null; bark?: Texture; sway: number
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vDz<4.6&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(2.4,4.6,vDz)-.001)discard;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
       .replace('#include <map_fragment>', `float lum=.6;${map ? `if(vLeaf>.5){vec4 tx=texture2D(map,vMapUv);vec2 tw=vMapUv*vec2(256.,512.);float lod=.5*log2(max(1.,max(dot(dFdx(tw),dFdx(tw)),dot(dFdy(tw),dFdy(tw)))));tx.a*=1.+lod*.3;lum=tx.r;diffuseColor*=vec4(vec3(dot(tx.rgb,vec3(.35,.45,.2)))*1.75+.04,tx.a);}` : ''}
-      if(vLeaf<.5)diffuseColor.rgb*=texture2D(uBark,vB).rgb*1.35;`)
+      if(vLeaf<.5)diffuseColor.rgb*=texture2D(uBark,vB).rgb*2.2;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float sn=texture2D(uSoil,vO.xz*.23+vO.y*.31).r;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.81,.87),smoothstep(.2,.62,vUp*.8+(sn-.5)*.9+(lum-.5)*.45)*smoothstep(.15,.9,uSnow)*(vLeaf<.5?.5:.88));diffuseColor.rgb*=vShade;`)
       .replace('#include <opaque_fragment>', `

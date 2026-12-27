@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3, type Mesh } from 'three';
 import { Animal, type Brain } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import type { Look } from '../actors/human';
@@ -6,7 +6,7 @@ import { Hunter } from '../actors/hunter';
 import { audio } from '../core/audio';
 import { clamp, lerp, rng, wrapAngle } from '../core/math';
 import { caveSolid } from '../world/cave';
-import { print } from '../world/fx';
+import { print, track } from '../world/fx';
 import { CAVE, P } from '../world/places';
 import type { Season } from '../world/season';
 import { ground } from '../world/terrain';
@@ -104,7 +104,7 @@ export class Story {
   async point(at: XZ, t: string, show = false) { const g = this.g; g.pointing = true; let held = 0; this.goal(t, `Look toward it and hold ${this.k('G', 'the hand button')}`, show ? at : undefined); await this.until(() => { const ok = g.pointed > 0 && Math.abs(wrapAngle(g.me.yawTo(at) - g.cam.yaw)) < 0.32; held = ok ? held + 1 / 60 : 0; return held > 0.7; }); g.pointing = false; g.me.pose.point = null; this.goal(''); }
   /** People out of the register, where a scene needs them. */
   crowd(ids: string[], at: (i: number) => XZ, yaw = 0) { return this.g.people.cast(ids, at, yaw); }
-  prints(from: XZ, to: XZ, n: number, size = 1.5) { const r = rng(n * 7), a = Math.atan2(to.x - from.x, to.z - from.z); for (let i = 0; i < n; i++) { const t = i / n, s = i % 2 ? 0.35 : -0.35; const m = print(lerp(from.x, to.x, t) + Math.cos(a) * s + (r() - 0.5) * 0.3, lerp(from.z, to.z, t) - Math.sin(a) * s, a + (r() - 0.5) * 0.3, size); this.g.scene.add(m); this.marks.push(m); } }
+  prints(from: XZ, to: XZ, n: number, size = 1.5) { const r = rng(n * 7), a = Math.atan2(to.x - from.x, to.z - from.z), all: Mesh[] = []; for (let i = 0; i < n; i++) { const t = i / n, s = i % 2 ? 0.35 : -0.35; const m = print(lerp(from.x, to.x, t) + Math.cos(a) * s + (r() - 0.5) * 0.3, lerp(from.z, to.z, t) - Math.sin(a) * s, a + (r() - 0.5) * 0.3, size); all.push(m); } const m = track(all); if (m) { this.g.scene.add(m); this.marks.push(m); } }
   marks: import('three').Object3D[] = [];
   /** Sit at the hearth together. */
   sit(on = true) { const g = this.g; if (on) { g.denny.put(-1.7, -172.2, 1.9); g.neander.put(1.75, -172.4, -1.9); } g.denny.pose = on ? { sit: true } : {}; g.neander.pose = on ? { sit: true } : {}; }
