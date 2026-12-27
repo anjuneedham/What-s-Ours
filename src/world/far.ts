@@ -9,12 +9,14 @@ export async function loadMount() {
   for (let j = 0, k = 0; j < S; j++) for (let i = 0, h = 0; i < S; i++, k++) { const v = b[k] | (b[k + n] << 8); h += (v >>> 1) ^ -(v & 1); tile[k] = h / 4; }
 }
 /** `amp` how high, `wide` how broad the mountains are; they begin `d0` metres past the map and stand full height at `d1`. `low` is the rolling ground before them. `dir` is where they stand highest (radians, 0 is south, clockwise from above is east) and `side` how high the other side is. */
-export interface Back { amp: number; wide: number; d0: number; d1: number; low: number; ease: number; dir?: number; side?: number; seed: number; line?: number; /** Reshape: gets the ground so far and returns it with rivers, lakes or islands cut in. */ cut?: (x: number, z: number, h: number) => number; open?: boolean }
+export interface Back { amp: number; wide: number; d0: number; d1: number; low: number; ease: number; dir?: number; side?: number; seed: number; line?: number; /** Reshape: gets the ground so far and returns it with rivers, lakes or islands cut in. */ cut?: (x: number, z: number, h: number) => number; open?: boolean; /** Height of the steps the mountains are cut into. */ stair?: number }
 const bank = (d: number, w: number) => smooth(w, w * 0.55, Math.abs(d));
 /** Yenisei: the great river lies north of the rocks, in its own valley. */
 export const bigRiver = (x: number) => -905 + 70 * Math.sin(x * 0.0021 + 0.6) + 34 * Math.sin(x * 0.0057);
 /** Baikal: which side of the shore a point is on; more than 0 is lake. */
 const lakeSide = (x: number, z: number) => { const s = 0.7071, u = (x - z) * s, v = (x + z) * s; return -(v - (u * 0.0 + 95 - 40 * Math.sin(u * 0.004) - 0.00006 * u * u)); };
+/** Lena: how far north-west of the bluffs a point is. */
+export const overLena = (x: number, z: number) => -0.494 * x - 0.87 * z - 4 + 18 * Math.sin((x * 0.87 - z * 0.494) * 0.006);
 export const BACK: Record<string, Back> = {
   home: { amp: 1.55, wide: 1.25, d0: 0, d1: 420, low: 34, ease: 90, seed: 3 },
   charysh: { amp: 0.62, wide: 1.1, d0: 40, d1: 900, low: 42, ease: 120, seed: 21, dir: 2.6, side: 0.5 },
@@ -23,6 +25,10 @@ export const BACK: Record<string, Back> = {
   belukha: { amp: 2.05, wide: 1.4, d0: -20, d1: 420, low: 50, ease: 90, seed: 52, dir: 2.5, side: 0.7 },
   yenisei: { amp: 0.42, wide: 0.95, d0: 60, d1: 700, low: 46, ease: 160, seed: 64, open: true, cut: (x, z, h) => { const r = z - bigRiver(x); return lerp(h, -7, bank(r, 175)); } },
   baikal: { amp: 1.15, wide: 1.3, d0: 520, d1: 1150, low: 30, ease: 260, seed: 77, open: true, cut: (x, z, h) => { const k = lakeSide(x, z), far = smooth(1330, 1500, Math.hypot(x, z)); return lerp(h, -7, smooth(-20, 60, k) * (1 - far)); } },
+  chara: { amp: 1.7, wide: 1.3, d0: 130, d1: 760, low: 24, ease: 240, seed: 85, dir: 3.75, side: 0.3, open: true },
+  lena: { amp: 0.3, wide: 1, d0: 200, d1: 900, low: 58, ease: 90, seed: 92, open: true, cut: (x, z, h) => { const v = overLena(x, z); if (v < -10) return h; const g = lerp(h, 1.6, smooth(-6, 22, v)); return lerp(lerp(g, -7, bank(v - 1010, 350)), h + 34, smooth(1356, 1385, v)); } },
+  batagay: { amp: 0.34, wide: 1.25, d0: 120, d1: 900, low: 58, ease: 260, seed: 101, open: true },
+  putorana: { amp: 1.05, wide: 1.25, d0: 0, d1: 420, low: 46, ease: 90, seed: 113, stair: 36 },
 };
 export const back = () => BACK[here.id];
 const rot = (B: Back) => { const a = B.seed * 1.7; return [Math.cos(a), Math.sin(a), (B.seed * 0.377) % 1, (B.seed * 0.713) % 1] as const; };
@@ -35,7 +41,7 @@ function peaks(x: number, z: number, B: Back) {
 function reach(x: number, z: number, half: number, B: Back) { const m = Math.max(Math.abs(x), Math.abs(z)) * 0.7 + Math.hypot(x, z) * 0.3 - half, e = smooth(B.d0, B.d1, m + 60 * noise(x * 0.004 + B.seed, z * 0.004)); let k = 1; if (B.dir !== undefined) { const q = 0.5 + 0.5 * Math.cos(Math.atan2(x, z) - B.dir); k = lerp(B.side ?? 1, 1, smooth(0.15, 0.85, q)); } return B.amp * k * e; }
 const hills = (x: number, z: number, half: number, B: Back) => { const d = Math.max(0, Math.hypot(x, z) - half * 0.95); return B.low * (0.45 + 0.75 * smooth(0, 500, d)) * (0.62 + 0.55 * noise(x * 0.0031 + B.seed, z * 0.0031) + 0.28 * noise(x * 0.0083, z * 0.0083 + B.seed)) + 6; };
 /** The land beyond, and what the picture of the slopes needs to know of it. */
-export function beyond(x: number, z: number, half: number, B: Back) { const h = hills(x, z, half, B) + reach(x, z, half, B) * peaks(x, z, B); return B.cut ? B.cut(x, z, h) : h; }
+export function beyond(x: number, z: number, half: number, B: Back) { let h = hills(x, z, half, B) + reach(x, z, half, B) * peaks(x, z, B); if (B.stair) { const q = h / B.stair, l = Math.floor(q); h = lerp(h, (l + smooth(0.55, 0.95, q - l)) * B.stair, 0.85); } return B.cut ? B.cut(x, z, h) : h; }
 
 /** A ring of it out to the horizon, in eight pieces. `edge` gives the height where the map ends. */
 export function ranges2(m: MeshLambertMaterial, half: number, edge: (x: number, z: number) => number, wood: (x: number, z: number, h: number) => number) {
@@ -53,8 +59,11 @@ export function ranges2(m: MeshLambertMaterial, half: number, edge: (x: number, 
   void c; void s; o.name = 'ranges'; o.userData.free = () => (o.children as Mesh[]).forEach((p) => p.geometry.dispose()); return o;
 }
 /** For the shader: turn and shift of the square. */
-export const farU = () => { const B = back(), [c, s, x, z] = rot(B); return { uFarR: { value: [c, s, x, z] }, uFarW: { value: 1 / (L * B.wide) } }; };
+export const farU = () => { const B = back(), [c, s, x, z] = rot(B); return { uFarR: { value: [c, s, x, z] }, uFarW: { value: 1 / (L * B.wide) }, uStair: { value: B.stair ?? 0 } }; };
 
+let safe: { d: Uint8Array; w: number; step: number; half: number } | null = null;
+/** Metres from the nearest spot where anyone can stand, for open places; counts no further than about sixty. */
+export const away = (x: number, z: number) => { if (!safe) return 0; const i = Math.round((x + safe.half) / safe.step), j = Math.round((z + safe.half) / safe.step); return i < 0 || j < 0 || i >= safe.w || j >= safe.w ? 60 : Math.min(12, safe.d[j * safe.w + i]) * safe.step; };
 /** The ground as drawn, for places that are open to the horizon. Wherever anyone can stand it is the walked ground, to the last triangle; past the foot of the unclimbable wall the wall is taken away and the measured land goes on. */
 export function openUp(H: Float32Array, src: Float32Array, N: number, step: number, half: number, limit: number) {
   const w = N + 1, B = back(), out = new Float32Array(H), lvl = new Float32Array(H), dist = new Uint8Array(w * w).fill(255), been = new Uint8Array(N * N * 2), q: number[] = [], at = (i: number) => -half + i * step;
@@ -63,6 +72,7 @@ export function openUp(H: Float32Array, src: Float32Array, N: number, step: numb
   const push = (i: number, j: number, u: number) => { if (i < 0 || j < 0 || i >= N || j >= N) return; const k = (j * N + i) * 2 + u; if (been[k]) return; const m = Math.max(Math.min(Math.abs(at(i)), Math.abs(at(i + 1))), Math.min(Math.abs(at(j)), Math.abs(at(j + 1)))); if (m > limit + 1 || (m > limit - 60 && steepness(i, j, u) > 1.3)) return; been[k] = 1; q.push(k); };
   push(N / 2, N / 2, 0); while (q.length) { const k = q.pop()!, u = k & 1, i = (k >> 1) % N, j = ((k >> 1) / N) | 0; for (const [a, b] of u ? [[1, 0], [0, 1], [1, 1]] : [[0, 0], [1, 0], [0, 1]]) dist[(j + b) * w + i + a] = 0; push(i, j, 1 - u); if (u) { push(i + 1, j, 0); push(i, j + 1, 0); } else { push(i - 1, j, 1); push(i, j - 1, 1); } }
   for (let r = 1; r < 12; r++) for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const k = j * w + i; if (dist[k] !== 255) continue; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const I = i + a, J = j + b; if (I >= 0 && J >= 0 && I < w && J < w && dist[J * w + I] === r - 1) { dist[k] = r; lvl[k] = lvl[J * w + I]; a = 2; break; } } }
+  safe = { d: dist, w, step, half };
   for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k++) if (dist[k] > 0) { const x = at(i), z = at(j), h = B.cut ? B.cut(x, z, src[k]) : src[k]; out[k] = dist[k] === 255 ? h : lerp(Math.min(H[k], lvl[k] + 1.6), h, smooth(0.5, 6, dist[k])); }
   return out;
 }

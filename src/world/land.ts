@@ -42,8 +42,8 @@ export function earthNew(far = false) {
       #else
       vN0=normal;vRise=aRise;
       #endif`);
-    s.fragmentShader = (fine ? '#define FINE\n' : '') + (far ? '#define FAR\nuniform sampler2D uMount;uniform vec4 uFarR;uniform float uFarW;\n' : '') + s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW;varying vec3 vN0;varying float vWood,vRise;uniform float uHome,uSand,uDry,uHalf,uLeaves,uBare,uTill,uRise;uniform vec3 uWood,uEarth,uFall;uniform sampler2D uSoil,uTurf,uLitter,uCover;${FRAG}${GLSL_CLOUD}${SNOWY}`)
+    s.fragmentShader = (fine ? '#define FINE\n' : '') + (far ? '#define FAR\nuniform sampler2D uMount;uniform vec4 uFarR;uniform float uFarW,uStair;\n' : '') + s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vW;varying vec3 vN0;varying float vWood,vRise;uniform float uHome,uSand,uDry,uHalf,uLeaves,uBare,uTill,uRise,uMaw;uniform vec3 uWood,uEarth,uFall;uniform sampler2D uSoil,uTurf,uLitter,uCover;${FRAG}${GLSL_CLOUD}${SNOWY}`)
       .replace('#include <color_fragment>', `
       float dist=distance(vW.xz,uEye.xz),nearK=1.-smoothstep(16.,75.,dist),midK=1.-smoothstep(90.,260.,dist);
       vec4 s0=texture2D(uSoil,vW.xz/230.),s1=texture2D(uSoil,vW.xz/53.+.31),s2=texture2D(uSoil,vW.xz/13.+.17);
@@ -52,7 +52,8 @@ export function earthNew(far = false) {
       float grit=t1.r*nearK+t2.r*.8*midK,big=s0.r,mid=s1.r;float rise=vRise;
       #ifdef FAR
       vec2 mu=vec2(vW.x*uFarR.x-vW.z*uFarR.y,vW.x*uFarR.y+vW.z*uFarR.x)*uFarW+uFarR.zw;vec3 mt=texture2D(uMount,mu).rgb;vec2 mn=mt.rg*2.-1.;vec2 mg=-mn/sqrt(max(.02,1.-dot(mn,mn)));
-      mg=vec2(mg.x*uFarR.x+mg.y*uFarR.y,-mg.x*uFarR.y+mg.y*uFarR.x)*vN0.z+vN0.xy;vec3 n0=normalize(vec3(-mg.x,1.,-mg.y));rise=(mt.b-.5)*2.2*min(1.,vN0.z*2.);
+      mg=vec2(mg.x*uFarR.x+mg.y*uFarR.y,-mg.x*uFarR.y+mg.y*uFarR.x)*vN0.z+vN0.xy;if(uStair>0.){float sq=fract((vW.y+5.*(texture2D(uSoil,vW.xz/190.).r-.5))/uStair),rs=smoothstep(.50,.60,sq)*(1.-smoothstep(.92,.99,sq));mg*=mix(.32,2.6,rs);}
+      vec3 n0=normalize(vec3(-mg.x,1.,-mg.y));rise=(mt.b-.5)*2.2*min(1.,vN0.z*2.);
       #else
       vec3 n0=normalize(vN0);
       #endif
@@ -73,7 +74,13 @@ export function earthNew(far = false) {
       float wood=max(cov.r,smoothstep(.45,.95,vWood)*.55*(1.-midK)),under=smoothstep(.16,.62,wood+.3*(s2.g-.5)+.5*grit);
       col=mix(col,floor_,under*midK*(1.-cov.b));col*=1.-.52*smoothstep(.2,1.,cov.r)*(1.-uSnow*.5);col*=1.-.3*max(0.,cov.r-.75);
       nb=normalize(nb+vec3(t1.g,0.,-t1.b)*1.3*nearK+vec3(t2.b,0.,-t2.g)*.7*midK);
-      float dune=uSand*(1.-smoothstep(170.,260.,length(vW.xz-vec2(60.,70.))+40.*(mid-.5)));vec3 sand=mix(vec3(.56,.41,.25),vec3(.7,.55,.35),smoothstep(.3,.7,mid))*(.9+.3*grit);col=mix(col,sand,dune);
+      float dune=uSand*(1.-smoothstep(170.,260.,length(vW.xz-vec2(60.,70.))+40.*(mid-.5)));vec3 sand=mix(vec3(.56,.41,.25),vec3(.7,.55,.35),smoothstep(.3,.7,mid))*(.9+.3*grit);
+      #ifndef FAR
+      if(dune>0.){float ph=vW.x*2.3+vW.z*3.0+11.*mid+3.5*s2.r+2.*s0.r,fr_=1.-smoothstep(14.,70.,dist),cres=smoothstep(.15,.8,rise),lee=smoothstep(.1,.8,-rise);sand*=1.+.13*sin(ph)*fr_;sand=mix(sand,sand*vec3(1.12,1.08,1.),cres);sand=mix(sand,vec3(.36,.27,.16)*(.8+.5*s2.r),lee*.5*smoothstep(.4,.6,s1.g+.3*lee));
+       nb.xz+=dune*(vec2(.61,.79)*cos(ph)*.30*fr_+(vec2(s1.r,s1.g)-.45)*.55*midK);
+       float tuft_=smoothstep(.60,.70,s2.g*.6+s1.g*.4+.2*lee)*lee;sand=mix(sand,uGrassA*(.7+.8*grit),tuft_*.8);}
+      #endif
+      col=mix(col,sand,dune);
       // Distant forest: treetops as a stipple, lit from one side.
       float forest=vWood*smoothstep(200.,330.,dist)*(1.-uSnow*.3);vec4 tr=texture2D(uSoil,vW.xz/34.+.5);
       col=mix(col,mix(uWood*.5,uWood*1.4,tr.g)+uFall*uLeaves*.16*smoothstep(.45,.8,s2.r)*tr.g,clamp(forest*1.35*smoothstep(.12,.5,tr.g+forest*.5),0.,1.));
@@ -89,10 +96,14 @@ export function earthNew(far = false) {
       float cave=uHome*(1.-smoothstep(9.,24.,length(vW.xz-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)}))));col=mix(col,dirt*1.15,cave*.9);
       // Stones the ice or the flood left lying: grey spreads of them, thickest on the rises.
       float till=0.;if(uTill>0.){till=uTill*smoothstep(.40,.62,s1.g*.45+s2.r*.35+.22*rise+.25*(s0.r-.4))*(1.-steep)*smoothstep(1.,2.4,vW.y);vec3 st=mix(uRockA*.8,uRockB*1.1,clamp(.25+peb*.75+1.2*grit+.35*(s2.b-.3),0.,1.));col=mix(col,mix(st,dirt,.3)*(.55+.4*s2.r),till*.88);}
+      // The slump at Batagay: a wet black floor, and round it the cut edge of ground frozen for half a million years, ice standing in it like teeth.
+      float maw=0.;if(uMaw>0.){vec2 mq=vW.xz-vec2(48.,-28.);maw=(1.-smoothstep(105.,150.,length(mq*vec2(1.,.8))+26.*(mid-.5)))*uMaw;float floor2=1.-smoothstep(2.2,4.2,vW.y+1.6*(s2.r-.5)),cutf=smoothstep(.985,.955,flat0+.012*(s2.g-.5))*smoothstep(1.4,3.,vW.y);
+       vec3 mud=mix(vec3(.050,.040,.034),vec3(.135,.105,.082),smoothstep(.3,.75,s2.r*.6+grit+.25*s2.g));float ang=atan(mq.y,mq.x)*48.,wedge=smoothstep(.52,.72,texture2D(uSoil,vec2(ang/31.,vW.y/60.)).r*.6+texture2D(uSoil,vec2(ang/9.,vW.y/33.+.4)).g*.5),bed_=texture2D(uSoil,vec2(ang/90.,vW.y/5.5)).r;
+       vec3 face=mix(mix(vec3(.10,.075,.055),vec3(.23,.17,.12),bed_),mix(vec3(.30,.40,.46),vec3(.58,.68,.74),bed_),wedge*smoothstep(17.,11.,vW.y+3.*mid));col=mix(col,mud,maw*floor2*.95);col=mix(col,face*(.8+.8*(grit+.2)),maw*cutf*.95);maw*=max(floor2*.9,cutf);}
       // Snow: on high ground in any season, in hollows first, and thinner under the trees.
       float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=n0.y+(rk.w-.5)*.75*steep+(nr.y-n0.y)*.35*steep;
       float peak=smoothstep(uPeak,uPeak+26.,line)*smoothstep(.40,.60,lie);
-      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8+grit*.3)*step(.01,uSnow)*(1.-.35*cov.r*s2.g))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.3,.56,lie),steep)*(1.-.75*till);
+      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8+grit*.3)*step(.01,uSnow)*(1.-.35*cov.r*s2.g))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.3,.56,lie),steep)*(1.-.75*till)*(1.-maw*mix(.96,.6,smoothstep(.5,.7,s1.g)));
       #ifdef FAR
       snow*=mix(1.,smoothstep(.44,.68,lie-.16*rise+.10*(s2.r-.5)),steep);
       #endif
@@ -138,7 +149,7 @@ function cliffMat() {
   return m;
 }
 /** How much of the ring is left out, and how far the rest may be sunk in the ground. Open places have none. */
-const RING: Record<string, [number, number]> = { charysh: [0.42, 16], kurai: [1, 0], yenisei: [1, 0], baikal: [1, 0] };
+const RING: Record<string, [number, number]> = { charysh: [0.42, 16], kurai: [1, 0], yenisei: [1, 0], baikal: [1, 0], chara: [1, 0], lena: [1, 0], batagay: [1, 0] };
 /** Cliffs on all sides, standing in front of ground too steep to climb. Each piece is slid outward until none of it is where anyone can walk, so nothing about where people go has changed. */
 export function cliffs() {
   const o = new Group(), [thin, sink] = RING[REG?.id ?? 'home'] ?? [0, 0]; if (!wall || thin >= 1) return o; const m = cliffMat(), r = rng(REG ? Math.round(REG.lat * 31) : 19), k = REG ? 1.45 : 1, deep = 0.72, w = W * k * 0.84, R0 = REG ? 592 : 250, mix = REG ? 0.8 : 0.75, at = (t: number) => { const s = Math.sin(t), c = Math.cos(t), q = R0 / (mix * Math.max(Math.abs(s), Math.abs(c)) + 1 - mix); return [s * q, c * q] as const; };

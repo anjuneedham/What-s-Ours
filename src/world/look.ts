@@ -2,7 +2,7 @@ import { Color, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColo
 import { SEASONS, type Season } from './season';
 
 /** Places already drawn in the new look. The others keep the old one until they are done: add an id here to convert it. */
-export const DONE = new Set(['home', 'charysh', 'teletskoye', 'kurai', 'belukha', 'yenisei', 'baikal']);
+export const DONE = new Set(['home', 'charysh', 'teletskoye', 'kurai', 'belukha', 'yenisei', 'baikal', 'chara', 'lena', 'batagay', 'putorana']);
 const KEY = 'dn-look';
 /** `q` is how finely things are drawn: 0 low, 1 medium, 2 high. `on` is the new look, wherever a place has one. */
 export const look = { q: 2 as 0 | 1 | 2, on: true };
@@ -37,13 +37,21 @@ export const OWN: Record<string, Own> = {
   yenisei: { tones: { a: '#3a5a26', b: '#7c8c38', earth: '#40351f', fall: '#7a5228', birch: '#78a035', larch: '#5f8a38', bush: '#3f6e2a', bush2: '#7d9236', heath: '#5c6a30', reed: '#8a9444', spruce: '#2f5c38', leaves: 0.25 }, stone: ['#69413a', '#cb9474'], rise: 0.35, flowers: ['#c24a9a', '#f1ecd8', '#d65aa8', '#e6b52e', '#8d5fc4'], top: '#3a74a8', hor: '#cfd0bc', sun: '#ffdf9e', clear: 1.1, deep: '#123c44', shoal: '#6a6a42' },
   // Wind has the slopes bare and golden, the rock is orange with lichen, and the ice is clear down into the dark.
   baikal: { tones: { a: '#94713a', b: '#dcb469', earth: '#6b5136', fall: '#8a6236', larch: '#a08258', bush: '#7c5a40', bush2: '#94724c', heath: '#845038', reed: '#c0a468', spruce: '#4a6048', leaves: 0.2 }, stone: ['#5a4034', '#c0946a'], snow: 0.72, bare: 0.8, till: 0.3, rise: 0.7, top: '#1f5cb0', hor: '#c2d9ea', sun: '#ffe9c0', clear: 1.9, deep: '#04303f', shoal: '#5f8f8c' },
+  // Dunes the colour of bread, with larches in the hollows and snow standing over them.
+  chara: { tones: { a: '#5f6f33', b: '#b3a352', earth: '#6b5434', fall: '#8a6a3a', birch: '#7f9a3e', larch: '#7f9440', bush: '#5f7a38', bush2: '#8b8f44', heath: '#7f8a58', reed: '#9a944e', spruce: '#3f6638', leaves: 0.2 }, stone: ['#57504c', '#a3978a'], rise: 0.6, flowers: ['#d978a8', '#f3ecd4', '#e8b93a', '#c86aa8', '#8f7ac8'], top: '#336cae', hor: '#d6cbb0', sun: '#ffd596', clear: 1.4, deep: '#17454c', shoal: '#a08a5a' },
+  // Pale gold towers over a river that has no other side.
+  lena: { tones: { a: '#4a6c2c', b: '#a0a648', earth: '#5e4a2c', fall: '#80602e', birch: '#83a53c', larch: '#6f9240', bush: '#4f7430', bush2: '#829a40', heath: '#6b7a3a', reed: '#8f9a4c', spruce: '#355f3a', leaves: 0.2 }, stone: ['#8c6843', '#e0b980'], till: 0.12, rise: 0.5, flowers: ['#e0567a', '#f3ecd8', '#e8c23c', '#d84a5a', '#7a78d0'], top: '#3f78b0', hor: '#dcd0bc', sun: '#ffdca0', clear: 1.7, deep: '#1c4a58', shoal: '#8a7c56' },
+  // Black mud and old ice coming out of the ground under a low, pale sun.
+  batagay: { tones: { a: '#6a5a40', b: '#a08a62', earth: '#3f342b', fall: '#54432f', larch: '#6f5c42', bush: '#5a4438', bush2: '#6c5444', heath: '#5b3f36', reed: '#968260', spruce: '#3a5244', leaves: 0.1 }, stone: ['#2f2b2c', '#75706e'], snow: 0.78, bare: 0.45, till: 0.15, rise: 0.6, top: '#4a78a8', hor: '#e2cfc6', sun: '#ffd8a8', clear: 1.05, deep: '#122c36', shoal: '#4c4a40' },
+  // Black steps, scarlet tundra, white water.
+  putorana: { tones: { a: '#6d3f1f', b: '#c07a2c', earth: '#33261c', fall: '#b0611c', birch: '#e0a020', larch: '#dc9420', bush: '#a4331c', bush2: '#cf6a24', heath: '#93271f', reed: '#b08c4c', spruce: '#3f5a38', leaves: 0.8 }, stone: ['#1d1f24', '#62666c'], till: 0.45, rise: 0.75, top: '#30619c', hor: '#c3ccd4', sun: '#ffdba4', clear: 1.2, deep: '#0c2c38', shoal: '#4a5048' },
 };
 export const own = (): Own => (isNew() && OWN[here.id]) || {};
 /** Uniforms only the new look reads. */
-export const N = { uEarth: { value: new Color() }, uFall: { value: new Color() }, uLeaves: { value: 0 }, uBare: { value: 0 }, uTill: { value: 0 }, uRise: { value: 0 }, uDeepC: { value: new Color() }, uShoalC: { value: new Color() } };
+export const N = { uEarth: { value: new Color() }, uFall: { value: new Color() }, uLeaves: { value: 0 }, uBare: { value: 0 }, uTill: { value: 0 }, uRise: { value: 0 }, uMaw: { value: 0 }, uDeepC: { value: new Color() }, uShoalC: { value: new Color() } };
 export const tones = (s: Season): Tones => ({ ...TONES[s], ...own().tones });
 export function palette(s: Season) {
-  const o = own(); N.uBare.value = o.bare ?? 0; N.uTill.value = o.till ?? 0; N.uRise.value = o.rise ?? 0.25; N.uDeepC.value.set(o.deep ?? '#0b3a45'); N.uShoalC.value.set(o.shoal ?? '#5e6648');
+  const o = own(); N.uBare.value = o.bare ?? 0; N.uTill.value = o.till ?? 0; N.uRise.value = o.rise ?? 0.25; N.uMaw.value = isNew() && here.id === 'batagay' ? 1 : 0; N.uDeepC.value.set(o.deep ?? '#0b3a45'); N.uShoalC.value.set(o.shoal ?? '#5e6648');
   return { ...SEASONS[s], ...(isNew() ? tones(s) : null), ...(o.snow !== undefined && (s === 'winter' || s === 'spring') ? { snow: o.snow } : null) };
 }
 
