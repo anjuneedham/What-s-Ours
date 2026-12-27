@@ -49,7 +49,7 @@ export class RoadIn {
     const R = g.road, B = g.burn, W = g.wind, burn = B.update.bind(B), blow = W.update.bind(W);
     R.update = (dt) => { R['place'](); R.birds.update(g.clockwork, dt); }; g.hurt.update = () => {}; g.life.update = () => {};
     // Nobody here decides for themselves where to go: whoever is in the first game is in this one, once, and nobody else is.
-    g.people.update = () => {}; g.village.update = () => { const S = g.village.site; if (!S) return; const d = g.me.dist(S.c); S.smoke.rotation.y = W.a - Math.PI / 2; S.smoke.visible = g.sky.storm < 0.5; S.group.visible = d < 330; };
+    g.people.update = () => {}; g.gap.update = () => {}; g.village.update = () => { const S = g.village.site; if (!S) return; const d = g.me.dist(S.c); S.smoke.rotation.y = W.a - Math.PI / 2; S.smoke.visible = g.sky.storm < 0.5; S.group.visible = d < 330; };
     // It burns here because it burns there: it spreads, scares and hurts nobody on its own account.
     B.update = (dt) => { const f = g.frozen; g.frozen = true; B['tick'] = 9; try { burn(dt); } finally { g.frozen = f; } };
     W.update = (dt) => { blow(dt); W.a = this.wind[0]; W.k = this.wind[1]; W['turn'](0); };
