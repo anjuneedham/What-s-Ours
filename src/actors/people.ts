@@ -38,11 +38,21 @@ function express(k: number, x: number, y: number, z: number, e: Vector3, o: Floa
   o[i] += X; o[i + 1] += Y; o[i + 2] += Z;
 }
 const faces = (p: ArrayLike<number>, b: Base) => { const e = eyeAt(b); return FACES.map((_, k) => { const o = new Float32Array(p.length); for (let i = 0; i < p.length; i += 3) express(k, p[i], p[i + 1], p[i + 2], e, o, i); return new BufferAttribute(o, 3); }); };
-/** Skin, drifted toward the other body of the same sex so no two faces are alike. */
-export function bodyGeo(b: Base, drift: number) {
-  const key = b + drift.toFixed(2); if (shapes.has(key)) return shapes.get(key)!;
+/** Somebody's own nose, jaw, chin and cheeks: small moves, well clear of the eyes, that make a stranger out of a shared head. */
+function own(p: Float32Array, b: Base, seed: number, weight: (i: number) => number) {
+  const e = eyeAt(b), r = rng(seed * 2140 + 5), t = Array.from({ length: 6 }, () => (0.35 + 0.65 * r()) * (r() < 0.5 ? -1 : 1)), bell = (v: number, w: number) => Math.exp(-((v / w) ** 2));
+  for (let i = 0; i < p.length / 3; i++) {
+    const w = weight(i); if (w < 0.02) continue; const x = p[i * 3], dy = p[i * 3 + 1] - e.y, z = p[i * 3 + 2] - e.z; if (dy > 0.03 || dy < -0.17) continue; const front = z > -0.02 ? 1 : Math.max(0, 1 + (z + 0.02) / 0.03), nose = bell(dy + 0.036, 0.017) * bell(x, 0.017) * front, jaw = bell(dy + 0.095, 0.034), chin = bell(dy + 0.1, 0.02) * bell(x, 0.03) * front, cheek = bell(dy + 0.032, 0.018) * bell(Math.abs(x) - 0.045, 0.02) * front;
+    p[i * 3] += w * (x * (t[1] * 0.3 * nose + t[2] * 0.11 * jaw) + Math.sign(x) * t[5] * 0.0045 * cheek); p[i * 3 + 1] -= w * (t[4] * 0.006 * chin + t[3] * 0.003 * nose); p[i * 3 + 2] += w * (t[0] * 0.007 * nose + t[3] * 0.007 * chin);
+  }
+}
+const mine: string[] = [];
+/** Skin, drifted toward the other body of the same sex, and then given its own features. A seed under 40 leaves the head as it was made. */
+export function bodyGeo(b: Base, drift: number, seed = 0) {
+  const key = b + drift.toFixed(3) + (seed < 40 ? '' : '#' + seed); if (shapes.has(key)) return shapes.get(key)!; if (seed >= 40) { mine.push(key); if (mine.length > 30) { const k = mine.shift()!; shapes.get(k)?.dispose(); shapes.delete(k); } }
   const B = H.bodies[b], g = new BufferGeometry(), p = metres(B.p), hb = H.bones.indexOf('head'), nb = H.bones.indexOf('neck'); const wi = view(H.skin.wi), wv = view(H.skin.wv);
   if (drift) { const q = metres(H.bodies[TWIN[b]].p), a = B.j.head, c = H.bodies[TWIN[b]].j.head; for (let i = 0; i < p.length / 3; i++) { let w = 0; for (let k = 0; k < 4; k++) if (wi[i * 4 + k] === hb) w += wv[i * 4 + k] / 255; else if (wi[i * 4 + k] === nb) w += (wv[i * 4 + k] / 255) * 0.15; for (let k = 0; k < 3; k++) p[i * 3 + k] += (q[i * 3 + k] - c[k] / 10 - p[i * 3 + k] + a[k] / 10) * drift * w; } }
+  if (seed >= 40) own(p, b, seed, (i) => { let w = 0; for (let k = 0; k < 4; k++) if (wi[i * 4 + k] === hb) w += wv[i * 4 + k] / 255; return w; });
   g.setAttribute('position', new BufferAttribute(p, 3)); g.setAttribute('normal', new BufferAttribute(view(B.n), 3, true)); g.setAttribute('uv', uvs(H.skin.uv)); rig(g, H.skin); g.setIndex(once(H.skin.i, () => new BufferAttribute(view(H.skin.i), 1)));
   const mi = view(B.mi), morph = (r: Ref) => { const d = metres(r), f = new Float32Array(p.length); for (let i = 0; i < mi.length; i++) for (let k = 0; k < 3; k++) f[mi[i] * 3 + k] = d[i * 3 + k]; return new BufferAttribute(f, 3); };
   g.morphAttributes.position = [morph(B.blink), morph(B.talk), ...faces(p, b)]; g.morphTargetsRelative = true; shapes.set(key, g); return g;
