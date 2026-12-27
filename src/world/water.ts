@@ -28,12 +28,12 @@ function newWater() {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, G, N, detail(), made, { hm, clouds: { value: pics.clouds } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    s.fragmentShader = (fine ? '#define FINE\n' : '') + s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vW;uniform float uSnow,uTime,uHome,uHalf,uStep,uSun,uWind;uniform vec3 uEye,uHor,uTop,uSunDir,uDeepC,uShoalC;uniform vec2 uDir;uniform sampler2D uSoil,hm,uWave,uFrost,clouds;${GLSL_NOISE}${GLSL_CLOUD}
       mat2 T(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
       vec2 wv(vec2 p,float a,float k,vec2 v){mat2 R=T(a);vec2 g=texture2D(uWave,(R*(p-v*uTime))/k).rg-.5;return g*R;}
-      vec3 skyAt(vec3 d){float y=max(d.y,0.);vec3 c=mix(uHor,uTop,pow(smoothstep(0.,.75,y),.62));vec2 k=vec2(fract(atan(d.z,d.x)/6.2831853+.31+uTime*.00025),clamp(.0154+asin(clamp(d.y,0.,1.))/3.14159*1.969,.012,.999));
-       vec3 ph=textureGrad(clouds,k,vec2(.004,0.),vec2(0.,.004)).rgb;return mix(c,mix(uTop*.5+uHor*.35,uHor*.55+vec3(.42,.38,.32)*uSun,ph.g),ph.r*.8*smoothstep(.0,.12,y)*(.35+.65*uSun));}`)
+      vec3 skyAt(vec3 d){float y=max(d.y,0.);vec3 c=mix(uHor,uTop,smoothstep(-.05,.95,y)*.85);vec2 k=vec2(fract(atan(d.z,d.x)/6.2831853+.31+uTime*.00025),clamp(.0154+asin(clamp(d.y,0.,1.))/3.14159*1.969,.012,.999));
+       vec3 ph=textureGrad(clouds,k,vec2(.02,0.),vec2(0.,.03)).rgb;return mix(c,mix(uTop*.5+uHor*.35,uHor*.55+vec3(.42,.38,.32)*uSun,ph.g),ph.r*.55*smoothstep(.0,.12,y)*(.35+.65*uSun));}`)
       .replace('#include <color_fragment>', `
       float dw=distance(vW,uEye);vec2 p=vW.xz;vec3 vd=(uEye-vW)/dw;float gz=clamp(vd.y,0.,1.);
       float out_=step(uHalf-3.,max(abs(p.x),abs(p.y))),deep=mix(-texture2D(hm,((p+uHalf)/uStep+.5)/${(TEXEL.N + 1).toFixed(1)}).r,3.,out_);
@@ -42,11 +42,15 @@ function newWater() {
       // The river at home runs west to east; open water only drifts with the wind.
       vec2 run=mix(uDir*.55,vec2(1.1,.05),uHome);float gust=smoothstep(.34,.70,b1.r*.55+b2.r*.45),rough=mix(.32,1.,gust)*(.65+.5*uWind);
       float n1=1.-smoothstep(5.,34.,dw),n2=1.-smoothstep(22.,150.,dw),n3=1.-smoothstep(120.,620.,dw);
-      vec2 g=vec2(0.);g+=wv(p,.3,2.7,run*1.25)*.34*n1;g+=wv(p,2.1,7.9,run*.9)*.40*n2;g+=wv(p,4.4,23.7,run*1.6)*.30*n3;g+=wv(p,1.2,71.,run*2.2)*.16;
+      vec2 g=vec2(0.);g+=wv(p,.3,2.7,run*1.25)*.36*n1;
+      #ifdef FINE
+      g+=wv(p,5.6,1.05,run*1.4)*.26*(1.-smoothstep(3.,14.,dw));
+      #endif
+      g+=wv(p,2.1,7.9,run*.9)*.30*n2;g+=wv(p,4.4,23.7,run*1.6)*.24*n3;g+=wv(p,1.2,71.,run*2.2)*.16;
       g*=rough*smoothstep(-.05,.5,deep)*mix(1.,.6,smoothstep(200.,900.,dw));
-      vec3 wn=normalize(vec3(-g.x*2.1,1.,-g.y*2.1));
+      vec3 wn=normalize(vec3(-g.x*1.55,1.,-g.y*1.55));
       // The bed shows at the edge and fades as it gets deeper; steep looks go deeper than flat ones.
-      float thick=max(deep,0.)/max(.32,gz*.75+.25),murk=1.-exp(-thick*1.55),edge=smoothstep(-.03,.07,deep);
+      float thick=max(deep,0.)/max(.32,gz*.75+.25),murk=1.-exp(-thick*1.15),edge=smoothstep(-.03,.07,deep);
       vec3 body=mix(uShoalC*.62,uDeepC,smoothstep(.1,.95,murk));body*=.82+.36*b2.r+.1*(b3.r-.5);body+=uShoalC*.05*smoothstep(.1,.5,g.x+g.y);
       float a=mix(.10,.97,murk)*edge;
       // A thin wet line where it meets the land, moving a little.
@@ -56,9 +60,9 @@ function newWater() {
        // Ice: look down through it to dark water; cracks stand in it at different depths, and wind has left snow on it.
        vec2 par=-vd.xz/max(.25,gz)*.35;vec4 c1=texture2D(uFrost,(T(.5)*p)/37.),c2=texture2D(uFrost,(T(1.7)*(p+par))/11.3),c3=texture2D(uFrost,(T(3.)*p)/171.),c4=texture2D(uFrost,(T(2.2)*(p+par*2.))/6.1);
        float nr=1.-smoothstep(12.,60.,dw),mr=1.-smoothstep(60.,240.,dw);float cr=max(c3.r*.85,max(c1.r*.9*mr,max(c1.g*.45*mr,max(c2.r*.6,c2.g*.35)*nr)));
-       vec3 clear_=mix(uDeepC*.8,vec3(.03,.24,.29),smoothstep(.3,.7,b2.r))+vec3(.02,.10,.11)*b3.r;clear_=mix(clear_,vec3(.22,.46,.50),(1.-smoothstep(.1,1.1,deep))*.65);clear_+=vec3(.3,.42,.44)*c4.b*nr*.55+vec3(.10,.2,.2)*smoothstep(.5,.75,b3.g)*.5;
-       col=mix(clear_,vec3(.66,.79,.83),clamp(cr,0.,1.));float drift=smoothstep(.55,.67,b1.r*.4+b2.r*.36+b3.r*.24+.05*(1.-smoothstep(0.,1.2,deep)));under=drift;
-       col=mix(col,vec3(.74,.79,.85)*(.9+.2*b3.r),drift*.93);col=mix(body,col,ice);a=mix(a,edge*mix(.93,.99,drift),ice);wn=normalize(mix(wn,vec3((b3.r-.5)*.10*drift+(c1.b-.4)*.02,1.,(b3.g-.4)*.08*drift),ice));wash*=1.-ice;}
+       vec3 clear_=mix(uDeepC*.8,vec3(.03,.24,.29),smoothstep(.3,.7,b2.r))+vec3(.02,.10,.11)*b3.r;clear_=mix(clear_,vec3(.15,.33,.36),(1.-smoothstep(.1,1.1,deep))*.65);clear_+=vec3(.3,.42,.44)*c4.b*nr*.55+vec3(.10,.2,.2)*smoothstep(.5,.75,b3.g)*.5;
+       col=mix(clear_,vec3(.66,.79,.83),clamp(cr,0.,1.));vec2 sp=T(.95)*p;vec4 st=texture2D(uSoil,sp/vec2(83.,15.)),fn=texture2D(uSoil,sp/vec2(5.3,2.1));float drift=smoothstep(.53,.63,b1.r*.24+b2.r*.24+st.r*.42+.10*b3.r+.10*(fn.r-.5)*nr+.05*(1.-smoothstep(0.,1.2,deep)));under=drift;
+       col=mix(col,vec3(.72,.77,.84)*(.84+.2*b3.r+.16*mix(.5,fn.r,nr)),drift*(.86+.1*st.r));col=mix(body,col,ice);a=mix(a,edge*mix(.93,.99,drift),ice);wn=normalize(mix(wn,vec3((b3.r-.5)*.10*drift+(fn.r-.5)*.35*drift*nr,1.,(b3.g-.4)*.08*drift+(fn.a-.5)*.12*drift*nr),ice));wash*=1.-ice;}
       col=mix(col,vec3(.72,.78,.78),wash*.55);a=max(a,wash*.5*edge);
       col*=cloudy(p,uSoil,uTime,uSun);diffuseColor=vec4(col,a);`)
       .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(mix(vec3(0.,1.,0.),wn,.6),0.)).xyz);')
@@ -66,7 +70,7 @@ function newWater() {
       float fr=.02+.98*pow(1.-clamp(dot(vd,wn),0.,1.),5.);fr=mix(fr,min(fr,.62),smoothstep(150.,900.,dw)*rough);fr*=mix(1.,.55*(1.-under),ice);
       vec3 rf=reflect(-vd,wn);rf.y=abs(rf.y)+.02;vec3 sk=skyAt(normalize(rf));
       // Land across the water darkens what comes back lowest.
-      sk*=mix(.5,1.,smoothstep(.015,.17,rf.y+.25*(g.x+g.y)));
+      sk*=mix(.62,1.,smoothstep(.0,.3,rf.y+.25*(g.x+g.y)));
       float wide=mix(520.,90.,smoothstep(10.,300.,dw)*rough),shine=pow(max(dot(normalize(rf),uSunDir),0.),wide)*mix(9.,1.6,smoothstep(10.,300.,dw))*uSun;
       outgoingLight=mix(outgoingLight,sk*.9,fr*edge)+vec3(1.,.9,.72)*shine*(1.-under)*edge*mix(1.,.5,ice);diffuseColor.a=max(diffuseColor.a,min(1.,fr*edge+shine*.5*edge));
       #include <opaque_fragment>`);

@@ -82,13 +82,13 @@ export function earthNew(far = false) {
       if(steep>.01){rk=crag(vW,nr,dist,.42+.35*s1.g+.2*s2.r,s0.g*.6+s1.r*.45,uRockA,uRockB);
        rk.rgb=mix(rk.rgb,uGrassA*(.5+.7*rk.w),smoothstep(.55,.74,n0.y+.22*(rk.w-.5)+.16*(s2.g-.5))*.85*(1.-smoothstep(uPeak*.8,uPeak*1.2,vW.y)));}
       float scree=smoothstep(.92,.8,flat0+.12*(s2.r-.5))*(1.-steep)*smoothstep(.42,.7,s1.g*.5+s0.r*.45+smoothstep(uPeak*.35,uPeak,vW.y)*.6+t2.r*.4)*(1.-dune);
-      vec3 gravel=mix(uRockA,uRockB,clamp(.45+1.1*grit+.3*peb,0.,1.))*(.72+.5*s2.b);col=mix(col,gravel,scree*.85);
+      vec3 gravel=mix(uRockA,uRockB,clamp(.45+1.1*grit+.3*peb,0.,1.))*(.72+.5*s2.b);gravel=mix(gravel,dirt*1.25,.45*(1.-uTill)*(1.-smoothstep(uPeak*.7,uPeak,vW.y)));col=mix(col,gravel,scree*mix(.62,.85,uTill));
       col=mix(col,rk.rgb,steep);nb=normalize(mix(nb,nr,steep));
       vec3 shore=mix(mix(uRockA,vec3(.30,.24,.17),.6),mix(uRockB,vec3(.45,.41,.35),.5),clamp(peb*.9+s2.b*.6+grit,0.,1.))*(.72+.5*s2.r);shore*=.45+.55*smoothstep(-.1,.6,vW.y);
       col=mix(shore,col,smoothstep(.35,1.7,vW.y+mid*.7+grit*.6));
       float cave=uHome*(1.-smoothstep(9.,24.,length(vW.xz-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)}))));col=mix(col,dirt*1.15,cave*.9);
       // Stones the ice or the flood left lying: grey spreads of them, thickest on the rises.
-      float till=0.;if(uTill>0.){till=uTill*smoothstep(.40,.62,s1.g*.45+s2.r*.35+.22*rise+.25*(s0.r-.4))*(1.-steep)*smoothstep(1.,2.4,vW.y);vec3 st=mix(uRockA*.8,uRockB*1.1,clamp(.25+peb*.75+1.2*grit+.35*(s2.b-.3),0.,1.));col=mix(col,st*(.7+.45*s2.r),till*.9);}
+      float till=0.;if(uTill>0.){till=uTill*smoothstep(.40,.62,s1.g*.45+s2.r*.35+.22*rise+.25*(s0.r-.4))*(1.-steep)*smoothstep(1.,2.4,vW.y);vec3 st=mix(uRockA*.8,uRockB*1.1,clamp(.25+peb*.75+1.2*grit+.35*(s2.b-.3),0.,1.));col=mix(col,mix(st,dirt,.3)*(.55+.4*s2.r),till*.88);}
       // Snow: on high ground in any season, in hollows first, and thinner under the trees.
       float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=n0.y+(rk.w-.5)*.75*steep+(nr.y-n0.y)*.35*steep;
       float peak=smoothstep(uPeak,uPeak+26.,line)*smoothstep(.40,.60,lie);

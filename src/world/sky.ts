@@ -1,6 +1,6 @@
 import { BackSide, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3, type Texture } from 'three';
 import { clamp, damp, lerp, smooth } from '../core/math';
-import { isNew, pics } from './look';
+import { here, isNew, own, pics } from './look';
 import { GLSL_NOISE, U } from './season';
 
 /** Air. Three's flat fog becomes haze that lies in the valleys, thins with height, never quite swallows a mountain in clear weather,
@@ -27,6 +27,7 @@ const DAY = { top: C('#4680ae'), hor: C('#c0d0d4'), sun: C('#ffeccb'), hemi: C('
 /** The new look: a deeper blue overhead, warmer sun, cooler shade. */
 const DAY2 = { top: C('#35689f'), hor: C('#b8cbd6'), sun: C('#ffe3b0'), hemi: C('#a9c0dc'), gnd: C('#6b5636') };
 const DUSK2 = { top: C('#3a4c7c'), hor: C('#dfa06c'), sun: C('#ffa35c'), hemi: C('#a297b6'), gnd: C('#5a4232') };
+let air = { id: '', c: DAY2 }; /** Daylight as it is in this place. */ const dayAt = () => { if (air.id !== here.id) { const o = own(); air = { id: here.id, c: { ...DAY2, ...(o.top ? { top: C(o.top) } : null), ...(o.hor ? { hor: C(o.hor) } : null), ...(o.sun ? { sun: C(o.sun) } : null) } }; } return air.c; };
 export class Sky {
   sun = new DirectionalLight('#fff', 3);
   hemi = new HemisphereLight('#fff', '#444', 1);
@@ -91,13 +92,13 @@ export class Sky {
     const az = ((this.hour - 6) / 12) * Math.PI;
     if (el > -0.08) this.dir.set(Math.cos(az), Math.max(el, 0.1) * 0.95 + 0.04, 0.55).normalize();
     else this.dir.set(-Math.cos(az) * 0.6, Math.max(-el, 0.3), 0.5).normalize();
-    const neu = isNew(), D = neu ? DAY2 : DAY, E = neu ? DUSK2 : DUSK; this.u.neu.value = neu ? 1 : 0; this.u.clouds.value = pics.clouds ?? null;
+    const neu = isNew(), D = neu ? dayAt() : DAY, E = neu ? DUSK2 : DUSK; this.u.neu.value = neu ? 1 : 0; this.u.clouds.value = pics.clouds ?? null;
     const mix = (k: 'top' | 'hor' | 'sun' | 'hemi' | 'gnd', out: Color) => out.copy(E[k]).lerp(D[k], day).lerp(NIGHT[k], this.night);
     mix('top', this.u.top.value); mix('hor', this.u.hor.value); mix('sun', this.u.sunC.value);
     const grey = this.a.setScalar(lerp(0.52, 0.085, this.night)); grey.b *= 1.12;
     this.u.top.value.lerp(grey, this.storm * 0.85); this.u.hor.value.lerp(grey, this.storm * 0.8);
     U.uHor.value.copy(this.u.hor.value); U.uTop.value.copy(this.u.top.value); this.u.night.value = this.night; this.u.storm.value = this.storm; this.u.aur.value = clamp(U.uSnow.value * 1.2);
-    const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470 * (1 + (this.reach - 1) * 0.55), 85, this.storm);
+    const f = this.scene.fog as Fog; f.color.copy(this.u.hor.value); f.near = lerp(55, 8, this.storm); f.far = lerp(470 * (1 + (this.reach - 1) * 0.55) * (own().clear ?? 1), 85, this.storm);
     U.uSun.value = (1 - this.night) * (1 - this.storm) * (1 - inCave); U.uSunDir.value.copy(this.dir);
     mix('sun', this.sun.color); this.sun.intensity = lerp(neu ? lerp(3, 4.3, day) : lerp(2.7, 3.5, day), 1.05, this.night) * (1 - this.storm * 0.75);
     mix('hemi', this.hemi.color); mix('gnd', this.hemi.groundColor);

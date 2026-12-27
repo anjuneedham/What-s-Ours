@@ -26,14 +26,15 @@ export const TONES: Record<Season, Tones> = {
 export interface Own { tones?: Partial<Tones>; stone?: [string, string]; /** Snow on the ground (the game calls it winter above 0.6). */ snow?: number;
   /** 0..1: how far wind and sun have cleared the snow from open ground; stones lying about; how much the hollows are green while the rises are bare. */ bare?: number; till?: number; rise?: number;
   /** Colour of the air by day, and how far one can see. */ top?: string; hor?: string; sun?: string; clear?: number;
+  /** Flowers, five of them. */ flowers?: string[];
   /** Water: deep and shallow colour. */ deep?: string; shoal?: string }
 export const OWN: Record<string, Own> = {
   // A dry, high, windy plain: straw and sage, grey gravel, larches in their first green, snow only on the mountains.
-  kurai: { tones: { a: '#8a7a45', b: '#cfae66', earth: '#77603f', fall: '#8a7048', larch: '#7f8f3e', bush: '#7f7a4c', bush2: '#a3935a', heath: '#8c8c66', reed: '#b09a5e', spruce: '#5f6f42', leaves: 0.15 }, stone: ['#5a4d40', '#94826a'], snow: 0.02, till: 0.45, rise: 0.8, top: '#2f6bb0', hor: '#c9d3d2', sun: '#ffe6b8', clear: 1.5, deep: '#1d5560', shoal: '#8c8a68' },
+  kurai: { tones: { a: '#7f7a4c', b: '#cfae66', earth: '#77623f', fall: '#8a7048', larch: '#7f8f3e', bush: '#7f7a4c', bush2: '#a3935a', heath: '#8c8c66', reed: '#b09a5e', spruce: '#5f6f42', leaves: 0.15 }, stone: ['#5a4d40', '#94826a'], snow: 0.02, till: 0.45, rise: 0.8, flowers: ['#7d5bb8', '#efe9d2', '#e8c840', '#a487d8', '#e39a2e'], top: '#2f6bb0', hor: '#c9d3d2', sun: '#ffe6b8', clear: 1.5, deep: '#1d5560', shoal: '#8c8a68' },
   // Rock and ice above the last trees: grey schist with rust in it, stones left by the glacier, milky water under blue ice.
   belukha: { tones: { a: '#75603f', b: '#a98c5c', earth: '#4d4338', fall: '#5f4c36', larch: '#8b6f4c', bush: '#6e4c3a', bush2: '#80604a', heath: '#6b4436', reed: '#a08d64', spruce: '#38564a', leaves: 0.1 }, stone: ['#3c3b42', '#9a938c'], snow: 0.8, bare: 0.62, till: 1, rise: 0.5, top: '#2459a0', hor: '#b9cfe2', sun: '#fff0d0', clear: 1.3, deep: '#2a6d7c', shoal: '#7fa6a4' },
   // Dark, deep taiga in full summer, and red rocks standing in it.
-  yenisei: { tones: { a: '#3a5a26', b: '#7c8c38', earth: '#40351f', fall: '#7a5228', birch: '#78a035', larch: '#5f8a38', bush: '#3f6e2a', bush2: '#7d9236', heath: '#5c6a30', reed: '#8a9444', spruce: '#2f5c38', leaves: 0.25 }, stone: ['#69413a', '#cb9474'], rise: 0.35, top: '#3a74a8', hor: '#cfd0bc', sun: '#ffdf9e', clear: 1.1, deep: '#123c44', shoal: '#6a6a42' },
+  yenisei: { tones: { a: '#3a5a26', b: '#7c8c38', earth: '#40351f', fall: '#7a5228', birch: '#78a035', larch: '#5f8a38', bush: '#3f6e2a', bush2: '#7d9236', heath: '#5c6a30', reed: '#8a9444', spruce: '#2f5c38', leaves: 0.25 }, stone: ['#69413a', '#cb9474'], rise: 0.35, flowers: ['#c24a9a', '#f1ecd8', '#d65aa8', '#e6b52e', '#8d5fc4'], top: '#3a74a8', hor: '#cfd0bc', sun: '#ffdf9e', clear: 1.1, deep: '#123c44', shoal: '#6a6a42' },
   // Wind has the slopes bare and golden, the rock is orange with lichen, and the ice is clear down into the dark.
   baikal: { tones: { a: '#94713a', b: '#dcb469', earth: '#6b5136', fall: '#8a6236', larch: '#a08258', bush: '#7c5a40', bush2: '#94724c', heath: '#845038', reed: '#c0a468', spruce: '#4a6048', leaves: 0.2 }, stone: ['#5a4034', '#c0946a'], snow: 0.72, bare: 0.8, till: 0.3, rise: 0.7, top: '#1f5cb0', hor: '#c2d9ea', sun: '#ffe9c0', clear: 1.9, deep: '#04303f', shoal: '#5f8f8c' },
 };
