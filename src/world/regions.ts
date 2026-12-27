@@ -19,8 +19,10 @@ const LIST: Record<string, R0> = {
   chara: { name: 'The Sand That Walks', modern: 'Chara Sands, below the Kodar range', season: 'summer', hour: 17, spruce: 0.04, larch: 0.3, birch: 0.04, line: 40, bush: 0.4, flower: 0.2, rock: 0.2, peak: 60, sand: 1, stone: ['#5a4a38', '#a08a6a'], line1: 'Dunes, with snow mountains behind them.' },
   lena: { name: 'The River of Her Mother', modern: 'Diring Yuriakh, on the Lena', season: 'summer', hour: 6, spruce: 0.12, larch: 0.46, birch: 0.18, line: 90, bush: 0.6, flower: 0.8, rock: 0.4, peak: 110, stone: ['#6a4a34', '#b48a62'], line1: 'A river so wide that the far bank is weather.' },
   batagay: { name: 'The Mouth of Old Ice', modern: 'Batagay, Yana uplands', season: 'winter', hour: 13, spruce: 0, larch: 0.36, birch: 0, line: 60, bush: 0.4, flower: 0, rock: 0.3, peak: 100, stone: ['#2c2a2c', '#6a6a72'], line1: 'Ground that has been frozen longer than there have been stories.' },
+  //#west
   // Off the long road, and on nobody's map until they have walked there.
   edge: { name: 'Where the Hills Stop', modern: 'Kolyvan steppe, the western edge of the Altai', season: 'autumn', hour: 7.6, spruce: 0, larch: 0.03, birch: 0.1, line: 34, bush: 0.4, flower: 0.12, rock: 0.55, peak: 80, dry: 0.25, stone: ['#4c4648', '#b3a49a'], line1: 'The last hills, and then nothing but grass.' },
+  //#end
   putorana: { name: 'The Stair of the North', modern: 'Putorana plateau', season: 'autumn', hour: 15, spruce: 0.04, larch: 0.26, birch: 0.04, line: 26, bush: 0.7, flower: 0.1, rock: 0.9, peak: 46, stone: ['#26282c', '#5e6468'], line1: 'Black steps cut by nobody, going up.' },
 };
 export const REGIONS: Record<string, Region> = Object.fromEntries(Object.entries(LIST).map(([id, r]) => [id, { id, ...DATA[id], ...r }]));

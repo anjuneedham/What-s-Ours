@@ -100,6 +100,7 @@ const CAMPS: Partial<Record<Group, Camp[]>> = {
 };
 for (const [land, C] of Object.entries(CAMPS) as [Group, Camp[]][]) C.forEach(([name, who, age, want, fear, habit, never, tie, thing], i) => add(land + i, land, name, who, age, land === 'yenisei' && i === 5 ? { height: 1.12, hair: '#8a3f1b' } : { ...LANDS[land].people.looks[i], ...(age > 58 ? { hair: ['#b9b0a2', '#cfc8ba', '#9a9488'][i % 3] } : {}), ...(land === 'kurai' && i === 0 ? { ...DARK, height: 1.7, beard: true, hair: '#c9c2b4', hairLen: 0.35, wear: W('long', '#6a6560', '#5d5348', { sleeve: 'long', tall: true }) } : {}), ...(name === 'Lune' ? { hairLen: 0.4 } : {}) }, [want, fear, habit, never], [tie], { thing }));
 
+//#west
 /* ---------- Where the hills stop ---------- */
 add('edge0', 'edge', 'Muru', 'the woman who lays things straight', 45, { female: true, height: 1.6, width: 1.04, hair: '#3a2a20', hairLen: 0.42, skin: '#9a6848', brow: 0.55, tied: true, wear: W('long', '#cdbb94', '#9c7a50', { sleeve: 'long', trim: 3, boots: '#6b4a30' }) },
   ['For both sides to go home and not lie awake.', 'Owing.', 'Straightens anything that is lying near her, and a good many things that are not hers.', 'Touch a thing before it has been given.'], ['Yiv is her daughter. Tesh is her brother.', 'She leaves a hide out on the grass for people she has never seen.'], { thing: 'pouch' });
@@ -111,6 +112,7 @@ add('edge3', 'edge', 'Yiv', 'the girl who copies', 11, { female: true, height: 1
   ['To know how everything is done.', 'That it will get dark before she has finished looking.', 'Copies whatever she sees, in the dust, with one finger, and gets it right.', 'Ask first.'], ['Muru is her mother.', 'She brings things back. She has usually found out what is inside them.'], { thing: 'feather' });
 add('edge4', 'edge', 'Ansa', 'the one with the wrapped hand', 20, { female: true, height: 1.62, width: 0.98, hair: '#1f1510', hairLen: 0.36, skin: '#8a5a3c', brow: 0.45, wear: W('long', '#a08a68', '#8d6a45', { trim: 1 }) },
   ['To carry her own things.', 'Being the reason that they are late.', 'Puts her left hand behind her when somebody new comes.', 'Ask for help before it is needed.'], ['Tesh is good to her, and thinks that nobody has seen.'], { thing: 'bowl' });
+//#end
 
 export const CAST: Record<string, Person> = Object.fromEntries(L.map((p) => [p.id, p]));
 export const groupOf = (g: string) => L.filter((p) => p.group === g);
