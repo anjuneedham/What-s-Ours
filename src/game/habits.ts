@@ -18,6 +18,8 @@ import { P } from '../world/places';
  */
 type XZ = { x: number; z: number };
 const gap = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z), off = (p: XZ, a: number, d: number): XZ => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d }), to = (a: XZ, b: XZ) => Math.atan2(b.x - a.x, b.z - a.z);
+/** Something to walk on, `h` above the water. On a frozen lake that is everywhere. */
+const firm = (p: XZ, h = 0.25) => !!REG?.ice || ground(p.x, p.z) > h;
 type Where = 'pool' | 'bank' | 'open' | 'wood' | 'any' | 'steep' | 'plain';
 interface Home { k: Little | 'ibex' | 'bison'; n: number; at: Where; in?: Season[] }
 const WARM: Season[] = ['spring', 'summer'], WET: Season[] = ['spring', 'summer', 'autumn'];
@@ -29,7 +31,7 @@ const HOMES: Record<string, Home[]> = {
   belukha: [{ k: 'hare', n: 1, at: 'any' }, { k: 'fox', n: 1, at: 'any' }, { k: 'ibex', n: 5, at: 'steep' }],
   kurai: [{ k: 'marmot', n: 6, at: 'open' }, { k: 'fox', n: 1, at: 'any' }, { k: 'hare', n: 1, at: 'any' }],
   yenisei: [{ k: 'beaver', n: 2, at: 'bank' }, { k: 'duck', n: 5, at: 'pool' }, { k: 'hare', n: 1, at: 'wood' }, { k: 'fox', n: 1, at: 'any' }],
-  baikal: [{ k: 'hare', n: 1, at: 'any' }, { k: 'fox', n: 1, at: 'any' }],
+  baikal: [{ k: 'fox', n: 1, at: 'any' }],
   chara: [{ k: 'fox', n: 1, at: 'any' }, { k: 'marmot', n: 5, at: 'open' }, { k: 'duck', n: 4, at: 'pool' }],
   lena: [{ k: 'goose', n: 6, at: 'pool' }, { k: 'hare', n: 1, at: 'wood' }, { k: 'marmot', n: 5, at: 'open' }, { k: 'bison', n: 4, at: 'plain' }],
   batagay: [{ k: 'hare', n: 1, at: 'any' }, { k: 'fox', n: 1, at: 'any' }, { k: 'bison', n: 4, at: 'plain' }],
@@ -54,7 +56,7 @@ abstract class Band {
   protected make(n: number, still?: Mold) { this.body = new Litter(this.k, n, still, { x: this.c.x, y: ground(this.c.x, this.c.z), z: this.c.z }); this.body.group.visible = false; this.g.scene.add(this.body.group); }
   protected one(p: XZ, m = 'idle'): One { const o: One = { x: p.x, y: ground(p.x, p.z), z: p.z, yaw: Math.random() * TAU, v: 0, m, t: Math.random() * 4, to: p, h: 0 }; this.all.push(o); return o; }
   /** Along the ground, a bit at a time. True when it is there. */
-  protected walk(o: One, p: XZ, v: number, dt: number, r = 0.35, turn = 7) { const d = gap(o, p); if (d < r) { o.v = damp(o.v, 0, 9, dt); return true; } o.yaw = turnTo(o.yaw, to(o, p), turn, dt); o.v = damp(o.v, v, 7, dt); const s = Math.min(d, o.v * dt), x = o.x + Math.sin(o.yaw) * s, z = o.z + Math.cos(o.yaw) * s; if (this.wet || ground(x, z) > 0.05) { o.x = x; o.z = z; } else o.yaw += 1.3; o.y = ground(o.x, o.z); return false; }
+  protected walk(o: One, p: XZ, v: number, dt: number, r = 0.35, turn = 7) { const d = gap(o, p); if (d < r) { o.v = damp(o.v, 0, 9, dt); return true; } o.yaw = turnTo(o.yaw, to(o, p), turn, dt); o.v = damp(o.v, v, 7, dt); const s = Math.min(d, o.v * dt), x = o.x + Math.sin(o.yaw) * s, z = o.z + Math.cos(o.yaw) * s; if (this.wet || firm({ x, z }, 0.05)) { o.x = x; o.z = z; } else o.yaw += 1.3; o.y = ground(o.x, o.z); return false; }
   protected wet = false;
   protected show(i: number, pose: Partial<LittlePose> = {}, y = 0, pitch = 0) { const o = this.all[i]; this.body.set(i, o.x, o.y + y, o.z, o.yaw, o.v, pose, pitch); }
   /** The nearest one that is near enough to mind. */
@@ -137,11 +139,11 @@ class Hare extends Band {
       if (last && f && f.who !== 'hunter' && !f.still && gap(f.pos, o) < 5) this.bolt(f);
     } else {
       this.calm -= dt; const close = f ? gap(f.pos, o) : 99; if (f && (f.who === 'hunter' || close < 5.5 && (!f.still || this.calm <= 0) && !(this.calm > 0 && close > 2))) this.bolt(f);
-      else if (f && this.calm <= 0) { o.v = 0; pose = { low: 1 }; } else { if (o.t < 0) { o.t = 3 + Math.random() * 5; const p = off(this.seat, Math.random() * TAU, Math.random() * 5); if (ground(p.x, p.z) > 0.2) o.to = p; } pose = this.walk(o, o.to, 1.1, dt) ? (o.t % 6 < 1.6 ? { up: 0.75 } : { head: 0.5 }) : {}; }
+      else if (f && this.calm <= 0) { o.v = 0; pose = { low: 1 }; } else { if (o.t < 0) { o.t = 3 + Math.random() * 5; const p = off(this.seat, Math.random() * TAU, Math.random() * 5); if (firm(p, 0.2)) o.to = p; } pose = this.walk(o, o.to, 1.1, dt) ? (o.t % 6 < 1.6 ? { up: 0.75 } : { head: 0.5 }) : {}; }
     }
     this.c.x = o.x; this.c.z = o.z; this.show(0, pose);
   }
-  private bolt(f: Fright) { const o = this.all[0], a = to(f.pos, o), R = 17, k = off(o, a, R), s = Math.random() < 0.5 ? 1 : -1; o.m = 'ring'; this.i = 0; this.chased = f.who === 'hunter' ? 3 : 0; this.seat = { x: o.x, z: o.z }; this.ring = []; for (let i = 1; i < 10; i++) { const p = off(k, a + Math.PI + s * (i / 10) * TAU, R); if (ground(p.x, p.z) > 0.25 && slope(p.x, p.z) < 0.9 && Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT * 0.95) this.ring.push(p); } this.ring.push({ ...this.seat }); audio.play('leaf', near(gap(this.g.me.pos, o), 25) * 0.5); }
+  private bolt(f: Fright) { const o = this.all[0], a = to(f.pos, o), R = 17, k = off(o, a, R), s = Math.random() < 0.5 ? 1 : -1; o.m = 'ring'; this.i = 0; this.chased = f.who === 'hunter' ? 3 : 0; this.seat = { x: o.x, z: o.z }; this.ring = []; for (let i = 1; i < 10; i++) { const p = off(k, a + Math.PI + s * (i / 10) * TAU, R); if (firm(p, 0.25) && slope(p.x, p.z) < 0.9 && Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT * 0.95) this.ring.push(p); } this.ring.push({ ...this.seat }); audio.play('leaf', near(gap(this.g.me.pos, o), 25) * 0.5); }
 }
 
 /** It is always on its way to something to eat. */
@@ -160,9 +162,9 @@ class Fox extends Band {
       case 'leap': y = Math.sin(clamp(1 - o.t / 0.75) * Math.PI) * 0.85; this.walk(o, o.to, 2.6, dt, 0.2); pose = { head: o.t < 0.4 ? 0.9 : -0.2 }; if (o.t < 0) { o.m = 'idle'; o.t = 3; } break;
       default: {
         // Going the same way, at the same pace, without running: it takes that for company.
-        if (d > 10 && d < 34 && m.speed < 3.4) this.led += dt * (m.speed > 0.5 ? 1.5 : 0.8); if (this.led > 9 && !this.hole) { for (let i = 0; i < 24 && !this.hole; i++) { const p = off(o, to(m.pos, o) + (i % 2 ? 1 : -1) * i * 0.13, 34 + (i % 4) * 5); if (ground(p.x, p.z) > 0.5 && slope(p.x, p.z) < 0.5 && Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT * 0.85) this.hole = p; } if (this.hole) { o.m = 'lead'; o.t = 0; this.hub.say('foxLead', 'fox', o, true); } }
+        if (d > 10 && d < 34 && m.speed < 3.4) this.led += dt * (m.speed > 0.5 ? 1.5 : 0.8); if (this.led > 9 && !this.hole) { for (let i = 0; i < 24 && !this.hole; i++) { const p = off(o, to(m.pos, o) + (i % 2 ? 1 : -1) * i * 0.13, 34 + (i % 4) * 5); if (firm(p, 0.5) && slope(p.x, p.z) < 0.5 && Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT * 0.85) this.hole = p; } if (this.hole) { o.m = 'lead'; o.t = 0; this.hub.say('foxLead', 'fox', o, true); } }
         if (d < 24) { o.v = damp(o.v, 0, 6, dt); o.yaw = turnTo(o.yaw, to(o, m.pos), 3, dt); pose = d < 16 ? { low: 0.3 } : { up: 0.5 }; break; }
-        if (o.t < 0) { o.t = 4 + Math.random() * 4; const p = off(this.spot, Math.random() * TAU, 3 + Math.random() * 10); if (Math.random() < 0.35) { o.m = 'leap'; o.t = 0.75; o.to = off(o, o.yaw, 1.7); audio.play('leaf', near(d, 40) * 0.4); break; } if (ground(p.x, p.z) > 0.3) o.to = p; } pose = this.walk(o, o.to, 1.5, dt) ? { head: 0.45, turn: Math.sin(this.t * 2) * 0.5 } : { head: 0.2 };
+        if (o.t < 0) { o.t = 4 + Math.random() * 4; const p = off(this.spot, Math.random() * TAU, 3 + Math.random() * 10); if (Math.random() < 0.35) { o.m = 'leap'; o.t = 0.75; o.to = off(o, o.yaw, 1.7); audio.play('leaf', near(d, 40) * 0.4); break; } if (firm(p, 0.3)) o.to = p; } pose = this.walk(o, o.to, 1.5, dt) ? { head: 0.45, turn: Math.sin(this.t * 2) * 0.5 } : { head: 0.2 };
       }
     }
     this.c.x = o.x; this.c.z = o.z; this.show(0, pose, y, o.m === 'leap' ? (o.t < 0.35 ? 0.6 : -0.4) : 0);
@@ -170,24 +172,24 @@ class Fox extends Band {
 }
 
 export class Habits {
-  bands: Band[] = []; /** For the test: what was said, and where everybody lives. */ log: string[] = []; places: { k: string; x: number; z: number }[] = []; private key = ''; private trip: unknown = null; private herds: { h: Home; c: XZ; beasts: Animal[] }[] = []; private asks: string[] = []; private said = -99; private count: Partial<Record<Said, number>> = {}; private T = 0; private L: Fright[] = [];
+  bands: Band[] = []; /** For the test: what was said, and where everybody lives. */ log: string[] = []; places: { k: string; x: number; z: number; d: number }[] = []; private key = ''; private trip: unknown = null; private herds: { h: Home; c: XZ; beasts: Animal[] }[] = []; private asks: string[] = []; private said = -99; private count: Partial<Record<Said, number>> = {}; private T = 0; private L: Fright[] = [];
   constructor(private g: Game) {}
   ask(a: { id: string; at: () => XZ; r: number; label: string; hold: number; when: () => boolean; run: () => void }) { const g = this.g; g.asks = g.asks.filter((q) => q.id !== a.id); g.asks.push({ ...a, when: () => a.when() && !g.frozen && !g.road.card && !g.village.on && !g.foeNear(g.me.pos, 20) }); this.asks.push(a.id); }
-  say(k: Said, note: string, at: XZ, sure = false) { const g = this.g; if (!g.running || g.frozen || gap(g.me.pos, at) > 75) return; this.log.push(k); g.note(note); if (!g.wild || g.clockwork - this.said < (sure ? 12 : 50) || !g.story.quiet || g.road.card || g.foeNear(g.me.pos, 25)) return; this.said = g.clockwork; const n = this.count[k] ?? 0, L = SAY[k]; if (n >= L.length && !sure) return; this.count[k] = n + 1; g.story.bark(L[n % L.length]); }
+  say(k: Said, note: string, at: XZ, sure = false) { const g = this.g; if (!g.running || g.frozen || gap(g.me.pos, at) > 75) return; if (this.log.length < 300) this.log.push(k); g.note(note); if (!g.wild || g.clockwork - this.said < (sure ? 12 : 50) || !g.story.quiet || g.road.card || g.foeNear(g.me.pos, 25)) return; this.said = g.clockwork; const n = this.count[k] ?? 0, L = SAY[k]; if (n >= L.length && !sure) return; this.count[k] = n + 1; g.story.bark(L[n % L.length]); }
   private clear() { for (const b of this.bands) b.gone(); this.bands = []; this.herds = []; this.places = []; const A = this.asks; this.g.asks = this.g.asks.filter((q) => !A.includes(q.id)); this.asks = []; }
   /** The same place every time: they live there. */
   private settle(id: string) {
     const g = this.g, r = rng([...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 11)), S = LIMIT * 0.8, T = REG ? g.trip : null, pts: XZ[] = []; for (let i = 0; i < 900; i++) pts.push({ x: (r() * 2 - 1) * S, z: (r() * 2 - 1) * S });
-    const busy: [XZ, number][] = T ? [[T.camp, 62], [T.place, 55], [T.lair, 45], [T.start, 34], [T.last, 25]] : [[{ x: 0, z: -175 }, 70], [{ x: -172, z: -110 }, 92], [{ x: 180, z: -10 }, 92], ...Object.values(P).map((p) => [p, 30] as [XZ, number])], hubs: XZ[] = T ? [T.camp, T.start, T.signs[1], T.signs[3], T.place] : [P.start, P.river, P.deer, P.birches], took: XZ[] = [];
+    const busy: [XZ, number][] = T ? [[T.camp, 62], [T.place, 55], [T.lair, 45], [T.start, 34], [T.last, 25], ...T.signs.map((q) => [q, 24] as [XZ, number])] : [[{ x: 0, z: -175 }, 70], [{ x: -172, z: -110 }, 92], [{ x: 180, z: -10 }, 92], ...Object.values(P).map((p) => [p, 30] as [XZ, number])], hubs: XZ[] = T ? [T.camp, T.start, T.signs[1], T.signs[3], T.place] : [P.start, P.river, P.deer, P.birches], took: XZ[] = [];
     const wetAt = (p: XZ, d: number) => { for (let a = 0; a < 8; a++) if (bed(p.x + Math.sin(a * 0.785) * d, p.z + Math.cos(a * 0.785) * d) < -0.35) return a * 0.785; return -1; }, dry = (p: XZ, d: number) => { for (let a = 0; a < 8; a++) if (bed(p.x + Math.sin(a * 0.785) * d, p.z + Math.cos(a * 0.785) * d) > 0.1) return true; return false; };
     const fit = (w: Where, p: XZ): number => {
-      const h = bed(p.x, p.z), s = slope(p.x, p.z), line = REG?.line ?? 30; if (w === 'pool') return !REG?.ice && h < -0.5 && dry(p, 13) && !dry(p, 5) ? 1 : -9; if (h < 0.4) return -9; if (w === 'bank') return !REG?.ice && h < 1.3 && wetAt(p, 4) >= 0 ? 0.6 + woods(p.x, p.z) : -9; if (s > (w === 'steep' ? 1.1 : 0.42)) return -9;
-      if (w === 'steep') return s > 0.28 ? s * 0.7 + (h / line) * 0.6 : -9; if (h > line * 1.05) return -9; return w === 'open' ? 1 - woods(p.x, p.z) - s : w === 'wood' ? woods(p.x, p.z) - s : w === 'plain' ? 1.2 - s * 3 - woods(p.x, p.z) * 0.6 : 0.6 - s;
+      const h = bed(p.x, p.z), s = slope(p.x, p.z), line = REG?.line ?? 30; if (w === 'pool') return !REG?.ice && h < -0.5 && dry(p, 13) && !dry(p, 5) ? 1 : -9; if (h < 0.4) return REG?.ice && w === 'any' ? 0.5 : -9; if (w === 'bank') return !REG?.ice && h < 1.3 && wetAt(p, 4) >= 0 ? 0.6 + woods(p.x, p.z) : -9; if (s > (w === 'steep' ? 1.1 : 0.42)) return -9;
+      if (w === 'steep') return s > 0.15 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const q = off(p, k * 0.785, 38); return Math.max(Math.abs(q.x), Math.abs(q.z)) < S && ground(q.x, q.z) > h + 9; }) ? s * 0.9 + (h / line) * 0.6 : -9; if (h > line * 1.05) return -9; return w === 'open' ? 1 - woods(p.x, p.z) - s : w === 'wood' ? woods(p.x, p.z) - s : w === 'plain' ? 1.2 - s * 3 - woods(p.x, p.z) * 0.6 : 0.6 - s;
     };
     /** Near enough to the way that somebody would come across them, and not on top of anything that matters. */
-    const pick = (w: Where) => { let b: XZ | null = null, best = -5; const try1 = (p: XZ) => { const f = fit(w, p); if (f < -5 || busy.some(([q, d]) => gap(p, q) < d) || took.some((q) => gap(p, q) < 45) || Math.max(Math.abs(p.x), Math.abs(p.z)) > S) return; const d = Math.min(...hubs.map((q) => gap(p, q))), v = f - Math.max(0, d - 90) / 70; if (v > best) { best = v; b = p; } }; for (const p of pts) try1(p); if (w === 'pool' || w === 'bank') for (const q of hubs) for (let i = 0; i < 700; i++) try1(off(q, i * 2.4, 6 * Math.sqrt(i))); if (b) took.push(b); return b as XZ | null; };
+    const pick = (w: Where) => { let b: XZ | null = null, best = -5; const try1 = (p: XZ) => { const f = fit(w, p); if (f < -5 || (w === 'steep' || w === 'plain') && Math.hypot(p.x, p.z) > LIMIT * 0.7 || busy.some(([q, d]) => gap(p, q) < d) || took.some((q) => gap(p, q) < 45) || Math.max(Math.abs(p.x), Math.abs(p.z)) > S) return; const d = Math.min(...hubs.map((q, n) => gap(p, q) + (n ? 25 : 0))), v = f - Math.max(0, d - 95) / 70; if (v > best) { best = v; b = p; } }; for (const p of pts) try1(p); for (const [n, q] of hubs.entries()) for (let i = 0; i < (n ? 160 : 420); i++) try1(off(q, i * 2.4, 34 + 6.5 * Math.sqrt(i) * (n ? 1.4 : 1))); if (b) took.push(b); return b as XZ | null; };
     for (const h of HOMES[id] ?? []) {
-      if (h.in && !h.in.includes(g.season)) continue; const c = pick(h.at); if (!c) { this.log.push(`no place for ${h.k} at ${id}`); continue; } this.places.push({ k: h.k, x: Math.round(c.x), z: Math.round(c.z) });
+      if (h.in && !h.in.includes(g.season)) continue; const c = pick(h.at); if (!c) { this.log.push(`no place for ${h.k} at ${id}`); continue; } this.places.push({ k: h.k, x: Math.round(c.x), z: Math.round(c.z), d: Math.round(Math.min(...hubs.map((q) => gap(q, c)))) });
       switch (h.k) {
         case 'marmot': this.bands.push(new Marmots(g, this, c, h.n, r)); break; case 'hare': this.bands.push(new Hare(g, this, c)); break; case 'fox': this.bands.push(new Fox(g, this, c)); break;
         case 'duck': case 'goose': { const more = [c]; for (let k = 0; k < 3; k++) { let b: XZ | null = null, e = 1e9; for (let i = 0; i < 500; i++) { const p = off(c, i * 2.4, 40 + i * 0.25); if (fit('pool', p) > 0 && Math.max(Math.abs(p.x), Math.abs(p.z)) < S * 1.1 && more.every((q) => gap(p, q) > 55)) { const d = gap(p, c); if (d < e) { e = d; b = p; } } } if (b) more.push(b); } this.bands.push(new Birds(g, this, h.k, more, h.n)); break; }
@@ -210,7 +212,7 @@ export class Habits {
 
 /* ---------- the two big ones: asked by src/actors/animal.ts ---------- */
 /** Ibex go up, whatever the way out ought to be. `away` is the direction that anybody else would take. */
-export function uphill(a: Animal, away: number) { let b = away, best = -1e9; const y = ground(a.pos.x, a.pos.z); for (let i = -6; i <= 6; i++) { const u = away + i * 0.3, p = off(a.pos, u, 13), v = clamp(ground(p.x, p.z) - y, -9, 11) - Math.abs(i) * 0.45; if (Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT * 0.9 && v > best) { best = v; b = u; } } return b; }
+export function uphill(a: Animal, away: number) { let b = away, best = -1e9; const y = ground(a.pos.x, a.pos.z); for (let i = -7; i <= 7; i++) { const u = away + i * 0.3, p = off(a.pos, u, 13), v = clamp(ground(p.x, p.z) - y, -9, 11) - Math.abs(i) * 0.4; if (Math.max(Math.abs(p.x), Math.abs(p.z)) < LIMIT * 0.9 && v > best) { best = v; b = u; } } return b; }
 /** How well something is heard by this animal, from there. Ibex look down the hill, and hardly ever up it. */
 export function ears(a: Animal, from: XZ) { if (a.kind !== 'ibex') return 1; const d = ground(from.x, from.z) - a.pos.y; return d > 2.5 ? 0.45 : d < -2.5 ? 1.3 : 1; }
 const butts = new WeakMap<Animal, { t: number; cool: number }>();

@@ -128,7 +128,7 @@ export class Animal {
       if (this.t < 0 && this.dist(from) > 24) { this.scare = null; this.set('idle', 2); this.alert = 0.3; this.home.copy(this.pos); }
       return;
     }
-    const a = this.noticed(dt, g, 21);
+    let a = this.noticed(dt, g, 21); if (a >= 1 && this.kind === 'bison') a = this.alert = 0.9; // They look, and they stay where they are. Only being hurt makes them run.
     if (a >= 1) { this.set('flee', 4.5); this.voice(0.5); this.onFlee?.(); return; }
     if (a > 0.3) { p.headDown = 0; p.headUp = 0.6; this.go(dt, this.yaw, 0); return; }
     p.headDown = this.wander(dt, 12, this.stats.walk) ? 0.1 : 1;
