@@ -24,6 +24,8 @@ export interface Save {
   land: string; lands: Record<string, Land>; gifts: string[];
   /** The free day being lived between chapters (0 = none). */
   day: number;
+  /** Which chapters they have also played from his side. */
+  his?: number[];
   /** What has happened on the road, and what is still owed. */
   road?: import('./road').Memory;
   /** People they have met on the way, and the gestures they learned from them. */

@@ -84,10 +84,10 @@ export class Game {
   begin(over: boolean) { if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.homeOnly.remove(this.wall.group); this.wall = new Wall(); this.homeOnly.add(this.wall.group); } this.running = true; if (this.save.land && REGIONS[this.save.land]) void this.story.travel(this.save.land); else if (this.save.day) void this.story.day(this.save.day); else this.jump(this.save.done ? 30 : this.save.chapter); }
   dressWall() { this.wall.hand('father'); if (this.save.painted) { this.wall.hand('denny'); this.wall.hand('neander'); } for (const id of Object.keys(this.save.words)) this.wall.paint(id); }
   /** Back to the valley, to the day or chapter they left. */
-  home() { const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
+  home() { this.story.his.leave(); const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
   go(id: string) { this.running = true; void this.story.travel(id); }
   /** Walk a finished place again from the start; everything found stays found. */
-  again(id: string) { const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }
+  again(id: string) { this.story.his.leave(); const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }
   jump(ch: number) { this.story.start(ch); }
   quality(l: boolean) { this.low = l; this.resize(); }
   resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, this.low ? 1.1 : 2)); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
@@ -350,7 +350,7 @@ export class Game {
 
   /** Wonders and cairns: found by walking up to them, at any time. */
   private discover() {
-    if (this.frozen || this.cam.cut || !this.running) return; const m = this.me, s = this.save; if (REG) { this.birds.at = this.trip?.discover() ?? null; return; } let near1: { x: number; z: number } | null = null, d = 210;
+    if (this.frozen || this.cam.cut || !this.running || this.story.his.on) return; const m = this.me, s = this.save; if (REG) { this.birds.at = this.trip?.discover() ?? null; return; } let near1: { x: number; z: number } | null = null, d = 210;
     for (const [id, w] of Object.entries(WONDERS)) { if (s.wonders.includes(id)) continue; const e = m.dist(w); if (e < 8.5) { s.wonders.push(id); audio.play('found'); this.ui.found(w.name, w.line, w.perk); this.gain('track', 3); this.keep(); return; } if (e < d) { d = e; near1 = w; } }
     this.birds.at = s.chapter >= 3 ? near1 : null;
     if (s.chapter >= 3) CAIRNS.forEach((c, i) => { if (!s.cairns.includes(i) && m.dist(c) < 2.6) { s.cairns.push(i); audio.play('found'); for (const h of [this.denny, this.neander]) { h.maxHp += 3; h.hp = Math.min(h.maxHp, h.hp + 30); } this.count('cairn'); this.ui.found(`Cairn ${s.cairns.length} of ${CAIRNS.length}`, c.t, 'You are both a little stronger for finding it.'); this.keep(); } });
