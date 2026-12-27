@@ -130,7 +130,11 @@ The leads are minors, 14 to 17, so expect players that age and younger. The fixe
 - **The torch:** after dark, throwing is unsteady unless the other one stands close with a light.
 - **Heavy trunks:** each takes an end, and they walk side by side to a fire or to the water. Worth 12 wood. Only there when two are playing.
 
-**It does not:** have a button in the Android app yet, so for now it is for browsers; connect different houses; let players swap characters; keep the long road's meetings, injuries and planned-hunt cards fully in step on both screens; keep progress on Neander's device; carry on if Denny's player leaves.
+**What you meet on the way.** People on the road, their questions, injuries, planned hunts, grass fires and the wind are the same for both. Either player can walk up and settle something. When a stranger wants an answer in hands, Neander's player shows which one he would give, and Denny gives it.
+
+**The people.** Everybody comes from the one register, so both players see the same person with the same body and the same thing in their hand, once. The settlement stands in the same place with the same stores. Only Denny's player can join in its work so far.
+
+**It does not:** have a button in the Android app yet, so for now it is for browsers; connect different houses; let players swap characters; keep progress on Neander's device; carry on if Denny's player leaves.
 
 **On the water,** either player can drink for both, build the raft, get on and step ashore, but Denny steers and Neander pushes. Each player has their own breath. If Neander's player swims until it runs out, he slows down but is not hurt, as Denny would be.
 
@@ -151,3 +155,18 @@ The leads are minors, 14 to 17, so expect players that age and younger. The fixe
 **Still open:**
 
 1. **Will you pay for a lawyer's hour, and about $5 a month,** if online play goes ahead?
+
+## 7. Where the work stopped, for whoever picks it up
+
+Paused in December 2026, because solo launches first. Everything in section 4 is on main, behind `?coop`.
+
+**How it works.** Denny's game decides everything (`src/net/host.ts`); Neander's draws what it is told (`guest.ts`). `pack.ts` says what is sent and cleans what arrives, `roads.ts` covers the road and the settlement, `props.ts` things on the ground, `own.ts` Neander's own parts, `council.ts` shared choices, `two.ts` things that take two. Neander's game must never create people or places by itself. Raise `PROTOCOL` in `link.ts` when messages change.
+
+**Not finished, on the local branch `coop-later-5-6`.** It type-checks. Do not merge it before the checks below.
+
+1. **Neander's copy.** `keep.ts` (`remember`, `onward`) stores a copy under `denny-neander-with`. When Denny has left, it offers to go on alone in an empty save. *Never run.* Check: leave, go on, his own three saves untouched, all three full, old saves still load.
+2. **Joining in the app.** Eight letters over plain sockets: `Near.java`, `NearPlugin.java`, `Near` in `transport.ts`, screens in `coop.ts`. Seven taps on the title show the button (`door`). The socket part passes `scripts/NearTest.java` on a computer. *Never run:* the screens, the plugin inside the app, an Android build, two real phones. Messages are not encrypted, so somebody on the same Wi-Fi could read them; they hold only the game.
+
+**Also left:** play the end of the tooth search, counting the family and sharing the meat with a slowed test player, because the quick one skips them; let Neander join in at the settlement; count draw calls in co-op away from the settlement.
+
+**Tests.** `node scripts/coop_test.cjs <name> <address>`, one at a time, against a page from `npm run build:single` served on this machine. Names: `hunt bad drop wifi road choice story own two leave met folk drive`. `choice` needs the development server. `drive <address> 8` repeats the shared hunt and prints how often it ends with a deer.
