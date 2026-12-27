@@ -1,3 +1,4 @@
+import { NORTH } from './camps-north';
 import { Mold, ball, loft, spike } from '../actors/mold';
 import type { Stuff, Town } from './towns';
 import type { Mem, Site } from './village';
@@ -24,16 +25,18 @@ export interface Camp extends Omit<Town, 'seasons' | 'roof' | 'lost' | 'quarrel'
   works: Record<string, Work>; /** For each of them: dawn, morning, midday, afternoon, late, evening, and night if they do not sleep. Several, with a bar between, take turns by the day. */ days: string[][]; /** The same, after it has been found out. */ since: Record<number, string[]>;
   sit: string[][]; secret: { name: string; clues: Clue[]; /** Said when they come back. */ after: string[]; /** Who will not forget it. */ who: number[]; mem: string }; herd?: { kind: 'horse'; n: number; at: string };
 }
-const off = (p: XZ, a: number, d: number): XZ => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d });
-const bowl = (S: Site, m: Mold, p: XZ, full: boolean) => { const [x, y, z] = S.rel(p, 0.02); m.add(loft([[x, y, z, 0.08], [x, y + 0.05, z, 0.17], [x, y + 0.13, z, 0.21], [x, y + 0.12, z, 0.18], [x, y + 0.07, z, 0.1]], 12), '#6d4a2c'); if (full) m.add(ball(x, y + 0.1, z, 0.17, 0.05, 0.17, 9), '#8a4a34'); };
+export const off = (p: XZ, a: number, d: number): XZ => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d });
+export const bowl = (S: Site, m: Mold, p: XZ, full: boolean) => { const [x, y, z] = S.rel(p, 0.02); m.add(loft([[x, y, z, 0.08], [x, y + 0.05, z, 0.17], [x, y + 0.13, z, 0.21], [x, y + 0.12, z, 0.18], [x, y + 0.07, z, 0.1]], 12), '#6d4a2c'); if (full) m.add(ball(x, y + 0.1, z, 0.17, 0.05, 0.17, 9), '#8a4a34'); };
 const reds = (S: Site, m: Mold, p: XZ) => { const [x, y, z] = S.rel(p, 0.1), f = S.front; for (const s of [-1, 1]) m.add(ball(x + Math.sin(f + s * 0.3 + Math.PI) * 0.2, y, z + Math.cos(f + s * 0.3 + Math.PI) * 0.2, 0.025, 0.05, 0.025, 6), '#c23a1a'); };
-const rock = (S: Site, m: Mold, p: XZ, rx: number, ry: number, rz: number, up = 0) => { const [x, y, z] = S.rel(p); S.g.trip!.boulder(m, x, y + (up || ry * 0.4), z, rx, ry, rz, p.x + up * 7); };
+export const rock = (S: Site, m: Mold, p: XZ, rx: number, ry: number, rz: number, up = 0) => { const [x, y, z] = S.rel(p); S.g.trip!.boulder(m, x, y + (up || ry * 0.4), z, rx, ry, rz, p.x + up * 7); };
 /** Flat stones, one on top of another, the way that the red ones weather. */
 const pillar = (S: Site, m: Mold, p: XZ, L: [number, number, number][]) => L.forEach(([w, h, y], i) => rock(S, m, off(p, i * 2.3, 0.12), w, h, w * 0.86, y));
 /** Two spots by the fire, between the seats. */
-const usual = (S: Site) => ({ pile: S.at(-1.75, 5.1), rack: S.at(0.38, 6.5), hide: S.at(2.09, 6.4), pound: S.at(-2.35, 5.4), knap: S.at(-0.3, 5.2), mend: S.at(2.4, 4.7), wood: S.out(-2.09, 25), hunt: S.out(2.09, 80), snare: S.out(2.6, 30), dig: S.out(0.7, 19), count: S.at(-0.5, 7), front: S.at(0, 6), serve: S.at(0, 4.6) });
+export const usual = (S: Site) => ({ pile: S.at(-1.75, 5.1), rack: S.at(0.38, 6.5), hide: S.at(2.09, 6.4), pound: S.at(-2.35, 5.4), knap: S.at(-0.3, 5.2), mend: S.at(2.4, 4.7), wood: S.out(-2.09, 25), hunt: S.out(2.09, 80), snare: S.out(2.6, 30), dig: S.out(0.7, 19), count: S.at(-0.5, 7), front: S.at(0, 6), serve: S.at(0, 4.6) });
 
 export const CAMPS: Record<string, Camp> = {
+  ...NORTH,
+
   /* ---------- Horses on the flat ground, and people who eat them and worry about them. ---------- */
   charysh: {
     name: 'Neander’s family', store: { wood: 3, meat: 3, hide: 2, stone: 1, water: 1 },

@@ -124,8 +124,8 @@ export const SHAPES: Record<string, (T: Trip) => Part[]> = {
   }, end(T)],
 
   /** Home. Hardly anything here wants to eat anybody. */
-  lena: (T) => [arrive(T), marks(T, 0, 2, 'Closer together'), high(T), marks(T, 3, 4, 'The last of the way'), talk(T), people(T), { n: 'Your brother', run: () => T.special() }, {
-    n: 'Being useful', hush: true, async run() {
+  lena: (T) => [arrive(T), marks(T, 0, 2, 'Closer together'), high(T), marks(T, 3, 4, 'The last of the way'), talk(T), people(T), { n: 'Your brother', camp: true, run: () => T.special() }, {
+    n: 'Being useful', hush: true, camp: true, async run() {
       const g = T.g, s = g.story, c = T.camp, kin = T.people(), at = (a: number, d: number) => T.dry({ x: c.x + Math.sin(a) * d, z: c.z + Math.cos(a) * d }), spots: Record<string, XZ> = { hair: at(0.5, 8), water: at(2.1, 34), hides: at(3.6, 14), fire: at(5.1, 9) };
       if (g.me.dist(c) > 60) { g.road.hush = false; await s.reach(c, 30, 'Back to the fires', 'It smells of food from here'); g.road.hush = true; }
       const J: Record<string, () => Promise<void>> = {
@@ -137,7 +137,7 @@ export const SHAPES: Record<string, (T: Trip) => Part[]> = {
       await each(T, 'There is always something to do', 'Do some of it, or do not. Then it will be evening', c, [{ id: 'hair', t: 'Sit down and be combed', how: 'use', at: () => spots.hair, r: 2.6, hold: 0.4 }, { id: 'water', t: 'Get the water', how: 'use', at: () => at(2.1, 7), r: 2.6, hold: 0.4 }, { id: 'hides', t: 'Help with the hide', how: 'use', at: () => spots.hides, r: 2.6, hold: 0.4 }, { id: 'fire', t: 'Show the small ones', how: 'use', at: () => spots.fire, r: 2.6, hold: 0.4 }], async (id) => { await J[id](); }, 2);
     },
   }, {
-    n: 'The evening', async run() {
+    n: 'The evening', camp: true, async run() {
       const g = T.g, s = g.story, c = T.camp, kin = T.people(); g.sky.hour = 19.6; g.clock = false; void kin; T.back(5); await s.act('Sit with them', 'Sit', c, 6, 0.4, 'It is nobody’s birthday. It is just what they do'); await T.round(); s.cine(); const y = T.gap(0.6); g.denny.put(c.x + Math.sin(y) * 2.9, c.z + Math.cos(y) * 2.9, y + Math.PI); g.neander.put(c.x + Math.sin(y + 0.5) * 2.9, c.z + Math.cos(y + 0.5) * 2.9, y + Math.PI + 0.5); g.denny.pose = { sit: true }; g.neander.pose = { sit: true }; s.shot({ x: c.x - 5.4, z: c.z + 5.4, up: 2 }, { x: c.x - 4.4, z: c.z + 5.6, up: 1.6 }, { ...c, up: 0.8 }, undefined, 44, 46);
       for (const t of ['There is far too much to eat. Somebody keeps putting more of it in front of Neander, to see where it goes.', 'Two old women are having an argument that began before Denny was born.', 'Somebody hits a log with a bone. Somebody else hits something else. It is not music until the third one, and then it was always music.', 'Her brother falls asleep with his mouth open, across her feet. She cannot feel them any more. She does not move them.', 'So this was here. All that time, it was going on every night, without her.']) await s.line(t); await returns(T); await s.line(T.l.night.line); for (const [t] of T.l.night.talk) await s.line(t); s.play(); g.clock = true;
     },

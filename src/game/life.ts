@@ -31,14 +31,14 @@ export class Life {
   /** Nobody remarks on every deer. */
   say(k: keyof typeof SEEN, a: Animal) { const g = this.g; if (!g.wild || g.frozen || g.clockwork - this.said < 55 || a.dist(g.me.pos) > 75 || g.foeNear(g.me.pos, 30) || g.ui.el('say').textContent) return; this.said = g.clockwork; const L = SEEN[k]; g.story.bark(L[this.n++ % L.length]); g.note('web'); }
   /** Anything that bolts takes its neighbours with it. */
-  bolt(a: Animal, from: XZ) { for (const b of this.g.animals) if (b !== a && b.brain === 'prey' && !b.dead && b.mode !== 'flee' && b.dist(a.pos) < 17) b.spook(from, 3.5 + Math.random() * 1.5); }
+  bolt(a: Animal, from: XZ) { for (const b of this.g.animals) if (b !== a && b.brain === 'prey' && (b.kind !== 'bison' || a.kind === 'bison') && !b.dead && b.mode !== 'flee' && b.dist(a.pos) < 17) b.spook(from, 3.5 + Math.random() * 1.5); }
 
   update(dt: number) {
     this.t += dt; if (this.t < 0.2) return; this.t = 0; const g = this.g, near = g.animals.filter((a) => a.dist(g.me.pos) < 130), live = near.filter((a) => !a.dead), hunters = live.filter((a) => a.brain === 'predator'), meat = near.filter((a) => a.dead && a.taken < 0.98 && a.stats.meat > 0);
     for (const a of live) {
       if (a.brain === 'prey') {
         if (a.mode === 'flee') { this.bolt(a, a.scare ?? g.me.pos); continue; }
-        const p = hunters.find((h) => !h.fed && !h.eating && h.dist(a.pos) < (h.mode === 'stalk' || h.pose() ? 7 : 16)); if (p) { a.spook({ x: p.pos.x, z: p.pos.z }, 4.5); continue; }
+        const p = a.kind === 'bison' ? null : hunters.find((h) => !h.fed && !h.eating && h.dist(a.pos) < (h.mode === 'stalk' || h.pose() ? 7 : 16)); if (p) { a.spook({ x: p.pos.x, z: p.pos.z }, 4.5); continue; }
         const f = g.heat(a.pos, 11); if (f) a.spook(f, 4);
       } else if (a.brain === 'brute' && !a.hostile) {
         a.chase = hunters.find((h) => h.dist(a.pos) < 12 && !h.fear) ?? null;
@@ -47,7 +47,7 @@ export class Life {
         const big = hunters.find((h) => h !== a && h.wild && h.kind !== a.kind && h.dist(a.pos) < 13 && (BOSS[h.kind] ?? 1) > (BOSS[a.kind] ?? 1) * hunters.filter((q) => q.kind === a.kind && q.dist(a.pos) < 14).length); if (big) { a.scared(big.pos, 3.5); this.say('way', a); continue; }
         if (a.fed > 0 || a.eating) continue;
         const nose = a.kind === 'hyena' || a.kind === 'wolf' ? 95 : 45, c = meat.filter((m) => m.dist(a.pos) < nose).sort((x, y) => x.dist(a.pos) - y.dist(a.pos))[0]; if (c) { a.quarryFood(c); continue; }
-        if (!a.game && a.wait <= 0) a.game = live.filter((q) => q.brain === 'prey' && q.dist(a.pos) < 85).sort((x, y) => x.dist(a.pos) - y.dist(a.pos))[0] ?? null;
+        if (!a.game && a.wait <= 0) a.game = live.filter((q) => q.brain === 'prey' && q.kind !== 'bison' && q.dist(a.pos) < 85).sort((x, y) => x.dist(a.pos) - y.dist(a.pos))[0] ?? null;
       }
     }
     // Meat left lying is not left for long.
