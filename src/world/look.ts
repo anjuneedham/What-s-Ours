@@ -2,7 +2,7 @@ import { Color, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColo
 import { SEASONS, type Season } from './season';
 
 /** Places already drawn in the new look. The others keep the old one until they are done: add an id here to convert it. */
-export const DONE = new Set(['home', 'charysh', 'teletskoye', 'kurai', 'belukha', 'yenisei', 'baikal', 'chara', 'lena', 'batagay', 'putorana']);
+export const DONE = new Set(['home', 'charysh', 'teletskoye', 'kurai', 'belukha', 'yenisei', 'baikal', 'chara', 'lena', 'batagay', 'putorana', 'edge']);
 const KEY = 'dn-look';
 /** `q` is how finely things are drawn: 0 low, 1 medium, 2 high. `on` is the new look, wherever a place has one. */
 export const look = { q: 2 as 0 | 1 | 2, on: true };
@@ -43,6 +43,8 @@ export const OWN: Record<string, Own> = {
   lena: { tones: { a: '#4a6c2c', b: '#a0a648', earth: '#5e4a2c', fall: '#80602e', birch: '#83a53c', larch: '#58763a', bush: '#4f7430', bush2: '#829a40', heath: '#6b7a3a', reed: '#8f9a4c', spruce: '#355f3a', leaves: 0.2 }, stone: ['#a5804f', '#f0cc92'], till: 0.12, rise: 0.5, flowers: ['#e0567a', '#f3ecd8', '#e8c23c', '#d84a5a', '#7a78d0'], top: '#3f78b0', hor: '#dcd0bc', sun: '#ffdca0', clear: 1.7, deep: '#1c4a58', shoal: '#8a7c56' },
   // Black mud and old ice coming out of the ground under a low, pale sun.
   batagay: { tones: { a: '#6a5a40', b: '#a08a62', earth: '#3f342b', fall: '#54432f', larch: '#6f5c42', bush: '#5a4438', bush2: '#6c5444', heath: '#5b3f36', reed: '#968260', spruce: '#3a5244', leaves: 0.1 }, stone: ['#2f2b2c', '#75706e'], snow: 0.78, bare: 0.45, till: 0.15, rise: 0.6, top: '#4a78a8', hor: '#e2cfc6', sun: '#ffd8a8', clear: 1.05, deep: '#122c36', shoal: '#4c4a40' },
+  // The last low granite, pink and grey, and then feather grass, silver where the wind goes over it, under a very great deal of sky.
+  edge: { tones: { a: '#8b8250', b: '#e2d3a2', earth: '#6d5a40', fall: '#a57f3c', birch: '#e3ad2e', larch: '#c98f2c', bush: '#7d6236', bush2: '#a8874a', heath: '#90875e', reed: '#c4b07a', spruce: '#5b6b43', leaves: 0.55 }, stone: ['#544a4a', '#c2aea2'], till: 0.18, rise: 0.55, flowers: ['#8a78b0', '#efe8d6', '#d9b64a', '#b58fb8', '#c98a4a'], top: '#5b93c9', hor: '#ece4d2', sun: '#ffe9c4', clear: 2.1, deep: '#274f5a', shoal: '#a29a72' },
   // Black steps, scarlet tundra, white water.
   putorana: { tones: { a: '#6d3f1f', b: '#c07a2c', earth: '#33261c', fall: '#b0611c', birch: '#e0a020', larch: '#dc9420', bush: '#a4331c', bush2: '#cf6a24', heath: '#93271f', reed: '#b08c4c', spruce: '#3f5a38', leaves: 0.8 }, stone: ['#1d1f24', '#62666c'], till: 0.45, rise: 0.75, top: '#30619c', hor: '#c3ccd4', sun: '#ffdba4', clear: 1.2, deep: '#0c2c38', shoal: '#4a5048' },
 };

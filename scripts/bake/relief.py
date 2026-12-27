@@ -3,18 +3,21 @@
 Elevation: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1, ArcticDEM). Rivers, lakes, coast: Natural Earth (public domain).
 Each place is a real square of ground at one scale in all three directions, so slopes are true. River gradients are
 taken out (height above the nearest channel) because the game has one water level. The outer rim is the game's own.
-Usage: python3 relief.py <cache dir>   (needs numpy, pillow, pyshp)
+Usage: python3 relief.py <cache dir> [ids]   (needs numpy, pillow, pyshp). With ids, only those places are baked, and added to
+relief.json; everything already in the file is left exactly as it was.
 """
 import base64, concurrent.futures as cf, gzip, heapq, io, json, math, os, sys, urllib.request, zipfile
 import numpy as np
 from PIL import Image
-CACHE = sys.argv[1]; OUT = os.path.join(os.path.dirname(__file__), '../../src/world/data'); os.makedirs(CACHE, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+CACHE = sys.argv[1]; ONLY = sys.argv[2:]; OUT = os.path.join(os.path.dirname(__file__), '../../src/world/data'); os.makedirs(CACHE, exist_ok=True); os.makedirs(OUT, exist_ok=True)
 N = 256
 # id, lat, lon, km across, vertical stretch, water: 'river' or lake/sea level in metres
 PLACES = [
  ('charysh', 51.4425, 83.1545, 7.2, 1.25, 'river'), ('teletskoye', 51.60, 87.665, 9.0, 1.0, 434), ('kurai', 50.175, 87.915, 9.0, 1.7, 'river'), ('belukha', 49.885, 86.555, 11.0, 0.9, 'river'),
  ('yenisei', 55.925, 92.70, 8.0, 1.15, 'river'), ('baikal', 53.205, 107.33, 8.0, 1.6, 456), ('chara', 56.86, 118.13, 10.0, 1.7, 'river'), ('lena', 61.10, 127.36, 7.0, 1.5, 'river'),
  ('batagay', 67.58, 134.77, 7.0, 1.7, 'river'), ('putorana', 68.95, 94.35, 11.0, 1.0, 'river'),
+ # Off the long road.
+ ('edge', 51.578, 82.537, 10.0, 1.9, 'river'),
 ]
 def tile(z, x, y):
     p = f'{CACHE}/{z}_{x}_{y}.png'
@@ -62,6 +65,7 @@ def edt(mask):
 WORLD = 1360.0
 out = {}; prev = []
 for pid, lat, lon, km, vz, water in PLACES:
+    if ONLY and pid not in ONLY: continue
     mlat = km / 111.32; mlon = km / (111.32 * math.cos(math.radians(lat))); g = np.linspace(-.5, .5, N + 1); LON, LAT = np.meshgrid(lon + g * mlon, lat - g * mlat); h = sample(LON, LAT, 12 if lat < 60 else 11 if lat > 66 else 12); raw = (float(h.min()), float(h.max())); k = WORLD / (km * 1000) * vz
     step = WORLD / N
     if water == 'river':
@@ -80,6 +84,12 @@ for pid, lat, lon, km, vz, water in PLACES:
     b = gzip.compress(np.concatenate([(zz & 255).astype(np.uint8), (zz >> 8).astype(np.uint8)]).tobytes(), 9); out[pid] = {'lat': lat, 'lon': lon, 'km': km, 'vz': vz, 'min': round(raw[0]), 'max': round(raw[1]), 'h': base64.b64encode(b).decode()}
     print(pid, 'real', [round(v) for v in raw], 'game', round(float(y.min()), 1), round(float(y.max()), 1), 'water %.0f%%' % (100 * (y < 0).mean()), len(b) // 1024, 'KB', flush=True)
     gy, gx = np.gradient(y, step); sh = np.clip(.62 + (gx * .7 + gy * .7) * .8, 0, 1.2); im = np.stack([sh * 150 + y / y.max() * 80, sh * 170 + y / y.max() * 50, sh * 110 + y / y.max() * 90], -1); im[y < 0] = (50, 100, 140); prev.append(np.clip(im, 0, 255).astype(np.uint8))
+if ONLY:
+    Image.fromarray(np.hstack(prev)).save(f'{CACHE}/only.png'); f = f'{OUT}/relief.json'; old = json.load(open(f))
+    # The same conic as the map below, for the pins.
+    p1, p2, p0, l0 = [math.radians(v) for v in (52, 68, 58, 103)]; nn = (math.sin(p1) + math.sin(p2)) / 2; C = math.cos(p1) ** 2 + 2 * nn * math.sin(p1); r0 = math.sqrt(C - 2 * nn * math.sin(p0)) / nn
+    for pid, v in out.items(): th = nn * (math.radians(v['lon']) - l0); r = math.sqrt(C - 2 * nn * math.sin(math.radians(v['lat']))) / nn; v['pin'] = [round((r * math.sin(th) + .40) / .87, 4), round((.335 - r0 + r * math.cos(th)) / .87 * 1400 / 860, 4)]
+    json.dump({**old, **out}, open(f, 'w'), separators=(',', ':')); print({k: v['pin'] for k, v in out.items()}); sys.exit()
 Image.fromarray(np.block([[[prev[r * 5 + c]] for c in range(5)] for r in range(2)]) if False else np.vstack([np.hstack(prev[r * 5:r * 5 + 5]) for r in range(2)])).save(f'{CACHE}/places.png')
 
 # ---- the whole of Siberia, on an equal-area conic so nothing in the north is swollen

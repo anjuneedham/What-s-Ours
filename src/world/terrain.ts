@@ -46,7 +46,7 @@ function shape(x: number, z: number) {
 
 /** The mountains nobody can reach: ridges with side spurs, standing further back and higher the further out they are. `d` is metres past the last step anyone can take. */
 export interface Rim { amp: number; near: number; stair?: number; seed: number }
-const RIMS: Record<string, [number, number, number?]> = { charysh: [300, 0.8], teletskoye: [560, 1], belukha: [900, 1.2], kurai: [680, 0.8], yenisei: [260, 0.9], baikal: [430, 0.8], chara: [820, 0.9], lena: [170, 0.8], batagay: [260, 0.8], putorana: [430, 1.1, 34] };
+const RIMS: Record<string, [number, number, number?]> = { charysh: [300, 0.8], teletskoye: [560, 1], belukha: [900, 1.2], kurai: [680, 0.8], yenisei: [260, 0.9], baikal: [430, 0.8], chara: [820, 0.9], lena: [170, 0.8], batagay: [260, 0.8], putorana: [430, 1.1, 34], edge: [120, 0.4] };
 let RIM: Rim = { amp: 640, near: 1, seed: 3 };
 function mountain(x: number, z: number, d: number) {
   const s = RIM.seed, wx = x + noise(x * 0.004 + s, z * 0.004) * 70 + noise(x * 0.017, z * 0.017 + s) * 12, wz = z + noise(x * 0.004, z * 0.004 + s + 9) * 70 + noise(x * 0.017 + 5, z * 0.017 + s) * 12;

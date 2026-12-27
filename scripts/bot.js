@@ -42,7 +42,7 @@ window.bot = (() => {
     const op = g.story?.options;
     if (g.pointing && op) { g.cam.yaw = m.yawTo(op[(S.choice ?? 0) % op.length]); g.cam.pitch = 0; stop(); press('point'); return true; }
     if (/^(Hit|Throw at) the stump/.test(gt) && op) { if (g.asking?.story) { stop(); press('use'); return true; } if (!m.spears) { const l = g.spearOf(m); rel('attack'); S.hold = 0; if (l) walk(l, 0.6); else stop(); return true; } const d = m.dist(op[0]); if (d > 11) { walk(op[0], 10); return true; } if (d < 6) { walk({ x: m.pos.x * 2 - op[0].x, z: m.pos.z * 2 - op[0].z }, 0.1); return true; } stop(); const v = m.pos.clone(); v.set(op[0].x, v.y, op[0].z); v.y = g.groundAt ? g.groundAt(v.x, v.z) + 1.5 : m.pos.y + 1.5; aimAt(v); S.hold += 1 / 30; if (S.hold < 0) return true; if (S.hold < 1) press('attack'); else { rel('attack'); S.hold = -0.6; } return true; }
-    if (g.pointing && /smoke/.test(gt) && tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; stop(); press('point'); return true; }
+    if (g.pointing && /smoke|the light/.test(gt) && tg) { g.cam.yaw = m.yawTo(tg); g.cam.pitch = 0; stop(); press('point'); return true; }
     if (op) { const o = op[(S.choice ?? 0) % op.length]; if (m.dist(o) > 1.4) { rel('use'); walk(o, 1); } else { stop(); if (S.t % 60 === 0) rel('use'); else press('use'); } return true; }
     if (/^Call them/.test(gt)) { stop(); if (S.t % 40 === 0) { press('call'); rel('call'); } return true; }
     if (/^Step back/.test(gt)) { const q = S.seen ?? m.pos, dx = m.pos.x - q.x || 1, dz = m.pos.z - q.z; walk({ x: m.pos.x + dx * 4, z: m.pos.z + dz * 4 }, 0.1); return true; }
@@ -118,6 +118,12 @@ window.bot = (() => {
     if (/Keep them between the fire/.test(gt)) { if (g.burn.near(m.pos) < 9) { const f = g.burn.close(m.pos); walk({ x: m.pos.x * 2 - f.x, z: m.pos.z * 2 - f.z }, 0.1); return true; } if (throwAt(16)) return true; rel('attack'); S.hold = 0; if (m.dist(H.c) < 34) { stop(); return true; } const w = g.wind.dir; walk({ x: H.c.x + w.z * 30, z: H.c.z - w.x * 30 }, 3); return true; }
     if (/^Bring down/.test(gt)) return hunt(H.kind); return false;
   };
+  /** Laid-out things: touch what is wanted, push things over until the other side opens its hands. With S.choice 1: one thing, and then just take it. */
+  const swapping = () => {
+    const W = g.story?.swap; if (!W || W.over) return false; const c = W.cfg, on = W.theirs.find((p) => p.id === c.must), left = W.ours.filter((p) => !p.over), n = W.ours.length - left.length, mean = (S.choice ?? 0) % 2 === 1;
+    const id = !on.over ? 'sw-t-' + c.must : W.refused && (mean || !left.length) ? 'sw-g-' + c.must : (W.refused || n < (mean ? 1 : 2)) && left.length ? 'sw-o-' + left[0].id : 'sw-done', a = g.asks.find((q) => q.id === id); if (!a) return false;
+    if (g.asking?.id === id) { stop(); press('use'); } else { rel('use'); walk(a.at(), 0.12, false); } return true;
+  };
   const think = () => {
     S.t++; const m = g.me, inv = g.save.inv, gt = goalText();
     if (gt !== S.lastGoal) { S.lastGoal = gt; S.goalAt = S.t; if (!/\d of/.test(gt)) S.log.push((S.t / 30).toFixed(0) + 's ' + gt); }
@@ -134,7 +140,7 @@ window.bot = (() => {
     if (g.body && inv.water && g.body.water < 45 && g.body.water < g.food) { press('eat'); rel('eat'); }
     if (g.body && (g.asking?.id === 'drink' || g.asking?.id === 'melt') && (g.body.water < 70 || inv.water < 2)) { stop(); S.t % 60 === 0 ? rel('use') : press('use'); return; }
     if (g.body) S.thirst = Math.min(S.thirst ?? 100, g.body.water);
-    if (clever(gt)) return; if (social()) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
+    if (swapping()) return; if (clever(gt)) return; if (social()) return; if (m.crouch && !/Hide|Crouch|quiet/i.test(gt)) crouch(false); if (inp.is('attack')) rel('attack'); S.hold = 0;
     if ((g.food < 40 || m.hp < m.maxHp * 0.4) && inv.cooked + inv.berries > 0 || /^Eat/.test(gt)) { press('eat'); rel('eat'); }
     const t = g.target?.(); const a = g.asking?.road || /^tw\d/.test(g.asking?.id ?? '') ? null : g.asking;
     if (a && (a.story || /^(feed|cook|torch|n)/.test(a.id) || a.id === 'up' || (a.id === 'camp' && g.warm < 45))) { const ok = a.story ? 1 : a.id === 'up' || (a.id === 'camp' && g.warm < 45) || /torch/.test(gt) && a.id === 'torch' || (/fire/i.test(gt) && a.id === 'feed') || (/Cook/.test(gt) && a.id === 'cook') || (a.id[0] === 'n' && (!t || m.dist(t) < 3 || inv.wood < 4 || inv.berries < 6)) || (/torch|Feed|Light|fire/i.test(gt) && a.id === 'cook'); if (ok) { stop(); press('use'); S.useT = (S.useT ?? 0) + 1; if (S.useT > 110) { rel('use'); S.useT = 0; } return; } }

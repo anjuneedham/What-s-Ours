@@ -149,7 +149,7 @@ function cliffMat() {
   return m;
 }
 /** How much of the ring is left out, and how far the rest may be sunk in the ground. Open places have none. */
-const RING: Record<string, [number, number]> = { charysh: [0.42, 16], kurai: [1, 0], yenisei: [1, 0], baikal: [1, 0], chara: [1, 0], lena: [1, 0], batagay: [1, 0] };
+const RING: Record<string, [number, number]> = { charysh: [0.42, 16], kurai: [1, 0], yenisei: [1, 0], baikal: [1, 0], chara: [1, 0], lena: [1, 0], batagay: [1, 0], edge: [1, 0] };
 /** Cliffs on all sides, standing in front of ground too steep to climb. Each piece is slid outward until none of it is where anyone can walk, so nothing about where people go has changed. */
 export function cliffs() {
   const o = new Group(), [thin, sink] = RING[REG?.id ?? 'home'] ?? [0, 0]; if (!wall || thin >= 1) return o; const m = cliffMat(), r = rng(REG ? Math.round(REG.lat * 31) : 19), k = REG ? 1.45 : 1, deep = 0.72, w = W * k * 0.84, R0 = REG ? 592 : 250, mix = REG ? 0.8 : 0.75, at = (t: number) => { const s = Math.sin(t), c = Math.cos(t), q = R0 / (mix * Math.max(Math.abs(s), Math.abs(c)) + 1 - mix); return [s * q, c * q] as const; };

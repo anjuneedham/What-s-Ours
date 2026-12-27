@@ -6,11 +6,13 @@ import type { Game } from './game';
 type XZ = { x: number; z: number };
 /** Half as wide as people may walk in there, and how far in, in metres from the mouth, they get before they turn round. */
 const SIDE = 15, FAR = 58, END = 68;
+/** How far in people can walk at the moment, in metres from the mouth. */
+export const way = { end: END };
 /** A place on the middle line, so many metres in from the mouth. */
-const on = (s: number): XZ => { for (let i = 1; i < GAP.length; i++) { const [ax, az] = GAP[i - 1], [bx, bz] = GAP[i], l = Math.hypot(bx - ax, bz - az); if (s <= l || i === GAP.length - 1) { const t = clamp(s / l); return { x: ax + (bx - ax) * t, z: az + (bz - az) * t }; } s -= l; } return { x: GAP[0][0], z: GAP[0][1] }; };
+export const on = (s: number): XZ => { for (let i = 1; i < GAP.length; i++) { const [ax, az] = GAP[i - 1], [bx, bz] = GAP[i], l = Math.hypot(bx - ax, bz - az); if (s <= l || i === GAP.length - 1) { const t = clamp(s / l); return { x: ax + (bx - ax) * t, z: az + (bz - az) * t }; } s -= l; } return { x: GAP[0][0], z: GAP[0][1] }; };
 /** The edge of the home valley, for people: the hills, except where there is a way in between them. */
 export function edge(p: XZ) {
-  if (!REG && p.x < -LIMIT) { const q = gapAt(p.x, p.z); if (q.d < SIDE + 5) { const c = on(Math.min(q.s, END)), d = Math.hypot(p.x - c.x, p.z - c.z), m = q.s >= END ? 1 : SIDE; if (d > m) { p.x = c.x + ((p.x - c.x) / d) * m; p.z = c.z + ((p.z - c.z) / d) * m; } return; } }
+  if (!REG && p.x < -LIMIT) { const q = gapAt(p.x, p.z); if (q.d < SIDE + 5) { const c = on(Math.min(q.s, way.end)), d = Math.hypot(p.x - c.x, p.z - c.z), m = q.s >= way.end ? 1 : SIDE; if (d > m) { p.x = c.x + ((p.x - c.x) / d) * m; p.z = c.z + ((p.z - c.z) / d) * m; } return; } }
   p.x = clamp(p.x, -LIMIT, LIMIT); p.z = clamp(p.z, -LIMIT, LIMIT);
 }
 
@@ -35,7 +37,7 @@ export class Gap {
     g.ui.say(`<em class="inner" style="opacity:${[0, 0.7, 0.82, 0.95][this.loud]}">${t}</em>`);
   }
   update(dt: number) {
-    const g = this.g, m = g.me; if (this.sayT > 0 && (this.sayT -= dt) <= 0 && g.ui.el('say').querySelector('.inner')) g.ui.say('');
+    const g = this.g, m = g.me; if (g.save.west?.at) return; if (this.sayT > 0 && (this.sayT -= dt) <= 0 && g.ui.el('say').querySelector('.inner')) g.ui.say('');
     if (this.back) { this.home(dt); return; } if (REG || g.frozen || g.cam.cut || m.down || g.wiping || m.pos.x > -225) { if (m.pos.x > -225) { this.inside = false; this.held = -99; } return; }
     const q = gapAt(m.pos.x, m.pos.z); if (q.d > 24) return; if (!this.inside) { if (q.s < 6) return; this.inside = true; this.said = 0; this.plan = this.loud; }
     if (this.sayT > 0 || g.foeNear(m.pos, 30)) return;
