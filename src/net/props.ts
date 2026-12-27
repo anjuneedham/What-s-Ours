@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Texture, PlaneGeometry, type Material, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Euler, Mesh, MeshBasicMaterial, MeshStandardMaterial, Texture, PlaneGeometry, type Material, Quaternion, Vector3, type Object3D } from 'three';
 import { skin } from '../actors/mold';
 import type { Game } from '../game/game';
 import { beacon } from '../world/fx';
@@ -43,7 +43,7 @@ export class PropsOut {
   /** Which props a place starts with; both games lay those out alike. */
   watch() { const t = this.g.trip; if (t !== this.trip) { this.trip = t; this.base = new Set(t ? t['props'].children : []); } }
   step(dt: number) {
-    const g = this.g, raft = g.raft['mesh'], all = [...g.story.marks, ...(raft ? [raft] : []), ...(g.trip ? g.trip['props'].children.filter((o) => !this.base.has(o)) : [])], now = new Set(all.filter((o) => o.parent && !this.skip.has(o)));
+    const g = this.g, raft = g.raft['mesh'], met = g.road['litter'].flatMap((l) => l.o?.children ?? []); this.met = new Set(met); const all = [...g.story.marks, ...met, ...(raft ? [raft] : []), ...(g.trip ? g.trip['props'].children.filter((o) => !this.base.has(o)) : [])], now = new Set(all.filter((o) => o.parent && !this.skip.has(o)));
     for (const [o, e] of this.seen) if (!now.has(o)) { this.seen.delete(o); if (e.id) this.queue.push(['gone', e.id]); }
     for (const o of now) {
       let e = this.seen.get(o); if (!e) { const s = shape(o); this.seen.set(o, (e = { id: s ? this.n++ : 0, last: '', hot: 0 })); if (s) { let k = this.shapes.get(s); if (!k) { this.shapes.set(s, (k = this.n++)); const parts = Math.ceil(s.length / PIECE); for (let i = 0; i < parts; i++) this.queue.push(['shape', k, i, parts, s.slice(i * PIECE, (i + 1) * PIECE)]); } this.queue.push(['mark', e.id, k, ...this.at(o)]); } }
@@ -51,7 +51,8 @@ export class PropsOut {
     }
     for (let i = 0; i < 3 && this.queue.length; i++) this.link.tell(...this.queue.shift()!);
   }
-  private at(o: Object3D) { const p = o.position, r = o.rotation, m = (o as Mesh).material as Material & { map?: unknown }; return [r2(p.x), r2(p.y), r2(p.z), r3(r.x), r3(r.y), r3(r.z), r2(o.scale.x), r2(o.scale.y), +o.visible, m.map ? r2(m.opacity) : 1]; }
+  private met = new Set<Object3D>(); private P = new Vector3(); private Q = new Quaternion(); private S = new Vector3(); private E = new Euler();
+  private at(o: Object3D) { let p = o.position, r = o.rotation, k = o.scale; if (this.met.has(o)) { o.updateWorldMatrix(true, false); o.matrixWorld.decompose((p = this.P), this.Q, (k = this.S)); r = this.E.setFromQuaternion(this.Q); } const m = (o as Mesh).material as Material & { map?: unknown }; return [r2(p.x), r2(p.y), r2(p.z), r3(r.x), r3(r.y), r3(r.z), r2(k.x), r2(k.y), +o.visible, m.map ? r2(m.opacity) : 1]; }
   /** The ones that have moved or changed in the last second. */
   moved() { return [...this.seen].filter(([, e]) => e.id && e.hot > 0).slice(0, 12).map(([o, e]) => [e.id, ...this.at(o)]); }
 }

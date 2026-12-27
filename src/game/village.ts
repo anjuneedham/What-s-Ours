@@ -49,7 +49,7 @@ export function plan(id: string, day: number, season: Season): Job[][] {
 export const luck = (id: string, day: number) => rng(seed(id) * 3 + day * 131)() < 0.6;
 const GIVES: Partial<Record<Job, Stuff>> = { water: 'water', wood: 'wood', dig: 'root', fish: 'fish', snare: 'meat', knap: 'stone', hide: 'hide' };
 const JOIN: Partial<Record<Job, string>> = { line: 'Twist the line with', water: 'Fetch water with', wood: 'Get wood with', dig: 'Dig with', tend: 'Dig with', pound: 'Pound roots with', knap: 'Hit stones with', hide: 'Scrape the hide with', fish: 'Fish with', fire: 'Blow on the fire with', play: 'Play with', hunt: 'Go hunting with' };
-class Site {
+export class Site {
   c: XZ; front: number; water: XZ; pool = false; group = new Group(); /** Where the old man looks from. */ rock: XZ; private stuff: Mesh | null = null; fire: Fire | null = null; smoke: Mesh; crew: Actor[] = []; T: Town; hops: XZ[] = []; spot: Record<string, XZ>;
   constructor(readonly g: Game, readonly id: string, c: XZ) {
     this.T = TOWNS[id]; this.c = c; this.rock = g.road.dry({ x: c.x + (c.x < 0 ? 34 : -34), z: c.z + 22 }); const dry = (p: XZ) => g.road.dry(p); let w: XZ | null = null, d = 60; for (let q = 8; q < 60 && !w; q += 2) for (let a = 0; a < TAU; a += 0.2) { const p = off(c, a, q); if (bed(p.x, p.z) < -0.12 && q < d) { d = q; w = p; } }

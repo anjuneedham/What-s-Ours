@@ -11,7 +11,7 @@ export interface Look {
 }
 export type Mood = 'calm' | 'glad' | 'sad' | 'stern' | 'afraid';
 /** Smile, scowl, raised brows, worry. */
-const MOODS: Record<Mood, [number, number, number, number]> = { calm: [0.12, 0, 0, 0], glad: [1, 0, 0.25, 0], sad: [0, 0, 0.1, 1], stern: [0, 0.9, 0, 0], afraid: [0, 0, 0.9, 0.6] };
+export const MOODS: Record<Mood, [number, number, number, number]> = { calm: [0.12, 0, 0, 0], glad: [1, 0, 0.25, 0], sad: [0, 0, 0.1, 1], stern: [0, 0.9, 0, 0], afraid: [0, 0, 0.9, 0.6] };
 /** Hers is light and lopsided, one pale pelt off the left shoulder and paint at the hem; his is dark, heavy and buttoned up to the ears. */
 const DW: Wear = { pelt: 'left', fur: '#a98a62', mark: 0, pale: 0.6, len: 0.034, sleeve: 'half', hide: '#b08c64', legs: '#7a5536', boots: '#6d4a2c', trim: 1, paint: '#7a2f18' };
 const NW: Wear = { pelt: 'ruff', fur: '#5a4632', mark: 1, pale: 0.5, len: 0.052, sleeve: 'long', hide: '#76614c', legs: '#54432f', boots: '#46362a', trim: 0, paint: '#2e2016' };
