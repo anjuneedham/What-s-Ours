@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Mesh, MeshLambertMaterial, RGBAFormat, Sphere, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, Group, LinearFilter, Mesh, MeshLambertMaterial, RGBAFormat, Sphere, Vector3 } from 'three';
 import { rng } from '../core/math';
 import { gapAt } from './gap';
 import { GLSL_CRAG, N, look, pics, stoneU, url } from './look';
@@ -103,7 +103,7 @@ export function earthNew(far = false) {
       // Snow: on high ground in any season, in hollows first, and thinner under the trees.
       float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=n0.y+(rk.w-.5)*.75*steep+(nr.y-n0.y)*.35*steep;
       float peak=smoothstep(uPeak,uPeak+26.,line)*smoothstep(.40,.60,lie);
-      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8+grit*.3)*step(.01,uSnow)*(1.-.35*cov.r*s2.g))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.3,.56,lie),steep)*(1.-.75*till)*(1.-maw*mix(.96,.6,smoothstep(.5,.7,s1.g)));
+      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8+grit*.3)*step(.01,uSnow)*(1.-.35*cov.r*s2.g))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.3,.56,lie),steep)*(1.-.75*till)*(1.-maw*mix(1.,.8,smoothstep(.5,.7,s1.g)));
       #ifdef FAR
       snow*=mix(1.,smoothstep(.44,.68,lie-.16*rise+.10*(s2.r-.5)),steep);
       #endif
@@ -153,7 +153,7 @@ const RING: Record<string, [number, number]> = { charysh: [0.42, 16], kurai: [1,
 /** Cliffs on all sides, standing in front of ground too steep to climb. Each piece is slid outward until none of it is where anyone can walk, so nothing about where people go has changed. */
 export function cliffs() {
   const o = new Group(), [thin, sink] = RING[REG?.id ?? 'home'] ?? [0, 0]; if (!wall || thin >= 1) return o; const m = cliffMat(), r = rng(REG ? Math.round(REG.lat * 31) : 19), k = REG ? 1.45 : 1, deep = 0.72, w = W * k * 0.84, R0 = REG ? 592 : 250, mix = REG ? 0.8 : 0.75, at = (t: number) => { const s = Math.sin(t), c = Math.cos(t), q = R0 / (mix * Math.max(Math.abs(s), Math.abs(c)) + 1 - mix); return [s * q, c * q] as const; };
-  const pts: [number, number, number][] = []; { const N = 1440; let run = w / 2, [x, z] = at(0); for (let i = 1; i <= N; i++) { const [X, Z] = at((i / N) * Math.PI * 2), d = Math.hypot(X - x, Z - z); run += d; if (run >= w) { const [xa, za] = at(((i - 9) / N) * Math.PI * 2), [xb, zb] = at(((i + 9) / N) * Math.PI * 2); pts.push([X, Z, Math.atan2(za === zb ? 0 : -(zb - za), xb - xa)]); run -= w; } x = X; z = Z; } }
+  const drops: [Mesh, number, number][] = [], pts: [number, number, number][] = []; { const N = 1440; let run = w / 2, [x, z] = at(0); for (let i = 1; i <= N; i++) { const [X, Z] = at((i / N) * Math.PI * 2), d = Math.hypot(X - x, Z - z); run += d; if (run >= w) { const [xa, za] = at(((i - 9) / N) * Math.PI * 2), [xb, zb] = at(((i + 9) / N) * Math.PI * 2); pts.push([X, Z, Math.atan2(za === zb ? 0 : -(zb - za), xb - xa)]); run -= w; } x = X; z = Z; } }
   let i = 0; for (const [x0, z0, turn] of pts) {
     // Face the middle.
     let a = turn; if (Math.sin(a) * x0 + Math.cos(a) * z0 > 0) a += Math.PI; const q = r(), q2 = r(), n = i++, piece = (n * 2) % 3, fx = Math.sin(a), fz = Math.cos(a), sy = k * (0.92 + 0.26 * q2);
@@ -162,9 +162,24 @@ export function cliffs() {
     const p = wall.far[piece].attributes.position, spot = (d: number) => { const cx = x0 - fx * d, cz = z0 - fz * d; let y = 1e9; for (let t = -2; t <= 2; t++) for (const b of [4, -6]) y = Math.min(y, ground(cx + fz * t * w * 0.22 + fx * b, cz - fx * t * w * 0.22 + fz * b)); return { cx, cz, y: Math.max(y, -1.5) - 4 - sink * q2 }; };
     const pokes = (d: number) => { const { cx, cz, y } = spot(d); for (let v = 0; v < p.count; v++) { const lx = p.getX(v) * k, ly = p.getY(v) * sy, lz = p.getZ(v) * k * deep; if (Math.abs(p.getX(v)) > W / 2 + 6) continue; const X = cx + fz * lx + fx * lz, Z = cz - fx * lx + fz * lz; if (Math.max(Math.abs(X), Math.abs(Z)) > LIMIT + 0.5) continue; const h = ground(X, Z); if (y + ly > h - 0.2 && y + ly < h + 5 && slope(X, Z) < 1.1) return true; } return false; };
     let d = 0; while (d < 60 && pokes(d)) d += 2; const { cx, cz, y } = spot(d); if (y > (REG ? 150 : 60)) continue;
-    const c = new Mesh(wall.far[piece], m); c.userData.lod = [wall.near[piece], wall.far[piece]]; c.position.set(cx, y, cz); c.rotation.y = a; c.scale.set(k, sy, k * deep); c.receiveShadow = true; c.updateMatrixWorld(); o.add(c);
+    const c = new Mesh(wall.far[piece], m); c.userData.lod = [wall.near[piece], wall.far[piece]]; c.position.set(cx, y, cz); c.rotation.y = a; c.scale.set(k, sy, k * deep); c.receiveShadow = true; c.updateMatrixWorld(); o.add(c); if (FALLS[REG?.id ?? '']?.includes(n)) for (const x of [-34, 27].slice(0, 1 + (n % 2))) drops.push([c, x + 9 * (q - 0.5), 3.2 + 3.2 * q2]);
   }
-  o.name = 'cliffs'; o.userData.free = () => m.dispose(); return o;
+  if (drops.length) o.add(pour(drops));
+  o.name = 'cliffs'; o.userData.free = () => { m.dispose(); const f = o.getObjectByName('falls') as Mesh | undefined; if (f) { f.geometry.dispose(); (f.material as MeshLambertMaterial).dispose(); } }; return o;
+}
+/** Which pieces of the ring have water coming over them. */
+const FALLS: Record<string, number[]> = { putorana: [1, 4, 7, 9, 12, 15, 17, 20], teletskoye: [3, 10] };
+/** White water down the face of a cliff: it follows the rock from ledge to ledge, spreading as it falls. */
+function pour(list: [Mesh, number, number][]) {
+  const pos: number[] = [], uv: number[] = [], ix: number[] = [], v = new Vector3(); for (const [c, x0, wide] of list) {
+    const p = c.geometry.attributes.position as BufferAttribute, B = 26, hi: number[] = Array(B).fill(-1e9); let top = 0; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - x0) < 5) top = Math.max(top, p.getY(i)); top *= 0.93;
+    for (let i = 0; i < p.count; i++) { if (Math.abs(p.getX(i) - x0) > 5) continue; const b = Math.floor((p.getY(i) / top) * B); if (b >= 0 && b < B) hi[b] = Math.max(hi[b], p.getZ(i)); }
+    for (let b = 0; b < B; b++) if (hi[b] < -1e8) hi[b] = hi[b - 1] ?? hi.find((q) => q > -1e8) ?? 0; const st = pos.length / 3; let z = hi[B - 1]; for (let b = B - 1, k = 0; b >= 0; b--, k++) { z = Math.max(hi[b], z - 0.4); const t = k / (B - 1), w = wide * (0.55 + 1.5 * t); for (const s of [-1, 0, 1]) { v.set(x0 + s * w + Math.sin(t * 7 + x0) * 0.7, ((b + 0.9) / B) * top, z + 1.6 - Math.abs(s) * 1.3).applyMatrix4(c.matrixWorld); pos.push(v.x, v.y, v.z); uv.push((s + 1) / 2, t); } if (k) for (const q of [0, 1]) { const a = st + (k - 1) * 3 + q, e = a + 3; ix.push(a, e, a + 1, e, e + 1, a + 1); } }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setIndex(ix); g.computeVertexNormals(); const m = new MeshLambertMaterial({ transparent: true, side: DoubleSide, depthWrite: false }); m.customProgramCacheKey = () => 'falls';
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, detail()); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vU;varying float vY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU=uv;vY=position.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vU;varying float vY;uniform sampler2D uSoil;uniform float uTime,uSnow;').replace('#include <color_fragment>', `float run=uTime*(1.-step(.6,uSnow))*.11;float a=texture2D(uSoil,vec2(vU.x*.11+vU.y*.05,vU.y*.55-run)).g,b=texture2D(uSoil,vec2(vU.x*.31,vU.y*1.3-run*1.7)).r,e=1.-abs(vU.x*2.-1.);
+      diffuseColor.rgb=mix(vec3(.50,.62,.68),vec3(.93,.96,.97),smoothstep(.3,.7,a*.6+b*.5));diffuseColor.a=smoothstep(.0,.55,e+.7*(b-.5)-.25*vU.y*(1.-a))*smoothstep(.0,.03,vU.y)*mix(.95,.6,vU.y);`); };
+  const o = new Mesh(g, m); o.userData.lod = null; o.name = 'falls'; return o;
 }
 /** Fine rock near by, a simpler copy of it far off. */
-export function cullCliffs(o: Group, e: Vector3) { const lim = [130, 190, 330][look.q]; for (const c of o.children as Mesh[]) { const g = c.userData.lod[Math.hypot(c.position.x - e.x, c.position.z - e.z) < lim ? 0 : 1] as BufferGeometry; if (c.geometry !== g) c.geometry = g; } }
+export function cullCliffs(o: Group, e: Vector3) { const lim = [130, 190, 330][look.q]; for (const c of o.children as Mesh[]) { if (!c.userData.lod) continue; const g = c.userData.lod[Math.hypot(c.position.x - e.x, c.position.z - e.z) < lim ? 0 : 1] as BufferGeometry; if (c.geometry !== g) c.geometry = g; } }
