@@ -1,5 +1,5 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, LinearFilter, Mesh, MeshLambertMaterial, RGBAFormat, Sphere, Vector3 } from 'three';
-import { fbm, rng } from '../core/math';
+import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Mesh, MeshLambertMaterial, RGBAFormat, Sphere, Vector3 } from 'three';
+import { rng } from '../core/math';
 import { gapAt } from './gap';
 import { GLSL_CRAG, N, look, pics, stoneU, url } from './look';
 import { GLSL_CLOUD, detail } from './paint';
