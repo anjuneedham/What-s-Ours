@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Frustum, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3, type Camera, type Texture } from 'three';
 import { TAU, lerp, rng } from '../core/math';
 import { cover } from './land';
-import { N as NU, TONES, look, pics } from './look';
+import { N as NU, look, pics, tones } from './look';
 import { GLSL_CLOUD, detail } from './paint';
 import { CAVE } from './places';
 import { GLSL_NOISE, U, type Season } from './season';
@@ -115,10 +115,14 @@ function farMat() {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aP,aC;attribute vec2 aH;uniform vec3 uEye;uniform float uTime,uSun;uniform sampler2D uSoil;varying vec3 vC;varying vec2 vF,vQ;varying float vShade;${GLSL_CLOUD}`)
       .replace('#include <beginnormal_vertex>', 'vec2 fw=normalize(uEye.xz-aP.xz+vec2(1e-3));vec3 rt=vec3(fw.y,0.,-fw.x),objectNormal=normalize(vec3(fw.x,.42,fw.y)*.8+rt*position.x*1.7+vec3(0.,position.y*.3,0.));')
       .replace('#include <begin_vertex>', `vec3 transformed=aP.xyz+rt*position.x*${CELL.w.toFixed(1)}*aP.w+vec3(0.,position.y*${CELL.h.toFixed(1)}*aH.x-.1,0.);vC=aC.rgb;vQ=vec2(position.x*aH.y+.5,position.y);vF=vec2((aC.a+vQ.x)/${CELL.n.toFixed(1)},vQ.y);vShade=cloudy(aP.xz,uSoil,uTime,uSun);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;varying vec2 vF,vQ;varying float vShade;uniform sampler2D uFar,uSoil;uniform float uSnow;').replace('#include <map_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;varying vec2 vF,vQ;varying float vShade;uniform sampler2D uFar,uSoil;uniform float uSnow,uSun;').replace('#include <map_fragment>', `
       vec3 tx=texture2D(uFar,vF).rgb;vec2 tw=vF*vec2(1280.,512.);float lod=.5*log2(max(1.,max(dot(dFdx(tw),dFdx(tw)),dot(dFdy(tw),dFdy(tw)))));diffuseColor.a=tx.b*(1.+lod*.32);float lum=tx.r*tx.r*1.25;
       diffuseColor.rgb=mix(vec3(.62,.55,.48),vC*1.5,tx.g)*lum*vShade;float sn=texture2D(uSoil,vQ*vec2(.35,.8)+vC.rg).r;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.86),smoothstep(.35,.7,lum*.7+sn*.5)*smoothstep(.15,.9,uSnow)*tx.g*.85);`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.86),smoothstep(.35,.7,lum*.7+sn*.5)*smoothstep(.15,.9,uSnow)*tx.g*.85);`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', `
+      #if NUM_DIR_LIGHTS > 0
+      float thru=max(dot(-normalize(vViewPosition),directionalLights[0].direction),0.),bk=max(0.,-dot(normal,directionalLights[0].direction));outgoingLight+=diffuseColor.rgb*vec3(1.1,1.02,.6)*directionalLights[0].color*(.05+.2*thru*thru+.12*bk)*tx.g*uSun;
+      #endif
+      #include <opaque_fragment>`);
   }; return m;
 }
 
@@ -139,7 +143,7 @@ export class Stand {
     const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); this.fp = [4, 4, 2].map((c, i) => { const a = new InstancedBufferAttribute(new Float32Array(Math.max(1, trees) * c), c).setUsage(DynamicDrawUsage); g.setAttribute(['aP', 'aC', 'aH'][i], a); return a; }); g.instanceCount = 0; this.far = new Mesh(g, farMat()); this.far.frustumCulled = false; this.far.receiveShadow = false; this.group.add(this.far);
   }
   season(s: Season) {
-    const t = TONES[s], a = new Color(), b = new Color(), c = new Color(), r = rng(5); this.bare = s === 'winter';
+    const t = tones(s), a = new Color(), b = new Color(), c = new Color(), r = rng(5); this.bare = s === 'winter';
     for (const R of this.rows) { const k = R.tint; if (!k) continue; if (k === 'flower') { R.off = s !== 'summer' && s !== 'spring'; const F = ['#f3f0e2', '#e8c23c', '#8a6bd0', '#d8567a', '#6fa0e0']; for (let i = 0; i < R.n; i++) { c.set(F[R.hue![i]]).multiplyScalar(0.34); R.col.set([c.r, c.g, c.b], i * 3); } continue; }
       a.set(t[k]); b.set(k === 'bush' ? t.bush2 : t[k]); const wide = k === 'heath' ? 1.8 : 1; for (let i = 0; i < R.n; i++) { const q = r(); c.copy(a).lerp(b, k === 'bush' ? (q < 0.55 ? 0 : q < 0.8 ? 0.5 : 1) : 0).offsetHSL((r() - 0.5) * 0.045 * wide, (r() - 0.5) * 0.12, (r() - 0.5) * 0.08); R.col.set([c.r, c.g, c.b], i * 3); }
       if (R.far && k !== 'spruce') { const m = R.mat as MeshLambertMaterial; m.map = leaves(this.bare ? 'bare' : k === 'larch' ? 'larch' : 'sprig'); } }

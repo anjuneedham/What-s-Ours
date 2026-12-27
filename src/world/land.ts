@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Mesh
 import { rng } from '../core/math';
 import { gapAt } from './gap';
 import { GLSL_CRAG, N, look, pics, stoneU, url } from './look';
+import { farU } from './far';
 import { GLSL_CLOUD, detail } from './paint';
 import { CAVE } from './places';
 import { U } from './season';
@@ -23,22 +24,43 @@ const SNOWY = /* glsl */ `
 vec3 SNOW(float m){return mix(vec3(.60,.68,.80),vec3(.80,.83,.87),m);}`;
 
 /** The ground of the new look. Same mesh as ever: only what it is made of has changed. */
-export function earthNew() {
-  const m = new MeshLambertMaterial(), fine = look.q > 0; m.customProgramCacheKey = () => 'earth-new' + fine;
+export function earthNew(far = false) {
+  const m = new MeshLambertMaterial(), fine = look.q > 0; m.customProgramCacheKey = () => 'earth-new' + fine + far;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, G, N, detail(), stoneU(), { uTurf: { value: pics.turf }, uLitter: { value: pics.litter }, uCover: cover });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWood;varying float vWood;varying vec3 vW;varying vec3 vN0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vN0=normal;vWood=aWood;');
-    s.fragmentShader = (fine ? '#define FINE\n' : '') + s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW;varying vec3 vN0;varying float vWood;uniform float uHome,uSand,uDry,uHalf,uLeaves;uniform vec3 uWood,uEarth,uFall;uniform sampler2D uSoil,uTurf,uLitter,uCover;${FRAG}${GLSL_CLOUD}${SNOWY}`)
+    Object.assign(s.uniforms, U, G, N, detail(), stoneU(), { uTurf: { value: pics.turf }, uLitter: { value: pics.litter }, uCover: cover }, far ? { uMount: { value: pics.mount }, ...farU() } : null);
+    // Far off, which way a slope faces comes from a picture of the mountains, so their ridges stay sharp however few triangles carry them.
+    s.vertexShader = (far ? '#define FAR\n' : '') + s.vertexShader.replace('#include <common>', `#include <common>
+      attribute float aWood;varying float vWood;varying vec3 vW;varying vec3 vN0;varying float vRise;
+      #ifdef FAR
+      attribute vec3 aFar;
+      #else
+      attribute float aRise;
+      #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      vW=position;vWood=aWood;
+      #ifdef FAR
+      vN0=aFar;vRise=0.;
+      #else
+      vN0=normal;vRise=aRise;
+      #endif`);
+    s.fragmentShader = (fine ? '#define FINE\n' : '') + (far ? '#define FAR\nuniform sampler2D uMount;uniform vec4 uFarR;uniform float uFarW;\n' : '') + s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vW;varying vec3 vN0;varying float vWood,vRise;uniform float uHome,uSand,uDry,uHalf,uLeaves,uBare,uTill,uRise;uniform vec3 uWood,uEarth,uFall;uniform sampler2D uSoil,uTurf,uLitter,uCover;${FRAG}${GLSL_CLOUD}${SNOWY}`)
       .replace('#include <color_fragment>', `
       float dist=distance(vW.xz,uEye.xz),nearK=1.-smoothstep(16.,75.,dist),midK=1.-smoothstep(90.,260.,dist);
       vec4 s0=texture2D(uSoil,vW.xz/230.),s1=texture2D(uSoil,vW.xz/53.+.31),s2=texture2D(uSoil,vW.xz/13.+.17);
       vec3 t1=texture2D(uTurf,vW.xz/2.3).rgb-.5,t2=texture2D(uTurf,vW.zx/9.7+.3).rgb-.5,cov=vec3(0.);
       if(max(abs(vW.x),abs(vW.z))<uHalf)cov=texture2D(uCover,(vW.xz+uHalf)/(2.*uHalf)).rgb;
-      float grit=t1.r*nearK+t2.r*.8*midK,big=s0.r,mid=s1.r;vec3 n0=normalize(vN0),nb=n0;float flat0=n0.y;
+      float grit=t1.r*nearK+t2.r*.8*midK,big=s0.r,mid=s1.r;float rise=vRise;
+      #ifdef FAR
+      vec2 mu=vec2(vW.x*uFarR.x-vW.z*uFarR.y,vW.x*uFarR.y+vW.z*uFarR.x)*uFarW+uFarR.zw;vec3 mt=texture2D(uMount,mu).rgb;vec2 mn=mt.rg*2.-1.;vec2 mg=-mn/sqrt(max(.02,1.-dot(mn,mn)));
+      mg=vec2(mg.x*uFarR.x+mg.y*uFarR.y,-mg.x*uFarR.y+mg.y*uFarR.x)*vN0.z+vN0.xy;vec3 n0=normalize(vec3(-mg.x,1.,-mg.y));rise=(mt.b-.5)*2.2*min(1.,vN0.z*2.);
+      #else
+      vec3 n0=normalize(vN0);
+      #endif
+      vec3 nb=n0;float flat0=n0.y;
       // Grass: gold and brown in broad drifts, dark where it is thin or damp, never one flat colour.
       vec3 col=mix(uGrassA,uGrassB,smoothstep(.28,.82,big*.4+mid*.35+s2.r*.25+grit*.5));
       float dark=smoothstep(.42,.66,s1.g*.45+s0.g*.3+s2.g*.25+.25*(s2.r-.5));col=mix(col,uEarth,dark*.62);
+      float cr=smoothstep(.12,.75,rise+.35*(mid-.5)),lo_=smoothstep(.1,.8,-rise+.3*(mid-.5));col=mix(col,mix(uGrassB,uRockB,.35)*.92,cr*uRise*.7);col=mix(col,uGrassA*mix(vec3(1.),vec3(.78,.98,.72),step(uSnow,.5)),lo_*uRise*.75);
       col*=.72+1.5*(grit+.18);
       // Bare earth and small stones between the tufts.
       vec3 dirt=mix(uEarth*.9,uEarth*1.5+vec3(.03,.02,.01),smoothstep(-.3,.35,grit));
@@ -65,10 +87,16 @@ export function earthNew() {
       vec3 shore=mix(mix(uRockA,vec3(.30,.24,.17),.6),mix(uRockB,vec3(.45,.41,.35),.5),clamp(peb*.9+s2.b*.6+grit,0.,1.))*(.72+.5*s2.r);shore*=.45+.55*smoothstep(-.1,.6,vW.y);
       col=mix(shore,col,smoothstep(.35,1.7,vW.y+mid*.7+grit*.6));
       float cave=uHome*(1.-smoothstep(9.,24.,length(vW.xz-vec2(${CAVE.x.toFixed(1)},${(CAVE.z + 4).toFixed(1)}))));col=mix(col,dirt*1.15,cave*.9);
+      // Stones the ice or the flood left lying: grey spreads of them, thickest on the rises.
+      float till=0.;if(uTill>0.){till=uTill*smoothstep(.40,.62,s1.g*.45+s2.r*.35+.22*rise+.25*(s0.r-.4))*(1.-steep)*smoothstep(1.,2.4,vW.y);vec3 st=mix(uRockA*.8,uRockB*1.1,clamp(.25+peb*.75+1.2*grit+.35*(s2.b-.3),0.,1.));col=mix(col,st*(.7+.45*s2.r),till*.9);}
       // Snow: on high ground in any season, in hollows first, and thinner under the trees.
       float line=vW.y+34.*(s0.g-.4)+14.*(mid-.5),lie=n0.y+(rk.w-.5)*.75*steep+(nr.y-n0.y)*.35*steep;
       float peak=smoothstep(uPeak,uPeak+26.,line)*smoothstep(.40,.60,lie);
-      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8+grit*.3)*step(.01,uSnow)*(1.-.35*cov.r*s2.g))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.3,.56,lie),steep);
+      float snow=max(peak,smoothstep(1.05-uSnow*1.15,1.3-uSnow*1.15,lie*.6+(mid*.6+s2.r*.25)*.8+grit*.3)*step(.01,uSnow)*(1.-.35*cov.r*s2.g))*(1.-cave*.92);snow*=smoothstep(.1,.7,vW.y)*mix(1.,smoothstep(.3,.56,lie),steep)*(1.-.75*till);
+      #ifdef FAR
+      snow*=mix(1.,smoothstep(.44,.68,lie-.16*rise+.10*(s2.r-.5)),steep);
+      #endif
+      if(uBare>0.){float wind=smoothstep(.30,.62,mid*.5+s2.r*.28+s0.g*.22+.3*rise+.55*grit-.10*step(uPeak,vW.y));snow*=1.-uBare*wind*(1.-smoothstep(uPeak*.9,uPeak*1.5,vW.y)*.85);}
       col=mix(col,SNOW(smoothstep(.25,.7,s2.r*.5+mid*.5))*(.95+.35*grit),snow);nb.xz+=(vec2(s2.r,s1.r)-.5)*.34*snow*(1.-steep);
       col*=cloudy(vW.xz,uSoil,uTime,uSun);diffuseColor.rgb=col;`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(nb),0.)).xyz);');
@@ -109,16 +137,18 @@ function cliffMat() {
   };
   return m;
 }
+/** How much of the ring is left out, and how far the rest may be sunk in the ground. Open places have none. */
+const RING: Record<string, [number, number]> = { charysh: [0.42, 16], kurai: [1, 0], yenisei: [1, 0], baikal: [1, 0] };
 /** Cliffs on all sides, standing in front of ground too steep to climb. Each piece is slid outward until none of it is where anyone can walk, so nothing about where people go has changed. */
 export function cliffs() {
-  const o = new Group(); if (!wall) return o; const m = cliffMat(), r = rng(REG ? Math.round(REG.lat * 31) : 19), k = REG ? 1.45 : 1, deep = 0.72, w = W * k * 0.84, R0 = REG ? 592 : 250, mix = REG ? 0.8 : 0.75, at = (t: number) => { const s = Math.sin(t), c = Math.cos(t), q = R0 / (mix * Math.max(Math.abs(s), Math.abs(c)) + 1 - mix); return [s * q, c * q] as const; };
+  const o = new Group(), [thin, sink] = RING[REG?.id ?? 'home'] ?? [0, 0]; if (!wall || thin >= 1) return o; const m = cliffMat(), r = rng(REG ? Math.round(REG.lat * 31) : 19), k = REG ? 1.45 : 1, deep = 0.72, w = W * k * 0.84, R0 = REG ? 592 : 250, mix = REG ? 0.8 : 0.75, at = (t: number) => { const s = Math.sin(t), c = Math.cos(t), q = R0 / (mix * Math.max(Math.abs(s), Math.abs(c)) + 1 - mix); return [s * q, c * q] as const; };
   const pts: [number, number, number][] = []; { const N = 1440; let run = w / 2, [x, z] = at(0); for (let i = 1; i <= N; i++) { const [X, Z] = at((i / N) * Math.PI * 2), d = Math.hypot(X - x, Z - z); run += d; if (run >= w) { const [xa, za] = at(((i - 9) / N) * Math.PI * 2), [xb, zb] = at(((i + 9) / N) * Math.PI * 2); pts.push([X, Z, Math.atan2(za === zb ? 0 : -(zb - za), xb - xa)]); run -= w; } x = X; z = Z; } }
   let i = 0; for (const [x0, z0, turn] of pts) {
     // Face the middle.
     let a = turn; if (Math.sin(a) * x0 + Math.cos(a) * z0 > 0) a += Math.PI; const q = r(), q2 = r(), n = i++, piece = (n * 2) % 3, fx = Math.sin(a), fz = Math.cos(a), sy = k * (0.92 + 0.26 * q2);
     // Rolling country has more hill than cliff. And nothing may stand in the way out of the home valley.
-    if (REG?.id === 'charysh' && q < 0.42) continue; if (!REG && x0 < -190 && [-62, -40, -20, 0, 20, 40, 62].some((t) => [0, 20, 40].some((b) => gapAt(x0 + fz * t - fx * b, z0 - fx * t - fz * b).d < 30))) continue;
-    const p = wall.far[piece].attributes.position, spot = (d: number) => { const cx = x0 - fx * d, cz = z0 - fz * d; let y = 1e9; for (let t = -2; t <= 2; t++) for (const b of [4, -6]) y = Math.min(y, ground(cx + fz * t * w * 0.22 + fx * b, cz - fx * t * w * 0.22 + fz * b)); return { cx, cz, y: Math.max(y, -1.5) - 4 - (REG?.id === 'charysh' ? 16 * q2 : 0) }; };
+    if (q < thin) continue; if (!REG && x0 < -190 && [-62, -40, -20, 0, 20, 40, 62].some((t) => [0, 20, 40].some((b) => gapAt(x0 + fz * t - fx * b, z0 - fx * t - fz * b).d < 30))) continue;
+    const p = wall.far[piece].attributes.position, spot = (d: number) => { const cx = x0 - fx * d, cz = z0 - fz * d; let y = 1e9; for (let t = -2; t <= 2; t++) for (const b of [4, -6]) y = Math.min(y, ground(cx + fz * t * w * 0.22 + fx * b, cz - fx * t * w * 0.22 + fz * b)); return { cx, cz, y: Math.max(y, -1.5) - 4 - sink * q2 }; };
     const pokes = (d: number) => { const { cx, cz, y } = spot(d); for (let v = 0; v < p.count; v++) { const lx = p.getX(v) * k, ly = p.getY(v) * sy, lz = p.getZ(v) * k * deep; if (Math.abs(p.getX(v)) > W / 2 + 6) continue; const X = cx + fz * lx + fx * lz, Z = cz - fx * lx + fz * lz; if (Math.max(Math.abs(X), Math.abs(Z)) > LIMIT + 0.5) continue; const h = ground(X, Z); if (y + ly > h - 0.2 && y + ly < h + 5 && slope(X, Z) < 1.1) return true; } return false; };
     let d = 0; while (d < 60 && pokes(d)) d += 2; const { cx, cz, y } = spot(d); if (y > (REG ? 150 : 60)) continue;
     const c = new Mesh(wall.far[piece], m); c.userData.lod = [wall.near[piece], wall.far[piece]]; c.position.set(cx, y, cz); c.rotation.y = a; c.scale.set(k, sy, k * deep); c.receiveShadow = true; c.updateMatrixWorld(); o.add(c);

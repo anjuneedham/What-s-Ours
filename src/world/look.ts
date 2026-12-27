@@ -2,7 +2,7 @@ import { Color, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColo
 import { SEASONS, type Season } from './season';
 
 /** Places already drawn in the new look. The others keep the old one until they are done: add an id here to convert it. */
-export const DONE = new Set(['home', 'charysh', 'teletskoye']);
+export const DONE = new Set(['home', 'charysh', 'teletskoye', 'kurai', 'belukha', 'yenisei', 'baikal']);
 const KEY = 'dn-look';
 /** `q` is how finely things are drawn: 0 low, 1 medium, 2 high. `on` is the new look, wherever a place has one. */
 export const look = { q: 2 as 0 | 1 | 2, on: true };
@@ -22,16 +22,36 @@ export const TONES: Record<Season, Tones> = {
   winter: { a: '#6e6348', b: '#a59772', earth: '#4b4232', fall: '#6a5238', birch: '#c9b98a', larch: '#8b7a55', bush: '#6a5545', bush2: '#7d6a55', heath: '#64463a', reed: '#a08d64', spruce: '#435c4a', leaves: 0.2 },
   spring: { a: '#4f5f2c', b: '#949048', earth: '#453a22', fall: '#7a5c30', birch: '#9ab84c', larch: '#8db455', bush: '#718a42', bush2: '#8a9a4c', heath: '#6e713e', reed: '#938a50', spruce: '#496a3c', leaves: 0.3 },
 };
+/** What one place does differently, in the season the story comes there: its own colours, stone, air and weather on the ground. */
+export interface Own { tones?: Partial<Tones>; stone?: [string, string]; /** Snow on the ground (the game calls it winter above 0.6). */ snow?: number;
+  /** 0..1: how far wind and sun have cleared the snow from open ground; stones lying about; how much the hollows are green while the rises are bare. */ bare?: number; till?: number; rise?: number;
+  /** Colour of the air by day, and how far one can see. */ top?: string; hor?: string; sun?: string; clear?: number;
+  /** Water: deep and shallow colour. */ deep?: string; shoal?: string }
+export const OWN: Record<string, Own> = {
+  // A dry, high, windy plain: straw and sage, grey gravel, larches in their first green, snow only on the mountains.
+  kurai: { tones: { a: '#8a7a45', b: '#cfae66', earth: '#77603f', fall: '#8a7048', larch: '#7f8f3e', bush: '#7f7a4c', bush2: '#a3935a', heath: '#8c8c66', reed: '#b09a5e', spruce: '#5f6f42', leaves: 0.15 }, stone: ['#5a4d40', '#94826a'], snow: 0.02, till: 0.45, rise: 0.8, top: '#2f6bb0', hor: '#c9d3d2', sun: '#ffe6b8', clear: 1.5, deep: '#1d5560', shoal: '#8c8a68' },
+  // Rock and ice above the last trees: grey schist with rust in it, stones left by the glacier, milky water under blue ice.
+  belukha: { tones: { a: '#75603f', b: '#a98c5c', earth: '#4d4338', fall: '#5f4c36', larch: '#8b6f4c', bush: '#6e4c3a', bush2: '#80604a', heath: '#6b4436', reed: '#a08d64', spruce: '#38564a', leaves: 0.1 }, stone: ['#3c3b42', '#9a938c'], snow: 0.8, bare: 0.62, till: 1, rise: 0.5, top: '#2459a0', hor: '#b9cfe2', sun: '#fff0d0', clear: 1.3, deep: '#2a6d7c', shoal: '#7fa6a4' },
+  // Dark, deep taiga in full summer, and red rocks standing in it.
+  yenisei: { tones: { a: '#3a5a26', b: '#7c8c38', earth: '#40351f', fall: '#7a5228', birch: '#78a035', larch: '#5f8a38', bush: '#3f6e2a', bush2: '#7d9236', heath: '#5c6a30', reed: '#8a9444', spruce: '#2f5c38', leaves: 0.25 }, stone: ['#69413a', '#cb9474'], rise: 0.35, top: '#3a74a8', hor: '#cfd0bc', sun: '#ffdf9e', clear: 1.1, deep: '#123c44', shoal: '#6a6a42' },
+  // Wind has the slopes bare and golden, the rock is orange with lichen, and the ice is clear down into the dark.
+  baikal: { tones: { a: '#94713a', b: '#dcb469', earth: '#6b5136', fall: '#8a6236', larch: '#a08258', bush: '#7c5a40', bush2: '#94724c', heath: '#845038', reed: '#c0a468', spruce: '#4a6048', leaves: 0.2 }, stone: ['#5a4034', '#c0946a'], snow: 0.72, bare: 0.8, till: 0.3, rise: 0.7, top: '#1f5cb0', hor: '#c2d9ea', sun: '#ffe9c0', clear: 1.9, deep: '#04303f', shoal: '#5f8f8c' },
+};
+export const own = (): Own => (isNew() && OWN[here.id]) || {};
 /** Uniforms only the new look reads. */
-export const N = { uEarth: { value: new Color() }, uFall: { value: new Color() }, uLeaves: { value: 0 } };
-export const palette = (s: Season) => ({ ...SEASONS[s], ...(isNew() ? TONES[s] : null) });
+export const N = { uEarth: { value: new Color() }, uFall: { value: new Color() }, uLeaves: { value: 0 }, uBare: { value: 0 }, uTill: { value: 0 }, uRise: { value: 0 }, uDeepC: { value: new Color() }, uShoalC: { value: new Color() } };
+export const tones = (s: Season): Tones => ({ ...TONES[s], ...own().tones });
+export function palette(s: Season) {
+  const o = own(); N.uBare.value = o.bare ?? 0; N.uTill.value = o.till ?? 0; N.uRise.value = o.rise ?? 0.25; N.uDeepC.value.set(o.deep ?? '#0b3a45'); N.uShoalC.value.set(o.shoal ?? '#5e6648');
+  return { ...SEASONS[s], ...(isNew() ? tones(s) : null), ...(o.snow !== undefined && (s === 'winter' || s === 'spring') ? { snow: o.snow } : null) };
+}
 
 const urls = import.meta.glob('./data/*.{webp,bin}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 export const url = (n: string) => urls[`./data/${n}`];
-type Name = 'bed' | 'broken' | 'turf' | 'litter' | 'clouds' | 'cliff_n' | 'cliff_m' | 'bark_c' | 'far';
+type Name = 'bed' | 'broken' | 'turf' | 'litter' | 'clouds' | 'cliff_n' | 'cliff_m' | 'bark_c' | 'far' | 'mount';
 export const pics = {} as Record<Name, Texture>;
 export async function loadPics() {
-  await Promise.all((['bed', 'broken', 'turf', 'litter', 'clouds', 'cliff_n', 'cliff_m', 'bark_c', 'far'] as Name[]).map(async (n) => {
+  await Promise.all((['bed', 'broken', 'turf', 'litter', 'clouds', 'cliff_n', 'cliff_m', 'bark_c', 'far', 'mount'] as Name[]).map(async (n) => {
     if (!url(n + '.webp')) return; const im = new Image(); im.src = url(n + '.webp'); await im.decode(); const t = new Texture(im); if (n !== 'cliff_n' && n !== 'cliff_m' && n !== 'far') t.wrapS = t.wrapT = RepeatWrapping; if (n === 'litter' || n === 'bark_c') t.colorSpace = SRGBColorSpace;
     if (n === 'clouds') { t.wrapT = 1001; t.generateMipmaps = false; t.minFilter = LinearFilter; } else t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 4; t.needsUpdate = true; pics[n] = t;
   }));
