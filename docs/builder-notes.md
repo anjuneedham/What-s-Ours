@@ -4,7 +4,7 @@ For whoever builds next: where things are, how to test, what is left.
 
 ## Where things are
 
-- `src/game/cast.ts`: the register, 78 people. `src/game/people.ts`: one body each, walking in and out, memory (`g.people`).
+- `src/game/cast.ts`: the register, 83 people (five of them only behind `?west=1`). `src/game/people.ts`: one body each, walking in and out, memory (`g.people`).
 - `src/game/village.ts`, `src/game/towns.ts`: the first settlement, on the river bend. `plan()` gives everybody a round for the hour, season and weather; `join()` holds the short jobs the player can do. It runs at home from chapter 9, and at the far places that have an entry in `camps.ts`.
 - `src/game/camps.ts`: everything about the far places' daily round (Charysh, Teletskoye, Kurai, Yenisei, Baikal here; Belukha, Chara, Lena, Batagay, Putorana in `camps-north.ts`, same shape): where things stand, each piece of work and what the player does in it, who does what in each part of the day, what they say, and the one thing there is to find out. It is data; the code that runs it is in `village.ts` under "the far places". See "Camps" below.
 - `src/game/journeys.ts`: the ten far places. All ten have an entry in `CAMPS`. `gather()` draws the tents of a camp in one go.
@@ -52,3 +52,20 @@ For whoever builds next: where things are, how to test, what is left.
 1. Better bodies for the new animals (`src/actors/small.ts`, and `bison` and `ibex` in `beast.ts`). The ones there now are simple stand-ins.
 2. The dunes at the Chara camp are drawn, not walked on: the ground under them is still flat, so sliding down is only a walk between two places. It needs real dunes in the terrain.
 3. The leads' own year at home: work that changes with the season and leaves something behind.
+
+## Chapters after 30 (switched off)
+
+Everything is in `src/game/west/`, behind one switch in `book.ts`: `ALWAYS`, or `?west=1` in the address. With it off there must be no sign of it anywhere: no button, no "Not yet", no note, no credit. What comes later is not written down in this repository. Ask the owner.
+
+- `book.ts`: the switch, the list of chapters, and what the save keeps (`save.west`). `at` is the chapter being played, `best` the last one finished, `have` what they carry, `seen` what they have noticed about people, `snap` what each chapter began with. `save.chapter` stays at 29 and `save.done` stays true, so nothing that counts years has to know. A save without the field is a save that has not begun.
+- `run.ts`: starts a chapter, like `story.start()`, and puts back what it began with if it is played again. Choices of these chapters are called `w_...`, and memories of the people at the edge have ids that begin with `edge`; both are put back too. A new group of people needs its own beginning added there.
+- `way.ts`: a place on the way. It stands in for `Trip` as `g.trip`, with `st.done` true, so that hunting, walking round water, wind and the map work. `SPOTS` are the named places (those with a name go on the map when somebody has been there), `BUILD` is what stands on them. It writes nothing to `save.lands`.
+- `kit.ts`: goods (small things that can be laid down), `rounds` (several things in any order; where they are is only shown after `late` seconds), `extras` (things nobody mentions), `listen`, `talk`, `drift` (moves the light; the clock is off in these chapters).
+- `swap.ts`: a swap. Two rows on a hide with a line between. `cost` is how hard their own things are to part with, `worth()` is what a thing is to them, today, given what has been noticed. **Neither is ever shown or said**: their thing slides nearer the line, their face changes, and they look at whoever needs something. It ends as `fair`, `kind` (too much, which worries them), `poor`, `snatch` or `none`, in `save.chose.w_swap`, and in what people remember. The words in it say "she": make that a term before a man does one.
+- `ch31.ts`, `ch32.ts`, `ch33.ts`: one file each. `s.pass()` leaves the game in a scene: call `s.play()` after it.
+
+To add a chapter: a line in `BOOK`, a file with a `Page`, and its name in `PAGES` in `run.ts`. To add a place: `PLACES` in `scripts/bake/relief.py`, then `python3 scripts/bake/relief.py <cache> <id>`, which leaves the other places as they are; then `regions.ts`, `look.ts`, `far.ts`, `RIMS` in `terrain.ts`, `RING` in `land.ts`, and `SPOTS` and `BUILD` in `way.ts`. Near the border of a place the ground people walk on can be higher than the ground that is drawn: keep scenes inside 580 metres.
+
+What they leave behind, so that a later chapter can use it: `w_fire` (bend, bank, out), `w_hide` (swap, take, leave), `w_swap`, `w_yiv` (say, quiet), `w_line` (cut, leave); `edge0` to `edge4` remember what was done for them, and `bend` people who was told.
+
+Test: `npm run build:single`, then `node scripts/playtest_west.cjs 0 <outdir>` and `1`. The two make different choices, before and during. `PATIENT=1` reads every line, for the time.

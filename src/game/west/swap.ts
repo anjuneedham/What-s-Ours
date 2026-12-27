@@ -21,8 +21,8 @@ export class Swap {
   readonly ours: Piece[]; readonly theirs: Piece[]; refused = false; over = false; private busy = 0; private tries = 0; private root = new Group(); private end!: (r: Result) => void; readonly done: Promise<Result>; private ids: string[] = [];
   constructor(private s: Story, readonly cfg: Terms) {
     const c = cfg, y = ground(c.at.x, c.at.z), row = (l: string[], z: number): Piece[] => l.map((id, i) => { const mesh = good(id), x = (i - (l.length - 1) / 2) * 0.86; mesh.castShadow = true; this.root.add(mesh); return { id, mesh, x, z: z + (z > 0 ? 0.6 : 0), over: false, home: z }; });
-    const w = Math.max(c.ours.length, 4) * 0.46 + 0.7, m = new Mold(), n = 9; for (let i = 0; i < n; i++) { const x0 = -w + (i * 2 * w) / n, x1 = x0 + (2 * w) / n; m.add(loft([[x0, 0.03 + 0.02 * noise(i, 1), 0, 0.02, 1.75 + 0.12 * noise(i * 1.3, 4)], [x1, 0.03 + 0.02 * noise(i + 1, 1), 0, 0.02, 1.75 + 0.12 * noise((i + 1) * 1.3, 4)]], 10, 'x'), (x, _y, z) => mix('#b08f64', '#8a6a45', 0.5 + noise(x * 1.3, z * 1.7) * 0.7)); }
-    m.add(loft([[-w + 0.1, 0.075, 0, 0.008, 0.022], [w - 0.1, 0.075, 0.01, 0.008, 0.022]], 6, 'x'), '#5a2c1c'); this.root.add(m.build(0.1)); this.root.position.set(c.at.x, y, c.at.z); this.ours = row(c.ours, 1.15); this.theirs = row(Object.keys(c.cost), -0.85); s.g.scene.add(this.root); s.marks.push(this.root);
+    const w = Math.max(c.ours.length, 4) * 0.46 + 0.7, m = new Mold(), n = 9; for (let i = 0; i < n; i++) { const x0 = -w + (i * 2 * w) / n, x1 = x0 + (2 * w) / n; m.add(loft([[x0, 0.03 + 0.02 * noise(i, 1), 0, 1.75 + 0.12 * noise(i * 1.3, 4), 0.02], [x1, 0.03 + 0.02 * noise(i + 1, 1), 0, 1.75 + 0.12 * noise((i + 1) * 1.3, 4), 0.02]], 10, 'z'), (x, _y, z) => mix('#b08f64', '#8a6a45', 0.5 + noise(x * 1.3, z * 1.7) * 0.7)); }
+    m.add(loft([[-w + 0.1, 0.075, 0, 0.022, 0.008], [w - 0.1, 0.075, 0.01, 0.022, 0.008]], 6, 'z'), '#5a2c1c'); this.root.add(m.build(0.1)); this.root.position.set(c.at.x, y, c.at.z); this.ours = row(c.ours, 1.15); this.theirs = row(Object.keys(c.cost), -0.85); s.g.scene.add(this.root); s.marks.push(this.root);
     this.done = new Promise((r) => (this.end = r)); this.asks(); s.every((dt) => this.step(dt));
   }
   private at(p: Piece): XZ { return { x: this.cfg.at.x + p.x, z: this.cfg.at.z + p.z }; }
@@ -58,4 +58,4 @@ export class Swap {
   }
 }
 /** Do one, from sitting down to getting up. */
-export async function swap(s: Story, c: Terms): Promise<Result> { const w = (s.swap = new Swap(s, c)); s.goal(`Make a swap with ${c.name}`, 'Touch what you want. Push over what you can spare. Then watch her hands'); const r = await w.done; s.swap = null; s.goal(''); return r; }
+export async function swap(s: Story, w: Swap): Promise<Result> { s.swap = w; s.goal(`Make a swap with ${w.cfg.name}`, 'Touch what you want. Push over what you can spare. Then watch her hands'); const r = await w.done; s.swap = null; s.goal(''); return r; }
