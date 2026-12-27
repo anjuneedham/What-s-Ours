@@ -1,4 +1,5 @@
 import { Burn } from './burn';
+import { Gap } from './gap';
 import { Hunts } from './hunts';
 import { Hurt } from './hurt';
 import { Body } from './body';
@@ -43,7 +44,7 @@ const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
   scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
-  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; gap = new Gap(this); life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
@@ -374,7 +375,7 @@ export class Game {
         const a = this.asking; if (a && this.input.is('use')) { if (this.input.hit('use')) this.askT = 0.001; if (this.askT > 0) { this.askT += a.hold ? dt / a.hold : 1; if (this.askT >= 1) { this.askT = 0; a.run(); } } } else this.askT = 0;
         this.me.pose.reach = this.askT > 0 && !!a?.hold;
       } else this.me.pose.reach = false;
-      this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.story.update(dt);
+      this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.gap.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
     this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();

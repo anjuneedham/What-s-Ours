@@ -50,6 +50,7 @@ export function cleanSave(v: unknown): Save {
   const inv = rec(o.inv); for (const k of Object.keys(s.inv) as (keyof Save['inv'])[]) s.inv[k] = Math.floor(num(inv[k], 0, 999));
   s.notes = ids(o.notes, (x) => Object.hasOwn(NOTES, x)); s.wonders = ids(o.wonders, (x) => Object.hasOwn(WONDERS, x)); s.places = ids(o.places, (x) => /^\w+$/.test(x)); s.gifts = ids(o.gifts, (x) => /^\w+$/.test(x)); s.cairns = ints(o.cairns);
   s.clues = ids(o.clues, (x) => Object.hasOwn(CLUES, x)); for (const [k, x] of Object.entries(rec(o.chose)).slice(0, 60)) if (/^\w{1,30}$/.test(k) && typeof x === 'string' && /^\w{1,30}$/.test(x)) s.chose[k] = x;
+  { const h = ints(o.his), p = ints(o.gap); if (h.length) s.his = h; if (p.length === 2) s.gap = [p[0], p[1]]; }
   s.land = typeof o.land === 'string' && Object.hasOwn(REGIONS, o.land) ? o.land : '';
   const l = rec(o.lands); for (const id of Object.keys(REGIONS)) if (l[id]) { const q = rec(l[id]); s.lands[id] = { step: Math.floor(num(q.step, 0, 20)), done: q.done === true, seen: q.seen === true, finds: ints(q.finds), stones: ints(q.stones), signs: Math.floor(num(q.signs, 0, 20)), ...(q.old === 'slain' || q.old === 'spared' ? { old: q.old } : {}) }; }
   return s;
