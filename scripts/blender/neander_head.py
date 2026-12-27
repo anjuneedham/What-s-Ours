@@ -2,7 +2,7 @@
 import denny_head as D
 from denny_head import *
 BOY = H['bodies']['boy']; softer = D.young; be_ = pt(BOY['hair']['@eyes']['p']); be_ = be_[be_[:, 0] > 0]; BE = np.array([0, (be_[:, 1].min() + be_[:, 1].max()) / 2, be_[:, 2].max()])
-D.GROW = GROW = 1.05; D.LONG = LONG = .02; D.DROP = DROP = -LONG * (-.012 - MOUTH)
+D.GROW = GROW = 1.05 - .03 * OLD; D.LONG = LONG = .02 - .045 * OLD; D.DROP = DROP = -LONG * (-.012 - MOUTH)
 D.TINT.update(skin='#c99a78', flush='#c4644a', red=1.35, pale='#dcb08c', socket='#a26a52', freckle='#8d4e2c', dots=.75, many=.12, full=.84, cover=1.22, hairs=1150, start=(-.16, .28), seam=.0019, lip='#ac6b55', lip2='#b97361', part='#5a2a22', brow='#451c0c', by=.0192, bh=1.5, arch=.55, lash='#4a2412', rim='#80483a', scalp='#4d2110', hands='#b3785a', iris='#4b4a2c', iris2='#8f8a4e')
 def blend(p):
     """Some of the base's boy in the jaw, nose and skull, none of him round the eyes or mouth, where her lids and lips are better."""
@@ -21,6 +21,7 @@ def young(p):
     d[:, 2] += face * .0020 * g_((ax, 0, .020), (v, MOUTH - DROP + .0035, .0040))   # the upper lip turned a little to the light
     # the middle of the face forward, cheeks swept back from it, chin slipping away under the lip
     d[:, 2] += face * (.0034 * g_((ax, 0, .036), (v, -.042, .022)) - .0022 * g_((ax, .046, .014), (v, -.028, .016)) - .0088 * g_((ax, 0, .028), (v, -.103, .017))); d[:, 0] += x * face * (.05 * g_((v, MOUTH, .016)) * smooth(.034, .024, ax)); d[:, 0] += s * .0030 * smooth(.02, .05, ax) * g_((v, -.082, .022)) * smooth(-.01, .03, z)
+    d[:, 2] += OLD * face * (.0016 * g_((v - arch, 0, .012)) * bar + .0016 * g_((ax, 0, .012), (v, -.016, .016)) + .0022 * g_((ax, 0, .022), (v, -.100, .015)) - .0016 * g_((ax, .040, .015), (v, -.048, .018))); d[:, 0] += s * OLD * .0030 * smooth(.02, .05, ax) * g_((v, -.085, .024)) * smooth(-.03, .02, z)
     return p + d
 _h = D.hairline; D.hairline = lambda p: _h(p) + .0032 * noise(p[:, 0] * 62 + 9, p[:, 2] * 62, seed=18) + .0016 * noise(p[:, 0] * 170, p[:, 2] * 170, seed=19)
 def dots(x, y, z, cell=.0031):   # round ones, of different sizes, thrown at random

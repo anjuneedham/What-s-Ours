@@ -52,8 +52,8 @@ export class People {
   /** On foot, and then they are there. */
   async go(h: Hunter, to: XZ, run?: number, long = 14, stop?: () => boolean) { const g = this.g, t = g.clockwork; h.pose.sit = false; h.face = null; await g.story.until(() => { if (stop?.()) return true; h.goal = h.dist(to) > 0.9 ? { ...this.step(h, 1 / 30, to), r: 0.7, run } : null; return !h.goal || g.clockwork - t > long; }); if (!stop?.()) h.goal = null; }
   /** One of them on the other's back. */
-  ride(a: Hunter, b: Hunter) { this.off(a); this.slide(a); this.up.push([a, b]); a.goal = null; a.face = null; a.pose = {}; b.pose = { carry: true }; }
-  off(a: Hunter, side = 1.1) { const u = this.up.find((q) => q[0] === a); if (!u) return; this.up = this.up.filter((q) => q !== u); const b = u[1]; b.pose.carry = false; this.place2(a, { x: b.pos.x + Math.cos(b.yaw) * side, z: b.pos.z - Math.sin(b.yaw) * side }, b.yaw); }
+  ride(a: Hunter, b: Hunter) { this.off(a); this.slide(a); this.up.push([a, b]); a.goal = null; a.face = null; a.pose = {}; b.pose = { carry: true, load: true }; }
+  off(a: Hunter, side = 1.1) { const u = this.up.find((q) => q[0] === a); if (!u) return; this.up = this.up.filter((q) => q !== u); const b = u[1]; b.pose.carry = b.pose.load = false; this.place2(a, { x: b.pos.x + Math.cos(b.yaw) * side, z: b.pos.z - Math.sin(b.yaw) * side }, b.yaw); }
   private slide(a: Hunter) { this.ease.set(a, { x: a.pos.x, y: a.model.root.position.y, z: a.pos.z, k: 0 }); }
   /** Set down here, or helped up on to it, over about a second. */
   place2(a: Hunter, p: XZ, yaw: number) { this.slide(a); a.put(p.x, p.z, yaw); this.ground(a, 0, a.pos.y); }

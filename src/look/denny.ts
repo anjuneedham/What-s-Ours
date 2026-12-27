@@ -1,9 +1,10 @@
-import { BufferAttribute, CanvasTexture, DoubleSide, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3, type BufferGeometry, type Object3D } from 'three';
-import { rng, smooth } from '../core/math';
+import { BufferAttribute, DoubleSide, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, SkinnedMesh, SRGBColorSpace, Texture, Vector2, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { smooth } from '../core/math';
 import { mix } from '../actors/mold';
 import { Rig, geometry, open, read, shells, type Pack } from './rig';
 import { tex } from './shade';
-import { pelt } from './wolf';
+import { pelt } from './pelt';
+import { strands } from './strands';
 import hers from './data/denny.bin?url';
 import his from './data/neander.bin?url';
 import lashUrl from '../actors/data/lash.webp?url';
@@ -16,11 +17,6 @@ function flesh(m: MeshStandardMaterial) {
       outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.018,.007,.004)*smoothstep(-.4,.05,nl)*smoothstep(.45,.05,nl)+diffuseColor.rgb*vec3(1.1,.62,.45)*rm*.35*reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.03));\n#include <opaque_fragment>`); }; return m;
 }
 function morphs(g: BufferGeometry, p: Pack, pre: string) { g.morphAttributes.position = (p.faces as string[]).map((k) => { const q = read(p, pre + k), f = new Float32Array(q.length); for (let i = 0; i < f.length; i++) f[i] = q[i] / 160000; return new BufferAttribute(f, 3); }); g.morphTargetsRelative = true; return g; }
-/** Fine strands, eight to a sheet: five full ribbons, three sparse wisps. Painted here, so they cost no file. */
-function strands() {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!, r = rng(4); g.lineCap = 'round'; const w = S / 8; for (let k = 0; k < 8; k++) { const n = k < 5 ? 46 : 9; g.save(); g.beginPath(); g.rect(k * w + 1, 0, w - 2, S); g.clip(); for (let i = 0; i < n; i++) { const x = k * w + w * (0.5 + (r() - 0.5) * 0.86 * (0.6 + 0.4 * r())), a = r() < 0.5 ? 0 : r() * 0.12, b = 0.6 + r() * 0.4, d = (r() - 0.5) * w * 0.3, l = 120 + r() * 135; for (let q = 0; q < 14; q++) { const t0 = a + (b - a) * (q / 14), t1 = a + (b - a) * ((q + 1.15) / 14), f = Math.sin(Math.min(1, (q + 0.7) / 3) * 1.57) * Math.min(1, (14 - q) / 4), X = (t: number) => x + d * t * t + Math.sin(t * 7 + i) * 1.6; g.strokeStyle = `rgba(${l},${l},${l},${0.85 * f})`; g.lineWidth = (k < 5 ? 1.9 : 1.5) * (1 - t0 * 0.5); g.beginPath(); g.moveTo(X(t0), t0 * S); g.lineTo(X(t1), t1 * S); g.stroke(); } } g.restore(); }
-  const t = new CanvasTexture(c); t.flipY = false; t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
-}
 function loose(rig: Rig, p: Pack) {
   const [R, G, B] = (p.hair as number[]) ?? [0.105, 0.05, 0.026], g = geometry(p, 'k_'), s = read(p, 'k_sh'), c = new Float32Array(s.length * 3); for (let i = 0; i < s.length; i++) { const k = s[i] / 127; c.set([R * k, G * k * k ** 0.1, B * k], i * 3); } g.setAttribute('color', new BufferAttribute(c, 3)); const m = new MeshPhysicalMaterial({ map: strands(), vertexColors: true, transparent: true, alphaTest: 0.03, depthWrite: false, side: DoubleSide, roughness: 0.7, specularIntensity: 0.35 }); m.customProgramCacheKey = () => 'look-hair';
   // Light slides along hair instead of glinting off it, and comes through at the edges.

@@ -2,8 +2,9 @@
 import { ACESFilmicToneMapping, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer, Vector3 } from 'three';
 import { BeastModel, type Kind } from './actors/beast';
 import { GROW, HumanModel, type Look } from './actors/human';
+import { loadLeads } from './actors/lead';
 import { loadPeople } from './actors/people';
-await loadPeople();
+await Promise.all([loadPeople(), loadLeads()]);
 const q = new URLSearchParams(location.search);
 const r = new WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap; document.body.append(r.domElement);
 const s = new Scene(); s.background = new Color('#a9bcc0');

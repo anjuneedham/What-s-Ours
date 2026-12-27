@@ -3,14 +3,18 @@ import { AnimationClip, AnimationMixer, Bone, BufferAttribute, BufferGeometry, D
 type Ref = [number, number, string];
 export interface Pack { s: number; bones: string[]; par: number[]; joints: [number, number, number][]; clips: Record<string, { n: number; fps: number; speed: number; dur: number }>; a: Record<string, Ref>; raw: ArrayBuffer; at: number; [k: string]: unknown }
 const KIND = { i2: Int16Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array, f4: Float32Array, u4: Uint32Array } as const;
+/** Out of the page itself where everything is one file: nothing is asked of any server. */
+async function blob(url: string) { if (!url.startsWith('data:')) return (await fetch(url)).blob(); const b = atob(url.slice(url.indexOf(',') + 1)), z = new Uint8Array(b.length); for (let i = 0; i < z.length; i++) z[i] = b.charCodeAt(i); return new Blob([z]); }
 /** Files written by scripts/blender/pack.py. */
 export async function open(url: string): Promise<Pack> {
-  const z = new Response((await fetch(url)).body!.pipeThrough(new DecompressionStream('gzip'))), raw = await z.arrayBuffer(), n = new DataView(raw).getUint32(0, true); return { ...JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))), raw, at: 4 + n } as Pack;
+  const z = new Response((await blob(url)).stream().pipeThrough(new DecompressionStream('gzip'))), raw = await z.arrayBuffer(), n = new DataView(raw).getUint32(0, true); return { ...JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))), raw, at: 4 + n } as Pack;
 }
 export const read = (p: Pack, k: string) => { const [o, n, t] = p.a[k]; return new KIND[t as keyof typeof KIND](p.raw, p.at + o, n); };
+/** Index lists are packed as steps from the triangle before (scripts/look/light.mjs). */
+export function steps(p: Pack, k: string) { const s = read(p, k) as Uint16Array; if (!p.d) return s; const a = s.slice(); for (let i = 0; i < a.length; i++) a[i] += i % 3 ? a[i - 1] : i ? a[i - 3] : 0; return a; }
 export function geometry(p: Pack, pre = '') {
   const g = new BufferGeometry(), a = (k: string) => read(p, pre + k), q = a('p'), f = new Float32Array(q.length); for (let i = 0; i < f.length; i++) f[i] = q[i] / p.s;
-  g.setAttribute('position', new BufferAttribute(f, 3)); g.setAttribute('normal', new BufferAttribute(a('n'), 3, true)); g.setAttribute('uv', new BufferAttribute(a('uv'), 2, true)); g.setAttribute('skinIndex', new BufferAttribute(a('bi'), 4)); g.setAttribute('skinWeight', new BufferAttribute(a('bw'), 4, true)); g.setIndex(new BufferAttribute(a('i'), 1));
+  g.setAttribute('position', new BufferAttribute(f, 3)); g.setAttribute('normal', new BufferAttribute(a('n'), 3, true)); g.setAttribute('uv', new BufferAttribute(a('uv'), 2, true)); g.setAttribute('skinIndex', new BufferAttribute(a('bi'), 4)); g.setAttribute('skinWeight', new BufferAttribute(a('bw'), 4, true)); g.setIndex(new BufferAttribute(steps(p, pre + 'i'), 1));
   if (p.a[pre + 'fur']) { g.setAttribute('aL', new BufferAttribute(a('fur'), 1, true)); g.setAttribute('aD', new BufferAttribute(a('fl'), 3, true)); } return g;
 }
 /** The same skin again and again, a little further out each time: only triangles that carry hair. */

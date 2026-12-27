@@ -68,7 +68,7 @@ export class Hunter {
     const up = (dx * gx + dz * gz) / m; if (up > 0) { p.x -= (gx / m) * up; p.z -= (gz / m) * up; }
   }
   /** Swap in an older body, keeping the actor. */
-  grow(look: Look, g: Game) { if (look === this.look) return; g.scene.remove(this.model.root); this.look = look; this.model = new HumanModel(look); g.scene.add(this.model.root); this.sync(); }
+  grow(look: Look, g: Game, again = false) { if (look === this.look && !again) return; const old = this.model; g.scene.remove(old.root); this.look = look; this.model = new HumanModel(look); old.handOn(this.model); g.scene.add(this.model.root); this.sync(); }
   revive(hp = 45) { this.down = false; this.hp = Math.max(this.hp, hp); this.safeT = 2; }
 
   update(dt: number, g: Game) {
@@ -88,7 +88,7 @@ export class Hunter {
     const y0 = this.pos.y; this.pos.y = this.deck ? 0.2 : Math.max(ground(this.pos.x, this.pos.z), -0.55); if (this.air > 0) { this.air += y0 - this.pos.y; if (this.air <= 0) this.land(g); }
     if (this.down && !this.crowd) { this.downT += dt; if (this !== g.me && !g.me.down && this.downT > 9) this.revive(40); }
     const p = this.pose, m = this.model;
-    p.aim = this.aiming && this.throwT > 0.4; p.throwT = this.throwT; p.jabT = this.jabT; p.dodgeT = this.dodgeT; p.swim = this.swim; p.down = this.down; p.stagger = this.staggerT > 0; p.crouch = this.crouch && !this.down; p.torch = this.torch > 0; if (this.torch > 0) { this.torch -= dt; const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } p.pitch = this.aimPitch; p.hop = this.hop ? clamp(0.5 - this.fly / 10.2) : undefined; p.landed = this.landT;
+    p.aim = this.aiming && this.throwT > 0.4; p.throwT = this.throwT; p.jabT = this.jabT; p.dodgeT = this.dodgeT; p.swim = this.swim; p.deck = this.deck; p.down = this.down; p.stagger = this.staggerT > 0; p.crouch = this.crouch && !this.down; p.torch = this.torch > 0; if (this.torch > 0) { this.torch -= dt; const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } p.pitch = this.aimPitch; p.hop = this.hop ? clamp(0.5 - this.fly / 10.2) : undefined; p.landed = this.landT;
     const has = this.armed === 'spear' && this.spears > 0;
     m.spearHand.visible = has && this.drawn && this.throwT > 0.45 && !p.sit && !p.swim; m.spearWrap.visible = has && (!this.drawn || this.spears > 1 || !!p.sit || !!p.swim);
     this.sync(); m.animate(dt, this.busy ? 0 : this.speed, p);
