@@ -2,7 +2,8 @@ import { Vector3 } from 'three';
 import { clamp, damp, turnTo, wrapAngle } from '../core/math';
 import { audio } from '../core/audio';
 import type { Game } from '../game/game';
-import { DEEP, LIMIT, REG, bed, ground } from '../world/terrain';
+import { DEEP, REG, bed, ground } from '../world/terrain';
+import { edge } from '../game/gap';
 import { HumanModel, type Look, type Pose } from './human';
 import type { Animal } from './animal';
 
@@ -80,7 +81,7 @@ export class Hunter {
     this.landT += dt; if (this.hopIn >= 0 && (this.hopIn -= dt) < 0) this.jump();
     if (this !== g.me || g.auto) this.think(dt, g);
     else if (this.busy) this.speed = damp(this.speed, 0, 9, dt);
-    this.bar(x0, z0); this.pos.x = clamp(this.pos.x, -LIMIT, LIMIT); this.pos.z = clamp(this.pos.z, -LIMIT, LIMIT);
+    this.bar(x0, z0); edge(this.pos);
     if (!this.crowd) this.inCave = g.flora.collide(this.pos, 0.36, this.hop ? this.air : 0);
     // Off the ground you keep your height: a bank falls away under you, or comes up to meet you.
     this.swim = !this.crowd && !this.deck && !!REG && !REG.ice && this.air <= 0 && bed(this.pos.x, this.pos.z) < (this.swim ? -1 : -1.15); if (this.swim) this.aiming = this.crouch = false;

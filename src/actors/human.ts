@@ -61,7 +61,7 @@ export class HumanModel {
       Object.assign(j, { ['arm' + S]: arm, ['fore' + S]: fore, ['leg' + S]: leg, ['shin' + S]: shin });
     }
     const sk = new Skeleton(bones, inv), ball0 = new Sphere(new Vector3(0, 0.85, 0), 1.7), put = (g: BufferGeometry, m: Material, shadow = true) => { const s = new SkinnedMesh(g, m); s.bind(sk, new Matrix4()); s.boundingSphere = ball0; s.castShadow = shadow; s.receiveShadow = true; body.add(s); return s; };
-    const drift = L.base ? 0 : Math.round((0.12 + r() * 0.62) * 8) / 8; this.face = put(bodyGeo(base, drift), skinMat(base, L.skin, !!L.ochre, L.beard && L.height < 1.68, L.hair));
+    const drift = L.base ? 0 : 0.12 + r() * 0.62; this.face = put(bodyGeo(base, drift, L.seed), skinMat(base, L.skin, !!L.ochre, L.beard && L.height < 1.68, L.hair));
     const on = clothe(base, L), W0 = wear(L); put(on.cloth, clothMat(W0.paint)); if (on.fur) thin(put(on.fur, coat(), false));
     const styles = Object.keys(B.hair).filter((h) => !h.startsWith('@')), style = L.style && B.hair[L.style] ? L.style : L.tied ? styles.find((s) => s.startsWith('ponytail')) ?? styles[1] : styles[Math.floor(r() * styles.length)];
     const sx = L.female ? 'f' : 'm'; if (!W0.hood) { put(hairGeo(base, style), hairMat(style, L.hair)); if (L.hairLen) put(maneGeo(base, L.hair, L.tied ? 0.09 : L.hairLen, L.tied ? 0.2 : L.female ? 0.6 : 0.95, L.seed, !L.female), furMat()); }
