@@ -4,7 +4,7 @@ import { clamp, damp, lerp, noise, rng, smooth } from '../core/math';
 import { coat, furred, thin } from './fur';
 import { Mold, ball, loft, mix, skin, spike, type Paint, type Ring } from './mold';
 
-export type Kind = 'wolf' | 'hyena' | 'cat' | 'deer' | 'moose' | 'mammoth' | 'calf' | 'bear' | 'lion' | 'horse' | 'rhino';
+export type Kind = 'wolf' | 'hyena' | 'cat' | 'deer' | 'moose' | 'mammoth' | 'calf' | 'bear' | 'lion' | 'horse' | 'rhino' | 'bison' | 'ibex';
 export interface Stats { hp: number; walk: number; run: number; head: number; body: number; len: number; meat: number; name: string }
 export const STATS: Record<Kind, Stats> = {
   wolf: { hp: 90, walk: 1.5, run: 7.4, head: 0.24, body: 0.36, len: 0.4, meat: 1, name: 'Wolf' },
@@ -16,6 +16,8 @@ export const STATS: Record<Kind, Stats> = {
   lion: { hp: 210, walk: 1.7, run: 8.4, head: 0.36, body: 0.54, len: 0.58, meat: 2, name: 'Cave lion' },
   horse: { hp: 66, walk: 1.4, run: 9, head: 0.29, body: 0.5, len: 0.55, meat: 4, name: 'Steppe horse' },
   rhino: { hp: 832, walk: 1.3, run: 8, head: 0.6, body: 1.1, len: 1.0, meat: 7, name: 'Elasmotherium' },
+  bison: { hp: 190, walk: 1.1, run: 7.8, head: 0.42, body: 0.72, len: 0.75, meat: 6, name: 'Steppe bison' },
+  ibex: { hp: 58, walk: 1.1, run: 7.6, head: 0.27, body: 0.42, len: 0.42, meat: 3, name: 'Ibex' },
   mammoth: { hp: 1e9, walk: 1.5, run: 7.2, head: 0.95, body: 1.6, len: 1.3, meat: 0, name: 'Steppe mammoth' },
   calf: { hp: 1e9, walk: 1.5, run: 5, head: 0.4, body: 0.7, len: 0.55, meat: 0, name: 'Calf' },
 };
@@ -46,6 +48,8 @@ const HAIR: Record<Exclude<Kind, 'calf'>, { f: Hair; scale: number }> = {
   moose: { scale: 0.8, f: (w, _x, _y, _z, u, up) => (w === 'torso' ? [0.032 + 0.06 * smooth(0.55, 0.85, u) * smooth(-0.2, 0.8, up), 4, 0.5] : w === 'neck' ? [0.055 + 0.09 * smooth(-0.2, -0.8, up), 4, 0.5] : w === 'head' ? [u < 0.3 ? 0.03 : 0.012, 0, 0.3] : w === 'tail' ? [0.03, 0, 0.3] : [0.02 * smooth(0.6, 0.1, u) + 0.008, 0, 0.4]) },
   horse: { scale: 1.2, f: (w, x, _y, _z, u, up) => (w === 'torso' ? [0.013 + (up < -0.5 ? 0.014 : 0), 0, 0.3] : w === 'neck' ? [0.012 + 0.11 * ridge(x, up, 0.035), ridge(x, up, 0.05) > 0.05 ? 5 : 0, 0.1] : w === 'head' ? [u < 0.18 && up > 0.5 ? 0.06 : 0.006, 0, 0.2] : w === 'tail' ? [0.03 + 0.05 * u, 0, 0.1] : [0.007 + 0.022 * smooth(0.78, 0.88, u) * smooth(1, 0.92, u), 0, 0.2]) },
   rhino: { scale: 0.55, f: (w, x, _y, _z, u, up) => (w === 'torso' ? [0.075 + 0.05 * smooth(0, -0.6, up) + 0.06 * ridge(x, up, 0.3) * smooth(0.4, 0.75, u), 4, 0.5] : w === 'neck' ? [0.11, 4, 0.5] : w === 'head' ? [u < 0.35 ? 0.05 : 0.014, 0, 0.4] : w === 'tail' ? [u > 0.6 ? 0.1 : 0.03, 0, 0.3] : [0.05 * smooth(0.8, 0.3, u) + 0.01, 0, 0.3]) },
+  bison: { scale: 0.75, f: (w, _x, _y, _z, u, up) => (w === 'torso' ? [0.02 + 0.09 * smooth(0.5, 0.8, u), u > 0.55 ? 4 : 0, 0.5] : w === 'neck' ? [0.1 + 0.08 * smooth(-0.1, -0.8, up), 4, 0.5] : w === 'head' ? [u < 0.45 ? 0.08 : 0.02, 4, 0.3] : w === 'tail' ? [u > 0.7 ? 0.08 : 0.012, 0, 0.2] : [0.06 * smooth(0.6, 0.1, u) + 0.008, 0, 0.3]) },
+  ibex: { scale: 1.2, f: (w, _x, _y, _z, u, up) => (w === 'torso' ? [0.022, 0, 0.5] : w === 'neck' ? [0.03, 4, 0.5] : w === 'head' ? [u > 0.5 && up < -0.5 ? 0.05 : 0.007, 0, 0.3] : w === 'tail' ? [0.025, 0, 0.4] : [0.008, 0, 0.3]) },
   mammoth: { scale: 0.36, f: (w, _x, _y, _z, u, up) => (w === 'torso' ? [0.2 + 0.16 * smooth(0.3, -0.7, up), 4, 0.6] : w === 'neck' ? [0.24, 4, 0.6] : w === 'head' ? [0.05 + 0.2 * smooth(0.55, 0.95, up) * smooth(0.9, 0.5, u), 4, 0.6] : w === 'tail' ? [0.07, 0, 0.4] : w === 'trunk' ? [0.035, 0, 0.4] : [0.16 * smooth(0.95, 0.5, u) + 0.03, 4, 0.4]) },
 };
 /** Built once per kind and seed; the skeleton is each animal's own. */
@@ -89,7 +93,7 @@ export class BeastModel {
         else if (l.front) R = [[-side * q * 1.1, H * 0.3, 0, q * 0.3, q * 0.6], [-side * q * 0.75, H * 0.2, 0, q * 1.1, q * 1.7], [-side * q * 0.3, 0, 0, q * 1.3, q * 1.95], [0, -uL * 0.5, 0.01, q * 0.95, q * 1.3], [0, -uL * 0.9, 0.01, q * 0.66, q * 0.78], [0, -uL - H * 0.02, 0.012, q * 0.72, q * 0.84], [0, -uL - H * 0.1, 0.004, q * 0.55, q * 0.62], [0, -uL - H * 0.3, 0, q * 0.46, q * 0.54], [0, -uL - H * 0.4, -0.004, q * 0.56, q * 0.66], [0, -uL - H * 0.455, foot * 0.28, q * 0.68, foot * 0.36], [0, -uL - H * 0.49, foot * 0.42, q * 0.8, foot * 0.46], [0, -uL - H * 0.503, foot * 0.42, q * 0.74, foot * 0.44]];
         else R = [[-side * q * 1.1, H * 0.27, 0.02, q * 0.3, q * 0.7], [-side * q * 0.7, H * 0.18, 0.02, q * 1.15, q * 2], [-side * q * 0.3, 0, 0.02, q * 1.5, q * 2.45], [0, -uL * 0.45, 0.03, q * 1.15, q * 1.75], [0, -uL * 0.85, 0.0, q * 0.74, q * 1.05], [0, -uL - H * 0.05, -H * 0.05, q * 0.6, q * 0.82], [0, -uL - H * 0.13, -H * 0.092, q * 0.56, q * 0.74], [0, -uL - H * 0.2, -H * 0.076, q * 0.48, q * 0.56], [0, -uL - H * 0.32, -H * 0.048, q * 0.45, q * 0.52], [0, -uL - H * 0.41, -H * 0.03, q * 0.55, q * 0.66], [0, -uL - H * 0.46, foot * 0.14, q * 0.68, foot * 0.36], [0, -uL - H * 0.492, foot * 0.28, q * 0.8, foot * 0.46], [0, -uL - H * 0.505, foot * 0.28, q * 0.74, foot * 0.44]];
         flesh(R, 2, big ? 14 : 12, b0, (x, y, z) => { const c = (P as (x: number, y: number, z: number) => Color)(x, y > -uL ? y : y + uL, z); return y > 0 && !big ? c.lerp((sh.paint as (x: number, y: number, z: number) => Color)(x, y, z), smooth(0, H * 0.2, y)) : c; }, 'leg', (_x, y) => { const a = smooth(H * 0.02, H * 0.26, y) * 0.8, k1 = smooth(-uL + H * 0.07, -uL - H * 0.05, y), k2 = smooth(-uL - fL + H * 0.05, -uL - fL - H * 0.02, y); return [[B, a, 0], [b0, (1 - a) * (1 - k1), 0], [b1, k1 * (1 - k2), 0], [b2, k2, 0]]; });
-        const m = new Mold(), hoof = like === 'deer' || like === 'moose' || like === 'horse', base = -H * 0.505 + fL; if (big) for (let e = -1; e < 2; e++) m.add(ball(e * q * 0.42, base + 0.05, q * 0.82, q * 0.2, q * 0.17, q * 0.12, 7), '#8a7c68'); else if (hoof) m.add(loft([[0, base + H * 0.045, foot * 0.36, q * 0.66, foot * 0.36], [0, base + 0.002, foot * 0.46, q * 0.86, foot * 0.5]], 10), '#1c1512'); else for (let e = -1.5; e < 2; e++) { m.add(ball(e * q * 0.36, base + q * 0.24, foot * (l.front ? 0.78 : 0.64) - Math.abs(e) * q * 0.14, q * 0.21, q * 0.24, q * 0.36, 7), mix('#3a2c20', '#a08a68', like === 'bear' || like === 'rhino' ? 0.15 : 0.55).getStyle()); if (like === 'bear') m.add(spike([e * q * 0.36, base + q * 0.24, foot * 0.92], [e * q * 0.38, base + 0.01, foot * 1.16], 0.012), '#cbb894'); }
+        const m = new Mold(), hoof = like === 'deer' || like === 'moose' || like === 'horse' || like === 'bison' || like === 'ibex', base = -H * 0.505 + fL; if (big) for (let e = -1; e < 2; e++) m.add(ball(e * q * 0.42, base + 0.05, q * 0.82, q * 0.2, q * 0.17, q * 0.12, 7), '#8a7c68'); else if (hoof) m.add(loft([[0, base + H * 0.045, foot * 0.36, q * 0.66, foot * 0.36], [0, base + 0.002, foot * 0.46, q * 0.86, foot * 0.5]], 10), '#1c1512'); else for (let e = -1.5; e < 2; e++) { m.add(ball(e * q * 0.36, base + q * 0.24, foot * (l.front ? 0.78 : 0.64) - Math.abs(e) * q * 0.14, q * 0.21, q * 0.24, q * 0.36, 7), mix('#3a2c20', '#a08a68', like === 'bear' || like === 'rhino' ? 0.15 : 0.55).getStyle()); if (like === 'bear') m.add(spike([e * q * 0.36, base + q * 0.24, foot * 0.92], [e * q * 0.38, base + 0.01, foot * 1.16], 0.012), '#cbb894'); }
         m.parts.length && this.solid(m, b2);
       });
       const x = new Mold(); this.extras(x, r); if (x.parts.length) this.solid(x, B); const h = new Mold(); this.headExtras(h); this.solid(h, Hd); const jm = new Mold(); this.makeJaw(jm); this.solid(jm, Jw);
@@ -137,6 +141,10 @@ export class BeastModel {
         m.add(ball(0, 0.27, 0.3, 0.17, 0.12, 0.2, 10), '#3b2c22'); m.add(loft([[0, 0.28, 0.3, 0.155, 0.17], [0, 0.55, 0.37, 0.12, 0.13], [0, 0.95, 0.53, 0.085, 0.09], [0, 1.35, 0.78, 0.045, 0.05], [0, 1.62, 1.02, 0.008]], 12), (_x, y) => mix('#2e241d', '#8f7a5c', clamp(y / 1.6) + noise(y * 16, 3) * 0.12));
         break;
       }
+      case 'bison': eye(0.125, 0.06, 0.16, 0.021, '#1c110b'); ear(0.14, 0.09, -0.02, 0.1, 0.045, '#3a281c', 2.2); m.add(ball(0, -0.03, 0.46, 0.075, 0.06, 0.04, 9), '#17100c');
+        for (const q of [-1, 1]) m.add(loft([[q * 0.11, 0.13, -0.01, 0.06], [q * 0.27, 0.14, 0.0, 0.052], [q * 0.4, 0.22, 0.03, 0.036], [q * 0.44, 0.35, 0.05, 0.008]], 8), (x) => mix('#6b5d4c', '#1d1713', Math.abs(x) * 2.4 - 0.2)); break;
+      case 'ibex': eye(0.05, 0.05, 0.09, 0.015, '#b98f3a'); ear(0.05, 0.05, -0.03, 0.09, 0.028, '#8a7152', 1.6); m.add(ball(0, 0.0, 0.29, 0.026, 0.02, 0.02, 8), '#2a1f18');
+        for (const q of [-1, 1]) { const R: Ring[] = []; for (let i = 0; i <= 9; i++) { const a = (i / 9) * 2.5; R.push([q * (0.03 + i * 0.013), 0.08 + Math.sin(a) * 0.34, 0.33 * Math.cos(a) - 0.33, lerp(0.036, 0.008, i / 9) * (i % 2 ? 1.14 : 1)]); } m.add(loft(R, 7), (x, y) => mix('#5d4f3d', '#8d7c62', 0.5 + noise(x * 30, y * 26) * 0.5)); } break;
       case 'deer': eye(0.052, 0.045, 0.1, 0.017, '#2a1a10'); ear(0.055, 0.08, -0.01, 0.15, 0.038, '#8a6242', 1.2); m.add(ball(0, 0.0, 0.33, 0.028, 0.022, 0.02, 8), '#1a1310');
         for (const q of [-1, 1]) { const c = '#a78a62'; m.add(loft([[q * 0.035, 0.09, 0, 0.018], [q * 0.12, 0.28, -0.1, 0.017], [q * 0.24, 0.52, -0.12, 0.014], [q * 0.22, 0.75, 0.0, 0.005]], 6), c); m.add(spike([q * 0.05, 0.13, -0.02], [q * 0.08, 0.26, 0.17], 0.013), c); m.add(spike([q * 0.15, 0.35, -0.11], [q * 0.2, 0.48, 0.1], 0.013), c); m.add(spike([q * 0.235, 0.55, -0.11], [q * 0.36, 0.72, -0.12], 0.012), c); }
         break;
@@ -168,6 +176,8 @@ export class BeastModel {
     else if (k === 'cat') m.add(loft([[0, -0.01, 0, 0.065, 0.03], [0, -0.035, 0.13, 0.05, 0.03], [0, -0.045, 0.215, 0.03, 0.028]], 8), '#d3bd94');
     else if (k === 'deer') m.add(loft([[0, 0, 0, 0.04, 0.02], [0, -0.01, 0.2, 0.022, 0.014], [0, -0.004, 0.29, 0.012, 0.008]], 8), '#a58562');
     else if (k === 'moose') m.add(loft([[0, -0.02, 0, 0.09, 0.05], [0, -0.07, 0.3, 0.055, 0.035], [0, -0.09, 0.58, 0.05, 0.03]], 8), '#5a4433');
+    else if (k === 'bison') m.add(loft([[0, -0.03, 0, 0.1, 0.05], [0, -0.09, 0.22, 0.07, 0.045], [0, -0.09, 0.42, 0.05, 0.03]], 8), '#2c1d14');
+    else if (k === 'ibex') m.add(loft([[0, 0, 0, 0.038, 0.02], [0, -0.01, 0.16, 0.024, 0.015], [0, -0.006, 0.26, 0.014, 0.009]], 8), '#8d7455');
     else if (k === 'bear') m.add(loft([[0, 0, 0, 0.12, 0.05], [0, -0.03, 0.2, 0.07, 0.035], [0, -0.02, 0.38, 0.04, 0.02]], 8), '#4a3425');
     else if (k === 'lion') m.add(loft([[0, -0.01, 0, 0.075, 0.035], [0, -0.035, 0.15, 0.058, 0.035], [0, -0.035, 0.265, 0.035, 0.024]], 8), '#e0cda4');
     else if (k === 'horse') m.add(loft([[0, 0, 0, 0.055, 0.04], [0, -0.03, 0.2, 0.034, 0.025], [0, -0.03, 0.41, 0.032, 0.02]], 8), '#8a6c49');
@@ -200,7 +210,7 @@ export class BeastModel {
     b.rotation.z = damp(b.rotation.z, this.flopNow * 1.45 + Math.sin(this.ph) * 0.028 * mv * (1 - gallop), 9, dt); b.rotation.y = damp(b.rotation.y, Math.cos(this.ph) * 0.035 * mv * (1 - gallop), 9, dt);
     // Standing still, an animal is never still: it breathes, looks round, tests the wind.
     const breathe = Math.sin(this.t * 1.5) * 0.02, n0 = noise(this.t * 0.22, S.legTop * 9), idle = (1 - mv) * (1 - lie * 0.6); this.look = damp(this.look, (Math.abs(n0) > 0.2 ? n0 * 0.8 : 0) * idle, 3, dt);
-    this.neck.rotation.x = damp(this.neck.rotation.x, S.headRest + p.headDown * (this.kind === 'deer' || this.kind === 'horse' ? lerp(1.75, 1.15, mv) : 1.15) - p.headUp * 0.45 + p.crouch * 0.25 + breathe - s2 * 0.045 * mv * (1 - gallop) - Math.cos(this.ph + 0.6) * 0.16 * gallop + (k9 ? 0.16 * trot * (1 - gallop) : 0) + noise(this.t * 0.17, 3) * 0.12 * idle, 8, dt); this.head.rotation.y = damp(this.head.rotation.y, this.look * 0.6, 6, dt); this.head.rotation.z = damp(this.head.rotation.z, this.look * 0.12, 6, dt);
+    this.neck.rotation.x = damp(this.neck.rotation.x, S.headRest + p.headDown * (this.kind === 'deer' || this.kind === 'horse' || this.kind === 'ibex' ? lerp(1.75, 1.15, mv) : 1.15) - p.headUp * 0.45 + p.crouch * 0.25 + breathe - s2 * 0.045 * mv * (1 - gallop) - Math.cos(this.ph + 0.6) * 0.16 * gallop + (k9 ? 0.16 * trot * (1 - gallop) : 0) + noise(this.t * 0.17, 3) * 0.12 * idle, 8, dt); this.head.rotation.y = damp(this.head.rotation.y, this.look * 0.6, 6, dt); this.head.rotation.z = damp(this.head.rotation.z, this.look * 0.12, 6, dt);
     this.neck.rotation.y = damp(this.neck.rotation.y, p.swing + this.look * 0.5, 9, dt);
     this.head.rotation.x = damp(this.head.rotation.x, -S.headRest * 0.8 - p.headDown * 0.25 + p.headUp * 0.1 - p.crouch * 0.3, 7, dt);
     this.jaw.rotation.x = damp(this.jaw.rotation.x, p.jaw * 0.6, 14, dt);
@@ -226,6 +236,8 @@ const bearP: Paint = (_x, y, z) => mix('#2f2018', '#6b4d35', 0.3 + y * 0.7 + noi
 const lionP: Paint = (x, y, z) => mix('#a98350', '#e0cda4', 0.2 - y * 1.8 + noise(z * 7, x * 7) * 0.2);
 const horseP: Paint = (_x, y, z) => mix('#a07f52', '#dccaa2', 0.1 - y * 2 + noise(z * 6, 2) * 0.1);
 const rhinoP: Paint = (_x, y, z) => mix('#3c2a1e', '#7a5b40', 0.4 + y * 0.35 + noise(z * 4, y * 4) * 0.35);
+const bisonP: Paint = (_x, y, z) => mix(z > 0.1 ? '#2a1b12' : '#4a3020', z > 0.1 ? '#5a3a24' : '#7d5838', 0.35 + y * 0.6 + noise(z * 5, y * 5) * 0.3);
+const ibexP: Paint = (_x, y, z) => mix('#8a7252', '#cbb994', 0.15 - y * 2.2 + noise(z * 8, y * 6) * 0.2);
 const HEADPAINT: Record<string, Paint> = {
   wolf: (x, y, z) => mix('#6a6254', '#cbbfa6', z > 0.12 && y < 0.03 ? 0.8 : Math.abs(x) * 6),
   hyena: (_x, y, z) => mix('#7d6242', '#2c1f16', z > 0.15 ? 0.7 : 0.2 - y),
@@ -236,6 +248,7 @@ const HEADPAINT: Record<string, Paint> = {
   lion: (_x, y, z) => mix('#ab8552', '#eadbb8', z > 0.15 && y < 0.05 ? 0.85 : 0.12),
   horse: (_x, _y, z) => mix('#96754a', '#3a2a20', z > 0.33 ? 0.8 : 0.05),
   rhino: (_x, y, z) => mix('#3c2a1e', '#6d5340', 0.35 + y + z * 0.3),
+  bison: (_x, y, z) => mix('#22160f', '#4a3222', z > 0.32 ? 0 : 0.3 + y * 2), ibex: (_x, y, z) => mix('#83694a', '#bfa880', z > 0.2 ? 0.6 : 0.2 - y * 2),
   mammoth: (x, y) => mix('#3a2314', '#6e4526', 0.4 + y * 0.5 + noise(x * 5, y * 5) * 0.4),
 };
 const SHAPES: Record<Exclude<Kind, 'calf'>, Shape> = {
@@ -301,6 +314,20 @@ const SHAPES: Record<Exclude<Kind, 'calf'>, Shape> = {
     head: [[0, 0.04, -0.08, 0.09, 0.09], [0, 0.06, 0.02, 0.135, 0.13], [0, 0.05, 0.16, 0.115, 0.12], [0, 0.02, 0.34, 0.08, 0.095], [0, -0.01, 0.54, 0.09, 0.1], [0, -0.05, 0.7, 0.075, 0.08]],
     legs: { f: [0.2, 0.52], b: [0.2, -0.78], r: 0.08, foot: 0.13 }, tail: [[0, 0.02, 0.02, 0.05], [0, -0.1, -0.04, 0.05], [0, -0.2, -0.04, 0.012]], tailAt: [0, 0.18, -1.05],
     paint: mooseP, legPaint: (_x, y) => mix('#2b1d15', '#a08a70', y < -0.25 ? 0.72 : 0.1), fur: 0.5, stride: 0.78, headRest: 0.05,
+  },
+  bison: {
+    legTop: 0.92, torso: [[0, 0.08, -1.0, 0.09, 0.12], [0, 0.07, -0.86, 0.26, 0.3], [0, 0.06, -0.5, 0.31, 0.36], [0, 0.12, -0.05, 0.35, 0.45], [0, 0.27, 0.38, 0.36, 0.62], [0, 0.26, 0.64, 0.28, 0.5], [0, 0.14, 0.84, 0.18, 0.28]],
+    neckAt: [0, 0.12, 0.62], neck: [[0, 0.04, -0.12, 0.27, 0.42], [0, -0.03, 0.14, 0.22, 0.3], [0, -0.09, 0.34, 0.17, 0.21], [0, -0.1, 0.44, 0.11, 0.13]], headAt: [0, -0.1, 0.36],
+    head: [[0, 0.03, -0.09, 0.1, 0.11], [0, 0.05, 0.02, 0.165, 0.16], [0, 0.02, 0.17, 0.14, 0.14], [0, -0.03, 0.32, 0.095, 0.1], [0, -0.05, 0.45, 0.075, 0.07], [0, -0.055, 0.49, 0.045, 0.045]],
+    legs: { f: [0.19, 0.46], b: [0.19, -0.7], r: 0.074, foot: 0.11 }, tail: [[0, 0.02, 0.02, 0.03], [0, -0.2, -0.07, 0.025], [0, -0.46, -0.08, 0.035], [0, -0.56, -0.08, 0.008]], tailAt: [0, 0.2, -0.97],
+    paint: bisonP, legPaint: (_x, y) => mix('#21160f', '#4a3222', 0.4 + y), fur: 0.65, stride: 0.95, headRest: 0.3,
+  },
+  ibex: {
+    legTop: 0.6, torso: [[0, 0.06, -0.52, 0.05, 0.06], [0, 0.05, -0.44, 0.14, 0.16], [0, 0.03, -0.24, 0.16, 0.19], [0, 0.01, 0.02, 0.17, 0.21], [0, 0.03, 0.26, 0.165, 0.22], [0, 0.09, 0.42, 0.12, 0.17], [0, 0.14, 0.5, 0.08, 0.1]],
+    neckAt: [0, 0.1, 0.38], neck: [[0, -0.03, -0.07, 0.12, 0.16], [0, 0.12, 0.08, 0.095, 0.12], [0, 0.26, 0.17, 0.075, 0.09], [0, 0.33, 0.21, 0.055, 0.065]], headAt: [0, 0.33, 0.19],
+    head: [[0, 0.03, -0.06, 0.045, 0.05], [0, 0.04, 0, 0.066, 0.072], [0, 0.028, 0.08, 0.057, 0.06], [0, 0.01, 0.17, 0.04, 0.042], [0, 0.0, 0.25, 0.032, 0.032], [0, -0.002, 0.29, 0.02, 0.02]],
+    legs: { f: [0.095, 0.28], b: [0.095, -0.36], r: 0.044, foot: 0.07 }, tail: [[0, 0.02, 0.02, 0.028], [0, 0.0, -0.06, 0.025], [0, -0.06, -0.1, 0.006]], tailAt: [0, 0.14, -0.5],
+    paint: ibexP, legPaint: (_x, y) => mix('#4a3a2a', '#a89270', 0.6 + y), fur: 0.4, stride: 1.4, headRest: 0,
   },
   mammoth: {
     legTop: 2.05, torso: [[0, 0.05, -1.95, 0.2, 0.3], [0, 0.12, -1.75, 0.68, 0.8], [0, 0.25, -1.1, 0.88, 1.0], [0, 0.36, -0.3, 0.96, 1.1], [0, 0.5, 0.55, 0.92, 1.18], [0, 0.6, 1.1, 0.74, 1.05], [0, 0.65, 1.5, 0.48, 0.7]],

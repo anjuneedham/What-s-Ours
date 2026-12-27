@@ -6,6 +6,7 @@ import { level } from '../game/state';
 import { DEEP, REG, bed, LIMIT, ground } from '../world/terrain';
 import { BeastModel, STATS, type Kind, type Stats } from './beast';
 import type { Hunter } from './hunter';
+import { ears, uphill, wall } from '../game/habits';
 
 export type Brain = 'prey' | 'predator' | 'brute' | 'mammoth' | 'gentle' | 'hurtwolf' | 'pal' | 'script';
 
@@ -28,11 +29,11 @@ export class Animal {
   dist(o: { x: number; z: number }) { return Math.hypot(o.x - this.pos.x, o.z - this.pos.z); }
   yawTo(o: { x: number; z: number }) { return Math.atan2(o.x - this.pos.x, o.z - this.pos.z); }
   chest(v = new Vector3()) { return v.copy(this.pos).setY(this.pos.y + this.height); }
-  get height() { return { wolf: 0.55, hyena: 0.65, cat: 0.72, deer: 0.9, moose: 1.5, mammoth: 2.5, calf: 1, bear: 0.9, lion: 0.8, horse: 0.9, rhino: 1.4 }[this.kind]; }
+  get height() { return { wolf: 0.55, hyena: 0.65, cat: 0.72, deer: 0.9, moose: 1.5, mammoth: 2.5, calf: 1, bear: 0.9, lion: 0.8, horse: 0.9, rhino: 1.4, bison: 1.1, ibex: 0.7 }[this.kind]; }
   /** Body spheres front and back. */
   bodies() { const l = this.stats.len, s = Math.sin(this.yaw) * l, c = Math.cos(this.yaw) * l, y = this.pos.y + this.height; return [new Vector3(this.pos.x + s * 0.7, y, this.pos.z + c * 0.7), new Vector3(this.pos.x - s * 0.7, y, this.pos.z - c * 0.7)]; }
   private set(m: string, t: number) { this.mode = m; this.t = t; this.struck = false; }
-  private go(dt: number, yaw: number, v: number, turn = 5) {
+  go(dt: number, yaw: number, v: number, turn = 5) {
     if (this.slow > 0) v *= 0.42;
     this.yaw = turnTo(this.yaw, yaw, turn, dt); this.speed = damp(this.speed, v, 4.5, dt);
   }
@@ -81,7 +82,7 @@ export class Animal {
     }
     return false;
   }
-  voice(v = 1) { if (this.yell > 0) return; this.yell = 0.9; audio.play({ wolf: 'wolf', hyena: 'hyena', cat: 'cat', deer: 'deer', moose: 'moose', mammoth: 'mammoth', calf: 'whine', bear: 'bear', lion: 'lion', horse: 'horse', rhino: 'rhino' }[this.kind], v); }
+  voice(v = 1) { if (this.yell > 0) return; this.yell = 0.9; audio.play({ wolf: 'wolf', hyena: 'hyena', cat: 'cat', deer: 'deer', moose: 'moose', mammoth: 'mammoth', calf: 'whine', bear: 'bear', lion: 'lion', horse: 'horse', rhino: 'rhino', bison: 'bison', ibex: 'ibex' }[this.kind], v); }
 
   update(dt: number, g: Game) {
     this.t -= dt; this.slow -= dt; this.yell -= dt; this.sulk -= dt; this.biteT -= dt;
@@ -102,7 +103,7 @@ export class Animal {
 
   protected script(dt: number) { if (this.goal && this.dist(this.goal) > 1) this.go(dt, this.yawTo(this.goal), this.goalSpeed, 3); else this.go(dt, this.yaw, 0); }
 
-  private wander(dt: number, r: number, v: number) {
+  wander(dt: number, r: number, v: number) {
     if (this.t < 0) { this.t = 3 + Math.random() * 6; const a = Math.random() * TAU; this.goal = Math.random() < 0.55 ? { x: this.home.x + Math.sin(a) * r * Math.random(), z: this.home.z + Math.cos(a) * r * Math.random() } : null; }
     if (this.goal && this.dist(this.goal) > 1.5) { this.go(dt, this.yawTo(this.goal), v, 1.8); return true; }
     this.go(dt, this.yaw, 0); return false;
@@ -111,7 +112,7 @@ export class Animal {
   private noticed(dt: number, g: Game, range: number) {
     const sk = (1 - level(g.save.skills.track) * 0.07) * (g.has('larch') ? 0.85 : 1); let gain = -0.18;
     for (const h of g.party()) {
-      const d = this.dist(h.pos), loud = (h.crouch ? 0.42 : h.speed > 3.2 ? 1.5 : h.speed > 0.4 ? 0.95 : 0.6) * range * sk * (h === g.me ? 1 : 0.7) * g.wind.sound(h.pos, this.pos), nose = g.wind.scent(h.pos, this.pos) * sk * (h === g.me ? 1 : 0.5);
+      const d = this.dist(h.pos), loud = (h.crouch ? 0.42 : h.speed > 3.2 ? 1.5 : h.speed > 0.4 ? 0.95 : 0.6) * range * sk * (h === g.me ? 1 : 0.7) * g.wind.sound(h.pos, this.pos) * ears(this, h.pos), nose = g.wind.scent(h.pos, this.pos) * sk * (h === g.me ? 1 : 0.5);
       if (d < loud) gain = Math.max(gain, 0.35 + (1 - d / loud) * 2.4); if (d < nose) gain = Math.max(gain, 0.22 + (1 - d / nose) * 0.7);
     }
     this.alert = clamp(this.alert + gain * dt); return this.alert;
@@ -119,14 +120,15 @@ export class Animal {
 
   protected prey(dt: number, g: Game) {
     const p = this.model.pose, h = g.nearest(this.pos);
+    if (this.kind === 'bison' && wall(this, dt, g)) return;
     if (this.mode === 'flee') {
       p.headDown = 0; p.headUp = 0.4; const worn = this.hp < this.stats.hp * 0.65 ? 0.66 : 1;
-      const from = this.scare ?? h.pos; let a = this.yawTo(from) + Math.PI; if (this.scare && this.dist(h.pos) < 9) a = this.yawTo(h.pos) + Math.PI; if (Math.hypot(this.pos.x, this.pos.z) > LIMIT * 0.82) a = this.yawTo({ x: 0, z: 40 });
+      const from = this.scare ?? h.pos; let a = this.yawTo(from) + Math.PI; if (this.scare && this.dist(h.pos) < 9) a = this.yawTo(h.pos) + Math.PI; if (Math.hypot(this.pos.x, this.pos.z) > LIMIT * 0.82) a = this.yawTo({ x: 0, z: 40 }); else if (this.kind === 'ibex') a = uphill(this, a);
       this.go(dt, a + Math.sin(this.t * 1.7) * 0.5, this.stats.run * worn, 4);
       if (this.t < 0 && this.dist(from) > 24) { this.scare = null; this.set('idle', 2); this.alert = 0.3; this.home.copy(this.pos); }
       return;
     }
-    const a = this.noticed(dt, g, 21);
+    let a = this.noticed(dt, g, 21); if (a >= 1 && this.kind === 'bison') a = this.alert = 0.9; // They look, and they stay where they are. Only being hurt makes them run.
     if (a >= 1) { this.set('flee', 4.5); this.voice(0.5); this.onFlee?.(); return; }
     if (a > 0.3) { p.headDown = 0; p.headUp = 0.6; this.go(dt, this.yaw, 0); return; }
     p.headDown = this.wander(dt, 12, this.stats.walk) ? 0.1 : 1;

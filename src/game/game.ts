@@ -28,6 +28,7 @@ import { G, LIMIT, REG, bed, ground, makeTerrain, makeWater, seen, setRegion, sh
 import { REGIONS } from '../world/regions';
 import { Trip } from './journeys';
 import { Wind } from './wind';
+import { Habits } from './habits';
 import { Life } from './life';
 import { Road } from './road';
 import { People } from './people';
@@ -49,7 +50,7 @@ const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
   scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
-  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; gap = new Gap(this); life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; gap = new Gap(this); life = new Life(this); habits = new Habits(this); talk = new Talk(this); people = new People(this); village!: Village;
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
@@ -379,7 +380,7 @@ export class Game {
     this.input.active = this.running && !this.ui.open;
     if (this.clock) this.sky.hour = (this.sky.hour + dt * 0.028 * (this.sky.night > 0.5 ? 1.8 : 1)) % 24;
     this.clear -= dt; this.edge -= dt; if (this.running) this.player(dt);
-    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); this.village.update(dt); this.people.update(dt); for (const a of this.animals.slice()) a.update(dt, this); if (this.running && !this.frozen) this.life.update(dt);
+    this.denny.update(dt, this); if (this.neander.model.root.visible) this.neander.update(dt, this); for (const e of this.extras) e.update(dt, this); this.village.update(dt); this.people.update(dt); for (const a of this.animals.slice()) a.update(dt, this); if (this.running && !this.frozen) this.life.update(dt); this.habits.update(dt);
     // Big animals shove; nobody stands inside a mammoth.
     for (const a of this.animals) if (!a.dead && a.stats.len > 0.7) for (const h of this.party()) for (const b of a.bodies()) { const dx = h.pos.x - b.x, dz = h.pos.z - b.z, d = Math.hypot(dx, dz), r = a.stats.body + 0.3; if (d < r && d > 0.01) { h.pos.x = b.x + (dx / d) * r; h.pos.z = b.z + (dz / d) * r; } }
     this.raft.update(); this.scene.updateMatrixWorld(); this.fly(dt);
