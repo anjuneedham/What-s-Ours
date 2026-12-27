@@ -64,7 +64,7 @@ export class Site {
   private pitch(C: Camp) {
     const g = this.g, c = this.c; this.rock = c; let w: XZ | null = null, d = 0; if (!REG?.ice) for (let q = 8; q < 170 && !w; q += 2) for (let a = 0; a < TAU; a += 0.05) { const p = off(c, a, q); if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 510 && bed(p.x, p.z) < -0.12 && bed(off(p, a, 2.5).x, off(p, a, 2.5).z) < -0.12) { w = p; d = q; break; } }
     this.pool = false; this.water = w ?? off(c, 1.645, 30); const wa = Math.atan2(this.water.x - c.x, this.water.z - c.z), turn = (a: number) => Math.abs(Math.atan2(Math.sin(a - wa), Math.cos(a - wa))); this.front = [1.645, 3.74, 5.83].sort((a, b) => turn(a) - turn(b))[0];
-    this.spot = C.lay(this); this.wide = Math.max(d, ...Object.values(this.spot).map((p) => gap(p, c))) + 45; this.group.position.set(c.x, ground(c.x, c.z), c.z); const m = new Mold(); C.build(this, m); this.group.add(m.build(0.3)); this.smoke = this.reek(); g.scene.add(this.group);
+    this.spot = { water: this.edge(1.1), ...C.lay(this) }; this.wide = Math.max(d, ...Object.values(this.spot).map((p) => gap(p, c))) + 45; this.group.position.set(c.x, ground(c.x, c.z), c.z); const m = new Mold(); C.build(this, m); this.group.add(m.build(0.3)); this.smoke = this.reek(); g.scene.add(this.group);
     if (this.id === 'baikal') { const k = new Mold(); for (const u of [-1, 1]) k.add(loft([[u * 0.3, 0.06, -0.8, 0.035], [u * 0.3, 0.06, 0.7, 0.035], [u * 0.28, 0.25, 0.95, 0.025]], 6), '#8a6a48'); k.add(ball(0, 0.16, 0, 0.36, 0.05, 0.75, 8), '#7a5e44'); k.add(ball(0, 0.3, -0.1, 0.27, 0.16, 0.42, 8), '#d9c9a8'); this.sled = k.build(0.2); this.group.add(this.sled); }
   }
   private reek() { const s = new Mesh(loft([[0, 1, 0, 0.12], [0.3, 6, 0.1, 0.5], [1.4, 14, 0.4, 1.1], [3.6, 26, 0.8, 2], [7, 40, 1.4, 3.4]], 10), new MeshBasicMaterial({ color: '#d8d2c8', transparent: true, opacity: 0.2, depthWrite: false })); s.renderOrder = 2; this.group.add(s); return s; }
@@ -283,7 +283,7 @@ export class Village {
   private async wait(s: number, my: number) { const t = this.g.clockwork + s; await this.until(() => this.g.clockwork >= t, my); }
   /** Whatever it is, do it, and then put everything back the way it was. */
   private async with(k: NonNullable<Village['on']>['k'], who: Actor[], f: (my: number) => Promise<void>) {
-    const g = this.g; if (this.on || !this.site) return; const my = ++this.run, hush = g.road.hush, m = g.me, crew = this.site.crew; this.on = { k, how: 'sit', at: who[0].h.pos, good: false }; g.road.hush = true; for (const a of who) { a.held = true; this.g.people.hold(a.id); } this.title = '\0'; this.kept = null;
+    const g = this.g; if (this.on || !this.site) return; const my = ++this.run, hush = g.road.hush, m = g.me, crew = this.site.crew; this.on = { k, how: 'sit', at: (who[0]?.h ?? m).pos, good: false }; g.road.hush = true; for (const a of who) { a.held = true; this.g.people.hold(a.id); } this.title = '\0'; this.kept = null;
     try { await f(my); } catch (e) { if (!(e instanceof Off)) throw e; }
     if (this.site?.crew !== crew) return; for (const a of who) { a.held = false; a.t = 0; a.leg = 0; this.g.people.free(a.id); } if (my !== this.run) return; this.on = null; this.bar.classList.add('hide'); g.asks = g.asks.filter((a) => a.id !== 'twgo'); m.pose = {}; if (g.mate.pose.sit) g.mate.pose = {}; g.road.hush = hush; if (g.ui.asked[0] === this.title) { const q = this.kept as Village['kept']; g.ui.goal(q?.t ?? '', q?.sub ?? ''); g.target = q?.at ?? null; } this.b = -1; g.keep();
   }
