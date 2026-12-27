@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Frustum, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3, type Camera, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, DynamicDrawUsage, Frustum, FrontSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3, type Camera, type Texture } from 'three';
 import { TAU, lerp, rng } from '../core/math';
 import { cover } from './land';
-import { N as NU, TONES, look, pics } from './look';
+import { N as NU, look, own, pics, tones } from './look';
 import { GLSL_CLOUD, detail } from './paint';
 import { CAVE } from './places';
 import { GLSL_NOISE, U, type Season } from './season';
@@ -115,10 +115,14 @@ function farMat() {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aP,aC;attribute vec2 aH;uniform vec3 uEye;uniform float uTime,uSun;uniform sampler2D uSoil;varying vec3 vC;varying vec2 vF,vQ;varying float vShade;${GLSL_CLOUD}`)
       .replace('#include <beginnormal_vertex>', 'vec2 fw=normalize(uEye.xz-aP.xz+vec2(1e-3));vec3 rt=vec3(fw.y,0.,-fw.x),objectNormal=normalize(vec3(fw.x,.42,fw.y)*.8+rt*position.x*1.7+vec3(0.,position.y*.3,0.));')
       .replace('#include <begin_vertex>', `vec3 transformed=aP.xyz+rt*position.x*${CELL.w.toFixed(1)}*aP.w+vec3(0.,position.y*${CELL.h.toFixed(1)}*aH.x-.1,0.);vC=aC.rgb;vQ=vec2(position.x*aH.y+.5,position.y);vF=vec2((aC.a+vQ.x)/${CELL.n.toFixed(1)},vQ.y);vShade=cloudy(aP.xz,uSoil,uTime,uSun);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;varying vec2 vF,vQ;varying float vShade;uniform sampler2D uFar,uSoil;uniform float uSnow;').replace('#include <map_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;varying vec2 vF,vQ;varying float vShade;uniform sampler2D uFar,uSoil;uniform float uSnow,uSun;').replace('#include <map_fragment>', `
       vec3 tx=texture2D(uFar,vF).rgb;vec2 tw=vF*vec2(1280.,512.);float lod=.5*log2(max(1.,max(dot(dFdx(tw),dFdx(tw)),dot(dFdy(tw),dFdy(tw)))));diffuseColor.a=tx.b*(1.+lod*.32);float lum=tx.r*tx.r*1.25;
       diffuseColor.rgb=mix(vec3(.62,.55,.48),vC*1.5,tx.g)*lum*vShade;float sn=texture2D(uSoil,vQ*vec2(.35,.8)+vC.rg).r;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.86),smoothstep(.35,.7,lum*.7+sn*.5)*smoothstep(.15,.9,uSnow)*tx.g*.85);`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.86),smoothstep(.35,.7,lum*.7+sn*.5)*smoothstep(.15,.9,uSnow)*tx.g*.85);`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', `
+      #if NUM_DIR_LIGHTS > 0
+      float thru=max(dot(-normalize(vViewPosition),directionalLights[0].direction),0.),bk=max(0.,-dot(normal,directionalLights[0].direction));outgoingLight+=diffuseColor.rgb*vec3(1.1,1.02,.6)*directionalLights[0].color*(.05+.2*thru*thru+.12*bk)*tx.g*uSun;
+      #endif
+      #include <opaque_fragment>`);
   }; return m;
 }
 
@@ -139,8 +143,8 @@ export class Stand {
     const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); this.fp = [4, 4, 2].map((c, i) => { const a = new InstancedBufferAttribute(new Float32Array(Math.max(1, trees) * c), c).setUsage(DynamicDrawUsage); g.setAttribute(['aP', 'aC', 'aH'][i], a); return a; }); g.instanceCount = 0; this.far = new Mesh(g, farMat()); this.far.frustumCulled = false; this.far.receiveShadow = false; this.group.add(this.far);
   }
   season(s: Season) {
-    const t = TONES[s], a = new Color(), b = new Color(), c = new Color(), r = rng(5); this.bare = s === 'winter';
-    for (const R of this.rows) { const k = R.tint; if (!k) continue; if (k === 'flower') { R.off = s !== 'summer' && s !== 'spring'; const F = ['#f3f0e2', '#e8c23c', '#8a6bd0', '#d8567a', '#6fa0e0']; for (let i = 0; i < R.n; i++) { c.set(F[R.hue![i]]).multiplyScalar(0.34); R.col.set([c.r, c.g, c.b], i * 3); } continue; }
+    const t = tones(s), a = new Color(), b = new Color(), c = new Color(), r = rng(5); this.bare = s === 'winter';
+    for (const R of this.rows) { const k = R.tint; if (!k) continue; if (k === 'flower') { R.off = s !== 'summer' && s !== 'spring'; const F = own().flowers ?? ['#f3f0e2', '#e8c23c', '#8a6bd0', '#d8567a', '#6fa0e0']; for (let i = 0; i < R.n; i++) { c.set(F[R.hue![i]]).multiplyScalar(0.34); R.col.set([c.r, c.g, c.b], i * 3); } continue; }
       a.set(t[k]); b.set(k === 'bush' ? t.bush2 : t[k]); const wide = k === 'heath' ? 1.8 : 1; for (let i = 0; i < R.n; i++) { const q = r(); c.copy(a).lerp(b, k === 'bush' ? (q < 0.55 ? 0 : q < 0.8 ? 0.5 : 1) : 0).offsetHSL((r() - 0.5) * 0.045 * wide, (r() - 0.5) * 0.12, (r() - 0.5) * 0.08); R.col.set([c.r, c.g, c.b], i * 3); }
       if (R.far && k !== 'spruce') { const m = R.mat as MeshLambertMaterial; m.map = leaves(this.bare ? 'bare' : k === 'larch' ? 'larch' : 'sprig'); } }
     this.q = -1;
@@ -169,7 +173,26 @@ export class Stand {
 /* ---------- grass ---------- */
 /** Two rings that travel with the eye: real tufts close by, plain blades beyond. Tall stands with trodden, short ground between. */
 export function meadow() {
-  const q = look.q, near = blades([2600, 4600, 8200][q], 30, 7, 2, 0.0085, 0), far = blades([5600, 9500, 16000][q], 88, 5, 1, 0.022, 11); near.add(far); return near;
+  const q = look.q, near = blades([4200, 6200, 9500][q], 30, 7, 2, 0.0085, 0), far = blades([8200, 12500, 19000][q], 88, 5, 1, 0.022, 11); near.add(far, pebbles([2200, 3600, 6000][q])); return near;
+}
+/** Loose stones that travel with the eye like the grass does: cobbles along every shore, and more wherever ice, flood or wind has left the ground stony. */
+function pebbles(count: number) {
+  const S = 40, r = rng(808), ball = new IcosahedronGeometry(1, 0), P = ball.attributes.position, seen = new Map<string, number>(), g = new InstancedBufferGeometry(), pos: number[] = [], ix: number[] = []; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => v.toFixed(2)).join(); if (!seen.has(k)) { seen.set(k, pos.length / 3); const f = 0.8 + r() * 0.4; pos.push(P.getX(i) * f * 1.25, P.getY(i) * f * 0.62, P.getZ(i) * f * 0.95); } ix.push(seen.get(k)!); }
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(ix); { const f = new BufferGeometry(); f.setAttribute('position', g.attributes.position); f.setIndex(ix); f.computeVertexNormals(); g.setAttribute('normal', f.attributes.normal); } const o = new Float32Array(count * 4); for (let i = 0; i < count; i++) o.set([r() * S, r() * S, r() * TAU, r()], i * 4); g.setAttribute('aO', new InstancedBufferAttribute(o, 4)); g.instanceCount = count; g.userData.full = count;
+  const m = new MeshLambertMaterial({ flatShading: true }); m.customProgramCacheKey = () => 'pebbles'; m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U, G, NU, detail(), { hm, uCover: cover });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec4 aO;uniform sampler2D hm,uSoil,uCover;uniform float uTime,uHalf,uStep,uTill,uSun,uSand;uniform vec3 uEye;varying vec4 vR;varying vec3 vL;${GLSL_CLOUD}
+      float hat(vec2 p){return texture2D(hm,((p+uHalf)/uStep+.5)/${(TEXEL.N + 1).toFixed(1)}).r;}`)
+      .replace('#include <beginnormal_vertex>', 'float ca=cos(aO.z),sa=sin(aO.z);vec3 objectNormal=normal;objectNormal.xz=mat2(ca,-sa,sa,ca)*objectNormal.xz;')
+      .replace('#include <begin_vertex>', `
+      vec2 w=mod(aO.xy-uEye.xz+${(S / 2).toFixed(1)},${S.toFixed(1)})-${(S / 2).toFixed(1)}+uEye.xz;float d=distance(w,uEye.xz),y=hat(w);vec4 g1=texture2D(uSoil,w/53.+.31),g2=texture2D(uSoil,w/13.+.17),g0=texture2D(uSoil,w/230.);
+      float bank=smoothstep(-.9,.2,y)*(1.-smoothstep(1.1,2.1,y+g1.r*.7)),stony=max(bank*.8,uTill*smoothstep(.42,.6,g1.g*.45+g2.r*.35+.25*(g0.r-.4)+.06)*.8+uTill*.05);
+      float sz=(.022+.17*pow(fract(aO.w*17.31),9.)+.045*fract(aO.w*5.7))*step(aO.w,stony*.9+.03)*(1.-smoothstep(${(S * 0.36).toFixed(1)},${(S * 0.49).toFixed(1)},d))*(1.-uSand);
+      vec3 q=position*sz;q.xz=mat2(ca,-sa,sa,ca)*q.xz;vL=position;vR=vec4(aO.w,fract(aO.w*91.7),cloudy(w,uSoil,uTime,uSun)*(1.-.4*texture2D(uCover,(w+uHalf)/(2.*uHalf)).r),smoothstep(-.05,.35,y));vec3 transformed=vec3(w.x+q.x,y+q.y+sz*.12,w.y+q.z);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vR;varying vec3 vL;uniform vec3 uRockA,uRockB,uEarth;uniform float uSnow;uniform sampler2D uSoil;')
+      .replace('#include <color_fragment>', `vec3 c=mix(uRockA,uRockB,.25+.75*vR.y);c=mix(c,vec3(dot(c,vec3(.33)))*vec3(1.05,1.,.93),fract(vR.x*37.)*.6);c*=(.55+.45*smoothstep(-.5,.5,vL.y))*mix(.5,.95,vR.w)*(.6+.8*texture2D(uSoil,vL.xz*.3+vL.y*.2+vR.xy).g);diffuseColor.rgb=mix(c,vec3(.74,.79,.85),smoothstep(.15,.5,vL.y)*smoothstep(.55,.9,uSnow)*step(.35,fract(vR.x*23.)))*vR.z;`);
+  }; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; return mesh;
 }
 function blades(count: number, S: number, B: number, cut: number, wide: number, hole: number) {
   const g = new InstancedBufferGeometry(), r = rng(99 + S), pos: number[] = [], nor: number[] = [], uv: number[] = [];

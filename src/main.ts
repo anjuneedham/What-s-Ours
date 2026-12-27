@@ -1,6 +1,7 @@
 import { loadRelief } from './world/regions';
 import { loadLook, loadPics } from './world/look';
 import { loadCliffs } from './world/land';
+import { loadMount } from './world/far';
 import { setRegion } from './world/terrain';
 import { loadPeople } from './actors/people';
 import { Game } from './game/game';
@@ -8,7 +9,7 @@ import { coop } from './net/coop';
 import { keep } from './net/keep';
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 try {
-  loadLook(matchMedia('(pointer: coarse)').matches); await Promise.all([loadPeople(), loadRelief(), loadPics(), loadCliffs()]); setRegion(null);
+  loadLook(matchMedia('(pointer: coarse)').matches); await Promise.all([loadPeople(), loadRelief(), loadPics(), loadCliffs(), loadMount()]); setRegion(null);
   const g = new Game(canvas); let last = performance.now();
   (window as unknown as { game: Game }).game = g;
   keep(g);

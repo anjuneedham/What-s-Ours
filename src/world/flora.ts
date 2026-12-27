@@ -11,11 +11,12 @@ import { GLSL_CLOUD, detail } from './paint';
 import { gapClear } from './gap';
 import { CAVE, P } from './places';
 import { GLSL_NOISE, SEASONS, U, type Season } from './season';
-import { G, HALF, LIMIT, REG, TEXEL, hm, plan, planSlope, riverZ, slope, woods } from './terrain';
+import { G, HALF, LIMIT, REG, TEXEL, asWalked, hm, plan, planSlope, riverZ, seen, seenSlope, slope, woods } from './terrain';
 import { bed as ground } from './terrain';
 import { Stand, birch as birchN, birchBark, larch as larchN, leaves, meadow, plantMat, shrub, spruce as spruceN, tuft, type Sort } from './grow';
 import { clearCover, paint } from './land';
 import { isNew } from './look';
+import { pillars } from './pillars';
 
 /* Plants are one mesh each: wood and leaves together. `aLeaf` says which is which, so that only leaves take the season's colour. */
 type Card = { p: Vector3[]; n: Vector3; c: Color; uv?: number[][] };
@@ -208,10 +209,10 @@ export class Flora {
 
     // The first planting drew this many numbers to shape its leaves before it set a single tree. Skip them, or every trunk in the world moves.
     for (let i = 0; i < 2668; i++) r();
-    const M = (x: number, z: number, s: number, sy = s, sink = 0.15) => new Matrix4().compose(new Vector3(x, ground(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((r() - 0.5) * 0.08, r() * TAU, (r() - 0.5) * 0.08)), new Vector3(s, sy, s));
-    const M2 = (x: number, z: number, s: number, sy: number, sink: number) => new Matrix4().compose(new Vector3(x, ground(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((q0() - 0.5) * 0.1, q0() * TAU, (q0() - 0.5) * 0.1)), new Vector3(s, sy, s));
+    const M = (x: number, z: number, s: number, sy = s, sink = 0.15) => new Matrix4().compose(new Vector3(x, seen(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((r() - 0.5) * 0.08, r() * TAU, (r() - 0.5) * 0.08)), new Vector3(s, sy, s));
+    const M2 = (x: number, z: number, s: number, sy: number, sink: number) => new Matrix4().compose(new Vector3(x, seen(x, z) - sink, z), new Quaternion().setFromEuler(new Euler((q0() - 0.5) * 0.1, q0() * TAU, (q0() - 0.5) * 0.1)), new Vector3(s, sy, s));
     // Outside the walls the ground is newer than the planting: drop what would hang on a cliff there, then dress the foothills afresh.
-    const open = (x: number, z: number) => !reg && gapClear(x, z), inside = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < LIMIT + 3, fits = (x: number, z: number) => !open(x, z) && (inside(x, z) || slope(x, z) < 1);
+    const open = (x: number, z: number) => !reg && gapClear(x, z), inside = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < LIMIT + 3 && asWalked(x, z), fits = (x: number, z: number) => !open(x, z) && (inside(x, z) || seenSlope(x, z) < 1);
     if (reg) {
       const S = 1130, R = () => (r() - 0.5) * S, dune = (x: number, z: number) => reg.sand ? 1 - smooth(150, 250, Math.hypot(x - 60, z - 70)) : 0, sum = reg.spruce + reg.larch + reg.birch;
       for (let i = 0; i < 17000; i++) {
@@ -267,7 +268,7 @@ export class Flora {
 
     }
     for (let i = 0, n = reg ? 2600 : 3600, S = HALF - 14, top = reg ? reg.line : 58, thick = reg ? Math.min(1, reg.spruce + reg.larch + reg.birch) : 0.9; i < n; i++) {
-      const x = (q0() * 2 - 1) * S, z = (q0() * 2 - 1) * S, u = q0(), v = q0(); if (inside(x, z) || open(x, z)) continue; const h = ground(x, z); if (h < 1 || h > top || slope(x, z) > 0.9 || u > woods(x, z) * thick * smooth(top, top * 0.7, h)) continue;
+      const x = (q0() * 2 - 1) * S, z = (q0() * 2 - 1) * S, u = q0(), v = q0(); if (inside(x, z) || open(x, z)) continue; const h = seen(x, z); if (h < 1 || h > top || seenSlope(x, z) > 0.9 || u > woods(x, z) * thick * smooth(top, top * 0.7, h)) continue;
       const s = 0.65 + v * 0.6; kinds[reg ? (v * thick < reg.spruce ? 'spruce' : v * thick < reg.spruce + reg.larch ? 'larch' : 'birch') : v < 0.7 ? 'spruce' : 'larch'].list.push(M2(x, z, s, s * (0.9 + u * 0.3), 0.2));
     }
     if (neu) { this.settle(kinds as never); this.ready = true; return; }
@@ -297,6 +298,7 @@ export class Flora {
   }
   /** Everything planted: hand it to whoever draws it, and mark the ground with its shade and its fallen leaves. */
   private settle(kinds: Record<string, Sort>) {
+    const st = pillars(kinds.rock.list); if (st) { kinds.rock.list = st.rocks; Object.assign(kinds, st.kinds); }
     clearCover(); const lo = REG ? 4.6 : 3.1; for (const [k, a, b] of [['spruce', 0.85, 0.06], ['larch', 0.72, 0.55], ['birch', 0.62, 1]] as const) for (const m of kinds[k].list) { const e = m.elements, s = Math.hypot(e[0], e[1], e[2]); paint(e[12], e[14], Math.max(lo, 3.9 * s), [a, b, 0]); } for (const m of kinds.bush.list) paint(m.elements[12], m.elements[14], REG ? 3 : 1.7, [0.4, 0.4, 0]);
     this.stand = new Stand(kinds); this.group.add(this.stand.group); this.grass = meadow(); this.group.add(this.grass);
   }

@@ -4,11 +4,11 @@ const { chromium } = require(process.env.PW || 'playwright'), [, , out, looks = 
 /** place: [land, eye x, z, height over ground, look x, z, height over ground there, field of view] */
 const VIEWS = {
   home: [null, 116, -204, 1.9, 96, -262, 14, 60], valley: [null, 62, 84, 3.2, -10, -150, 8, 60], meadow: [null, -46, 26, 1.8, -90, -60, 6, 60], birch: [null, -100, -2, 1.8, -118, -40, 3, 60], cave: [null, 6, -128, 2, 0, -172, 5, 60], west: [null, -190, 34, 2.2, -262, 26, 10, 60], town: [null, -150, -92, 2.6, -176, -114, 2, 60], start: [null, -46, 30, 1.9, 0, -60, 5, 60],
-  charysh: ['charysh'], teletskoye: ['teletskoye'],
+  ...Object.fromEntries('charysh teletskoye belukha kurai yenisei baikal chara lena batagay putorana'.split(' ').map((k) => [k, [k]])),
 };
 (async () => {
   const b = await chromium.launch({ ...(E.CHROMIUM ? { executablePath: E.CHROMIUM } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await (await b.newContext({ viewport: { width: +w, height: +h } })).newPage(); p.setDefaultTimeout(0);
-  p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('CON', (m.text().match(/ERROR.*/g) || [m.text().slice(0, 700)]).slice(0, 6).join('\n')); });
+  p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) console.log('CON', (m.text().match(/ERROR.*/g) || [m.text().slice(0, 700)]).slice(0, 6).join('\n')); });
   await p.addInitScript((q) => { window.hold = true; if (q != null) localStorage.setItem('dn-look', JSON.stringify({ q: +q, on: true })); }, E.Q ?? null); await p.goto(E.URL || 'http://localhost:5190/'); await p.waitForFunction('window.game', null, { timeout: 60000 }); await p.addStyleTag({ content: '#ui{display:none!important}' });
   for (const l of looks.split(',')) for (const n of places.split(',')) for (const s of seasons.split(',')) {
     const [name, spot] = n.split('@'), r = await p.evaluate(async ([l, V, spot, s, hour, people, storm, sweep]) => {
