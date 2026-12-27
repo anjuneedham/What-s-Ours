@@ -100,10 +100,10 @@ window.bot = (() => {
       if (on.how === 'hunt') return false; crouch(false); const a = g.asking;
       if (on.how === 'beat') { stop(); if (on.good && a?.id === 'twgo' && S.t % 2) { press('use'); } else rel('use'); return true; }
       if (on.how === 'hop') { const d = m.dist(on.at); g.cam.yaw = m.yawTo(on.at); if (d > 0.5 || m.lift) keys.add('KeyW'); else stop(); if (d > 1 && !m.lift && S.t % 8 === 0) { press('jump'); rel('jump'); } return true; }
-      if (on.how === 'go') { if (a?.id.startsWith('twgo') && m.dist(on.at) < 3.6 && (!/big leaves/.test(goalText()) || m.dist(on.at) < 0.9)) { stop(); press('use'); return true; } rel('use'); walk(on.at, 0.4, !/Walk\. Do not run/.test(goalText())); return true; }
+      if (on.how === 'go') { if (a?.id.startsWith('twgo') && m.dist(on.at) < 3.6 && (!/big leaves/.test(goalText()) || m.dist(on.at) < 0.9)) { stop(); press('use'); return true; } rel('use'); walk(on.at, 0.4, !/Walk\. Do not run|Walk at the pace|Give the food|Pick (what|up the dry)|Count them|all the way round/.test(goalText())); return true; }
       stop(); return true;
     }
-    if (!S.social || !S0 || !g.save.day && !g.save.done || g.road.card || g.hunts.now || g.sky.hour < 6 || g.sky.hour > 21.5 || /meat|deer|horse|hunt|bring down/i.test(goalText())) return false; if (S.calls !== g.save.day) { S.calls = g.save.day; S.did = 0; S.callT = 0; } if (S.did >= S.social || S.callT++ > 5400) return false;
+    if (!S.social || !S0 || !g.save.day && !g.save.done || g.road.card || g.hunts.now || g.sky.hour < 6 || g.sky.hour > 21.5 || /meat|deer|horse|hunt|bring down/i.test(goalText())) return false; const far = !!S0.camp, ck = far ? S0.id + g.save.lands[S0.id]?.done : g.save.day; if (far && (g.road.hush || !(g.trip?.st.met || g.trip?.st.done) || m.dist(S0.c) > 90)) return false; if (S.calls !== ck) { S.calls = ck; S.did = 0; S.callT = 0; } if (S.did >= S.social || S.callT++ > 5400) return false;
     const L = g.asks.filter((q) => /^tw\d/.test(q.id) && q.when()).sort((p, q) => m.dist(p.at()) - m.dist(q.at())), q = L.find((p) => !/^Sit/.test(p.label())) ?? L[0]; if (!q || m.dist(S0.c) > 45) { walk(S0.c, 8); return true; }
     const a = g.asking; if (a?.id === q.id) { stop(); press('use'); return true; } rel('use'); walk(q.at(), 1); return true;
   };

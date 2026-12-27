@@ -48,9 +48,9 @@ export class People {
   /** Walk away, and keep walking, until nobody could see them go. */
   leave(h: Hunter, to: XZ, run?: number) { if (!h.pid) return; h.pose = {}; h.crouch = false; h.face = null; this.busy.add(h.pid); this.out.set(h.pid, { to, run }); }
   /** On foot, and nobody waits for them. */
-  stroll(h: Hunter, to: XZ, run: number | undefined, then: () => void) { void this.go(h, to, run, 40).then(then).catch(() => {}); }
+  stroll(h: Hunter, to: XZ, run: number | undefined, then: () => void, stop?: () => boolean) { void this.go(h, to, run, 90, stop).then(then).catch(() => {}); }
   /** On foot, and then they are there. */
-  async go(h: Hunter, to: XZ, run?: number, long = 14) { const g = this.g, t = g.clockwork; h.pose.sit = false; h.face = null; await g.story.until(() => { h.goal = h.dist(to) > 0.9 ? { ...this.step(h, 1 / 30, to), r: 0.7, run } : null; return !h.goal || g.clockwork - t > long; }); h.goal = null; }
+  async go(h: Hunter, to: XZ, run?: number, long = 14, stop?: () => boolean) { const g = this.g, t = g.clockwork; h.pose.sit = false; h.face = null; await g.story.until(() => { if (stop?.()) return true; h.goal = h.dist(to) > 0.9 ? { ...this.step(h, 1 / 30, to), r: 0.7, run } : null; return !h.goal || g.clockwork - t > long; }); if (!stop?.()) h.goal = null; }
   /** One of them on the other's back. */
   ride(a: Hunter, b: Hunter) { this.off(a); this.slide(a); this.up.push([a, b]); a.goal = null; a.face = null; a.pose = {}; b.pose = { carry: true }; }
   off(a: Hunter, side = 1.1) { const u = this.up.find((q) => q[0] === a); if (!u) return; this.up = this.up.filter((q) => q !== u); const b = u[1]; b.pose.carry = false; this.place2(a, { x: b.pos.x + Math.cos(b.yaw) * side, z: b.pos.z - Math.sin(b.yaw) * side }, b.yaw); }
