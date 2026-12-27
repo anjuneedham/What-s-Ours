@@ -106,7 +106,7 @@ export class Game {
   /** Draw the same place again in another way. Everything stands where it stood, and what the story has put in the way stays in the way. */
   private redraw() {
     const old = this.flora, dirt = this.soil; setRegion(REG); this.scene.remove(old.group, dirt); this.soil = makeTerrain(); this.flora = new Flora(GRASS[look.q]); this.flora.keep(old); fillWater(this.lake); this.scene.add(this.soil, this.flora.group); old.dispose(); dirt.geometry.dispose(); (dirt.material as { dispose(): void }).dispose();
-    this.homeOnly.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); this.setSeason(this.season);
+    this.homeOnly.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (m && !Array.isArray(m)) m.needsUpdate = true; }); this.setSeason(this.season); for (const h of [this.denny, this.neander]) h.grow(h.look, this, true);
   }
   resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, [1.1, 1.5, 2][look.q])); this.gl.setSize(w, h, false); this.cam3.aspect = w / h; this.cam3.updateProjectionMatrix(); }
 
