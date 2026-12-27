@@ -1,5 +1,6 @@
 import { between } from './oldones';
-import { Group, Vector3, type Object3D } from 'three';
+import { Group, Mesh, Vector3, type Object3D } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Animal } from '../actors/animal';
 import type { Kind } from '../actors/beast';
 import type { Hunter } from '../actors/hunter';
@@ -99,7 +100,15 @@ export class Trip {
     this.signs.forEach((p) => this.sign(p)); if (this.r.id !== 'baikal') this.sign(this.last, 1.3); else this.prop('grave', this.last, 3); this.l.finds.forEach((f, i) => this.prop(f.k, this.finds[i], i + 1));
     for (const [i, p] of this.stones.entries()) { const m = new Mold(), r = rng(i + 40); let y = 0; for (let k = 0; k < 5; k++) { const s = 0.4 - k * 0.055, h = 0.13 + r() * 0.05; this.boulder(m, (r() - 0.5) * 0.08, y + h, 0, s, h * 1.25, s * 0.9, k + i * 9); y += h * 1.85; } this.put(m, p); }
     { const m = new Mold(); this.boulder(m, 0, 0.3, 0, 1.5, 0.6, 1.3, 9); this.put(m, this.lookout); }
-    const c = this.camp, n = this.r.id === 'lena' ? 7 : 3; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + 0.6, d = n > 3 ? 11 : 7.5; this.tent({ x: c.x + Math.sin(a) * d, z: c.z + Math.cos(a) * d }, a + Math.PI, 0.9 + (i % 2) * 0.15); }
+    const c = this.camp, n = this.r.id === 'lena' ? 7 : 3, first = this.props.children.length; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + 0.6, d = n > 3 ? 11 : 7.5; this.tent({ x: c.x + Math.sin(a) * d, z: c.z + Math.cos(a) * d }, a + Math.PI, 0.9 + (i % 2) * 0.15); }
+    this.gather(this.props.children.slice(first));
+  }
+  /** The tents of one camp never move, so the same part of each of them is drawn in one go. Fur stays as it is. */
+  private gather(T: Object3D[]) {
+    for (let i = T[0].children.length - 1; i >= 0; i--) {
+      const L = T.map((t) => t.children[i] as Mesh); if (!L.every((m) => m?.isMesh && !(m.geometry as { isInstancedBufferGeometry?: boolean }).isInstancedBufferGeometry)) continue; const g = L.map((m) => { m.parent!.updateMatrix(); m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix).applyMatrix4(m.parent!.matrix); }), all = mergeGeometries(g); g.forEach((q) => q.dispose()); if (!all) continue;
+      const o = new Mesh(all, L[0].material); o.castShadow = L[0].castShadow; o.receiveShadow = L[0].receiveShadow; this.props.add(o); L.forEach((m) => m.removeFromParent());
+    }
   }
 
   /* ---------- wandering ---------- */

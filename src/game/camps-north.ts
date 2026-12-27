@@ -1,9 +1,23 @@
-import { ball, loft, spike } from '../actors/mold';
+import { PlaneGeometry } from 'three';
+import { ball, loft, mix, spike, type Mold } from '../actors/mold';
+import { clamp, noise, smooth } from '../core/math';
 import { bowl, off, rock, usual, type Camp, type Work } from './camps';
+import type { Site } from './village';
 
 /** The other five far places, in the same shape as the ones in camps.ts. What the words mean is written there. */
 const spill = 'One has gone', wood = (done: [string, string, string], t = 'Get wood with', get = 'Pick up a good armful'): Work => ({ at: ['wood', 'pile'], how: 'fetch', give: 'wood', gain: 'wood', with: t, play: { k: 'fetch', get, label: 'Pick it up', back: 'Carry it back without dropping any', spill }, done });
 const water = (done: [string, string, string]): Work => ({ at: ['water', 'front'], how: 'fetch', give: 'water', with: 'Fetch water with', play: { k: 'fetch', get: 'Fill the skins', label: 'Fill them right up', back: 'Carry it back without spilling', spill: 'It is spilling' }, done });
+
+/** Chara: the sand has got in among the tents. It lies on the ground as it is, thin where people walk, with a few dunes that they walk round. */
+function sand(S: Site, m: Mold) {
+  const N = 60, D = 104, g = new PlaneGeometry(D, D, N, N).rotateX(-Math.PI / 2), p = g.attributes.position, d = S.spot, tops: [{ x: number; z: number }, number, number][] = [[off(d.dune1, S.front + 2.6, 9), 8, 2.6], [off(d.dune2, S.front - 0.2, 9), 8, 3.1], [S.out(3.0, 30), 12, 3.4], [S.out(-2.4, 33), 11, 2.8], [S.out(1.5, 36), 10, 2.6]];
+  for (let i = 0; i < p.count; i++) {
+    const x = S.c.x + p.getX(i), z = S.c.z + p.getZ(i), r = Math.hypot(p.getX(i), p.getZ(i)); let h = 0.13 * noise(x * 0.09, z * 0.09) + 0.05 - smooth(30, 48, r) * 0.6; for (const [q, R, H] of tops) { const u = clamp(1 - Math.hypot(x - q.x, z - q.z) / R); h += H * u * u * (3 - 2 * u); } if (r < 5) h = Math.min(h, 0.025);
+    p.setY(i, S.rel({ x, z })[1] + Math.max(-0.3, h));
+  }
+  for (const [q, R] of tops) S.g.flora.block(q.x, q.z, R * 0.55);
+  g.computeVertexNormals(); m.add(g, (x, _y, z) => mix('#9c8360', '#bba077', 0.5 + noise(x * 0.4, z * 0.4) * 0.35));
+}
 
 export const NORTH: Record<string, Camp> = {
   /* ---------- Snow, three people, and a sledge. ---------- */
@@ -51,7 +65,7 @@ export const NORTH: Record<string, Camp> = {
     first: ['The horn goes once, quite close. It is not for getting lost by. It is only to say that they have been found.'], back: 'One long note, before they are over the last dune. Kip has fallen over already.',
     tale: [['Morr tells one with the horn. It goes up, and it goes down, and something creeps along behind it, and then it is only Kip.', 'She has heard it every night of her life, and it is still the best thing that has ever happened.'], ['Teya’s is about a door. There was one, and you could shut it, and when you opened it again everything was where you had left it.', 'They all think about that. It has gone very quiet. Some sand comes in.'], ['Aldo starts one. He stops, and puts his hand behind his ear. No. It was nothing. He goes on, but he has lost the end.']],
     lay: (S) => ({ ...usual(S), rise: S.out(0.35, 20), dune1: S.out(-0.9, 21), dune2: S.out(-1.3, 30), pole1: S.out(2.09, 15), pole2: S.out(2.09, 27), pole3: S.out(2.09, 39), two: S.out(2.4, 43), sweep: S.at(3.14, 4.9), dig: S.out(0.9, 24) }),
-    build: (S, m) => { for (const k of ['pole1', 'pole2', 'pole3']) { const p = off(S.spot[k], S.front, 0.8), [x, y, z] = S.rel(p); m.add(spike([x, y - 0.2, z], [x + 0.12, y + 1.7, z + 0.05], 0.05, 0.04, 6), '#7a6a56'); m.add(ball(x + 0.1, y + 1.5, z + 0.05, 0.07, 0.13, 0.05, 7), '#a8432a'); } },
+    build: (S, m) => { sand(S, m); for (const k of ['pole1', 'pole2', 'pole3']) { const p = off(S.spot[k], S.front, 0.8), [x, y, z] = S.rel(p); m.add(spike([x, y - 0.2, z], [x + 0.12, y + 1.7, z + 0.05], 0.05, 0.04, 6), '#7a6a56'); m.add(ball(x + 0.1, y + 1.5, z + 0.05, 0.07, 0.13, 0.05, 7), '#a8432a'); } },
     dress: (S, m, M, b) => { const k = M.know ?? 0; for (const s of [-1, 1]) m.add(ball(...S.rel(off(S.spot.two, S.front + s * 0.9, 0.75), 0.07), 0.17, 0.12, 0.15, 9), s < 0 ? '#3f4348' : '#575a5e'); if (k > 3) m.add(ball(...S.rel(off(S.spot.two, S.front, 0.95), 0.05), 0.1, 0.08, 0.1, 8), '#c23a1a'); void b; },
     works: {
       horn: { at: ['rise'], how: 'stand', stay: 99, face: 'far', gain: 'wind', with: 'Listen after the horn with', play: { k: 'still', sec: 10, t: 'Listen to where it goes', sub: 'He blows. Then nobody moves, until it has finished going', see: 'It goes out over the sand, and it gets thinner, and you think that that was the end, and it was not. Then there is only the sand, running down by itself.' }, done: ['{n} puts his hand behind his ear, and then behind yours. You are to do the far side, and he will do the near side.', '{n} blows it again. That one was mostly for the pleasure of it.', 'Your feet made a noise. {n} says that sand can hear sand.'] },

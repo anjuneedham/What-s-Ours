@@ -6,8 +6,10 @@ For whoever builds next: where things are, how to test, what is left.
 
 - `src/game/cast.ts`: the register, 78 people. `src/game/people.ts`: one body each, walking in and out, memory (`g.people`).
 - `src/game/village.ts`, `src/game/towns.ts`: the first settlement, on the river bend. `plan()` gives everybody a round for the hour, season and weather; `join()` holds the short jobs the player can do. It runs at home from chapter 9, and at the far places that have an entry in `camps.ts`.
-- `src/game/camps.ts`: everything about the five far places that have a daily round (Charysh, Teletskoye, Kurai, Yenisei, Baikal): where things stand, each piece of work and what the player does in it, who does what in each part of the day, what they say, and the one thing there is to find out. It is data; the code that runs it is in `village.ts` under "the far places". See "Camps" below.
-- `src/game/journeys.ts`: the ten far places. At the five without an entry in `camps.ts` (Chara, Belukha, Lena, Batagay, Putorana), camp people still only sit at their fires.
+- `src/game/camps.ts`: everything about the far places' daily round (Charysh, Teletskoye, Kurai, Yenisei, Baikal here; Belukha, Chara, Lena, Batagay, Putorana in `camps-north.ts`, same shape): where things stand, each piece of work and what the player does in it, who does what in each part of the day, what they say, and the one thing there is to find out. It is data; the code that runs it is in `village.ts` under "the far places". See "Camps" below.
+- `src/game/journeys.ts`: the ten far places. All ten have an entry in `CAMPS`. `gather()` draws the tents of a camp in one go.
+- `src/game/habits.ts`: what the hare, marmots, fox, beavers, ducks and geese do, and where ibex and bison live and how they behave. `HOMES` says who lives where; `settle()` finds the spot, the same one every time. See "Animals with a habit" below.
+- `src/actors/small.ts`: the bodies of the small ones, and nothing else. A whole family is one mesh, so one draw call, without a shadow. To replace a model, keep `Litter` (`set`, `hide`, `tick`) and `LittlePose`. Ibex and bison are ordinary kinds in `beast.ts`.
 - `src/game/his.ts`: "His Side", five chapters as Neander. It plays the parts in `src/net/own.ts` in a copy of the save, moves Denny by script, and writes the five endings. `story.open()` calls `his.leave()`, which gives the real save back, so anything new that starts a chapter must go through `story.open()`.
 - `src/game/gap.ts`: the voice in the western gap, and the limit on walking (`edge()`, used by `hunter.ts`). The ground is in `src/world/gap.ts`.
 - `story.more('meat', ...)` looks after a carcass that something else has eaten (`story.lost`). Use it, not a loop of your own.
@@ -38,12 +40,15 @@ For whoever builds next: where things are, how to test, what is left.
 - The bot does not play "His Side" or walk into the gap by itself. Drive them with `game.story.his.play(0 | 1 | 6 | 15 | 22)` and by walking the points in `src/world/gap.ts`.
 - `scripts/coop_test.cjs own` covers the co-op use of `src/net/own.ts`.
 
+## Animals with a habit
+
+- Marmots whistle at whatever is coming (hunter within 58 m, person within about 21 m). A hunter that was creeping up gives up its surprise. Ducks and geese go up when somebody comes and come down on other water. A beaver slaps and dives; its peeled sticks are 3 dry wood, and sitting still brings one more load. A hare runs in a ring and comes back if nobody moves from its place. A fox that is followed at a walk leads to buried meat, once a visit, and goes to anything dead. Ibex flee uphill, hear badly from above and well from below. Bison stand in a line: hunters stay away from it, and only being hurt makes them run.
+- They speak, and write notes, only in free roam (`g.wild`). No chapter uses them.
+- `habits.places` and `habits.log` are for tests. Marmots, ducks and geese at home are away in the cold part of the year.
+- Ibex and bison must live within 0.7 of `LIMIT` from the middle, because fleeing animals turn back at 0.82.
+
 ## Next
 
-1. New animals: hare, marmot, fox, beaver, ibex or argali, bison, ducks or geese. Each needs a habit the player can read and use, not only something to hunt: marmots whistle before a hunter comes, ducks go up when somebody is behind the reeds, a fox follows the wolf for what is left. Nothing has been started.
-   - Behaviour is in `src/actors/animal.ts` (`Brain`: what it is doing; `prey` runs from people and from anything that hunts). Bodies, sizes and speeds are in `src/actors/beast.ts` (`Kind`, `STATS`). Who lives where, and when more of them come, is in `src/game/life.ts` and `wilds()` in `game.ts`, which drops animals more than 220 m away and brings new ones out of sight.
-   - An artist will replace the models: keep a habit in its own file, reading only `kind`, `pos` and `mode`, and keep the body in `beast.ts`.
-   - Each animal costs one to three draw calls. Kurai already has four horses that live by the camp (`herd()` in `village.ts`).
-   - Say in `NOTES` (`state.ts`) what is known and what is a guess. Marmot, hare, fox, beaver, bison and argali or ibex are all known from north or central Asia in the broad period; exact species and places this early are uncertain.
-2. The same daily round for the other five places.
+1. Better bodies for the new animals (`src/actors/small.ts`, and `bison` and `ibex` in `beast.ts`). The ones there now are simple stand-ins.
+2. The dunes at the Chara camp are drawn, not walked on: the ground under them is still flat, so sliding down is only a walk between two places. It needs real dunes in the terrain.
 3. The leads' own year at home: work that changes with the season and leaves something behind.
