@@ -15,7 +15,7 @@ import { LANDS, OLD } from '../game/lands';
 import siberia from '../world/data/siberia.webp?inline';
 import { CHAPTERS, OPEN } from '../game/chapters';
 import { HIS, opened } from '../game/his';
-import { BOOK, WEST } from '../game/west/book';
+import { BOOK, TRY, WEST, finished } from '../game/west/book';
 import { CAIRNS, WONDERS } from '../world/wonders';
 
 const I: Record<string, string> = {
@@ -113,14 +113,15 @@ export class UI {
 
   title() {
     this.open = 'title'; const g = this.g, s = g.save, cont = s.best > 0 || s.done || !!s.land; const k = this.k.bind(this);
-    this.q.over.innerHTML = `<div class="title"><h1>Denny <span>&amp;</span><br>Neander</h1><p>Siberia, 400,000 years ago. Two kinds of human, one cave, and no words yet.</p><div class="menu">${cont ? `<button class="btn p" data-a="go">${s.chapter >= OPEN ? 'Play again' : 'Continue'}: ${esc(WEST && s.west?.at ? `${s.west.at}. ${BOOK[s.west.at - 31][0]}` : s.land && REGIONS[s.land] ? REGIONS[s.land].name : s.day && DAYS[s.day] ? DAYS[s.day].t : s.done ? 'the open valley' : `${Math.min(s.chapter, OPEN - 1) + 1}. ${CHAPTERS[Math.min(s.chapter, OPEN - 1)][0]}`)}</button><button class="btn" data-a="new">Start over</button>` : '<button class="btn p" data-a="go">Begin</button>'}<button class="btn" data-a="sib">The long road</button><button class="btn" data-a="chs">Chapters</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button></div>
+    this.q.over.innerHTML = `<div class="title"><h1>Denny <span>&amp;</span><br>Neander</h1><p>Siberia, 400,000 years ago. Two kinds of human, one cave, and no words yet.</p><div class="menu">${cont ? `<button class="btn p" data-a="go">${s.chapter >= OPEN ? 'Play again' : 'Continue'}: ${esc(WEST && s.west?.at ? `${s.west.at}. ${BOOK[s.west.at - 31][0]}` : s.land && REGIONS[s.land] ? REGIONS[s.land].name : s.day && DAYS[s.day] ? DAYS[s.day].t : s.done ? 'the open valley' : `${Math.min(s.chapter, OPEN - 1) + 1}. ${CHAPTERS[Math.min(s.chapter, OPEN - 1)][0]}`)}</button><button class="btn" data-a="new">Start over</button>` : '<button class="btn p" data-a="go">Begin</button>'}${TRY ? '<button class="btn" data-a="try">Preview: chapter 31</button>' : ''}<button class="btn" data-a="sib">The long road</button><button class="btn" data-a="chs">Chapters</button><button class="btn" data-a="snd">Sound: ${audio.muted ? 'off' : 'on'}</button></div>
     <div class="keys">${g.input.touch ? 'Left thumb walks. Right thumb looks. Hold the spear button to aim, slide to steer it, let go to throw.' : `${k('W')} ${k('A')} ${k('S')} ${k('D')} walk &nbsp;${k('Shift')} run &nbsp;${k('Space')} jump &nbsp;${k('R')} roll &nbsp;${k('C')} crouch<br>Hold ${k('Left mouse')} aim, let go to throw. Click to jab.<br>${k('E')} use &nbsp;${k('F')} eat or drink &nbsp;${k('Q')} call &nbsp;${k('Tab')} swap &nbsp;${k('J')} the wall`}</div></div>`;
     this.q.over.querySelectorAll('button').forEach((b) => (b.onclick = () => {
       audio.start(); audio.play('ui');
       if (b.dataset.a === 'snd') { audio.setMuted(!audio.muted); b.textContent = `Sound: ${audio.muted ? 'off' : 'on'}`; return; }
       if (b.dataset.a === 'chs' || b.dataset.a === 'sib') { this.q.over.innerHTML = ''; this.open = ''; g.running = true; g.frozen = true; this.book(b.dataset.a === 'sib' ? 'road' : 'menu'); return; }
       if (b.dataset.a === 'new' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Lose all progress?'; return; }
-      this.q.over.innerHTML = ''; this.open = ''; g.begin(b.dataset.a === 'new');
+      this.q.over.innerHTML = ''; this.open = ''; if (TRY && b.dataset.a === 'try') { finished(g.save); g.running = true; void g.story.west(31); return; }
+      g.begin(b.dataset.a === 'new');
     }));
   }
 

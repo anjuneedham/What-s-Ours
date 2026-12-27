@@ -72,4 +72,4 @@ Test: `npm run build:single`, then `node scripts/playtest_west.cjs 0 <outdir>` a
 
 ## Chapters that are not out yet
 
-An ordinary build leaves them out of the file altogether, not only out of sight. Put new text or data that belongs to them either in `src/game/west/` (only reached through `run.ts`) or between `//#west` and `//#end` lines; `vite.config.ts` takes those out. `npm run dev` turns them on with `?west=1`. `WEST=1 npm run build:single` makes a file with them on; `WEST=ask` one that waits for `?west=1` (the bot in `scripts/playtest_west.cjs` needs that one).
+An ordinary build leaves them out of the file altogether, not only out of sight. Put new text or data that belongs to them either in `src/game/west/` (only reached through `run.ts`) or between `//#west` and `//#end` lines; `vite.config.ts` takes those out. `npm run dev` turns them on with `?west=1`. `WEST=1 npm run build:single` makes a file with them on; `WEST=try` makes a private preview with a button straight to 31; `WEST=ask` one that waits for `?west=1` (the bot in `scripts/playtest_west.cjs` needs that one).
