@@ -1,4 +1,5 @@
 import { Burn } from './burn';
+import { Gap } from './gap';
 import { Hunts } from './hunts';
 import { Hurt } from './hurt';
 import { Body } from './body';
@@ -47,7 +48,7 @@ const T1 = V(), T2 = V(), T3 = V();
 
 export class Game {
   scene = new Scene(); cam3 = new PerspectiveCamera(60, 1, 0.14, 2200); gl: WebGLRenderer;
-  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
+  sky: Sky; flora: Flora; fx: Fx; wall = new Wall(); ui: UI; input: Input; story: Story; wind: Wind; road: Road; hurt: Hurt; burn: Burn; hunts: Hunts; gap = new Gap(this); life = new Life(this); talk = new Talk(this); people = new People(this); village!: Village;
   save: Save = load() ?? fresh();
   denny = new Hunter('Denny', GROW[0][0], 205); neander = new Hunter('Neander', GROW[0][1], 118);
   me = this.denny; mate = this.neander; duo = false; duel = false; auto = false;
@@ -88,10 +89,10 @@ export class Game {
   begin(over: boolean) { if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.homeOnly.remove(this.wall.group); this.wall = new Wall(); this.homeOnly.add(this.wall.group); } this.running = true; if (this.save.land && REGIONS[this.save.land]) void this.story.travel(this.save.land); else if (this.save.day) void this.story.day(this.save.day); else this.jump(this.save.done ? 30 : this.save.chapter); }
   dressWall() { this.wall.hand('father'); if (this.save.painted) { this.wall.hand('denny'); this.wall.hand('neander'); } for (const id of Object.keys(this.save.words)) this.wall.paint(id); }
   /** Back to the valley, to the day or chapter they left. */
-  home() { const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
+  home() { this.story.his.leave(); const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
   go(id: string) { this.running = true; void this.story.travel(id); }
   /** Walk a finished place again from the start; everything found stays found. */
-  again(id: string) { const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }
+  again(id: string) { this.story.his.leave(); const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }
   jump(ch: number) { this.story.start(ch); }
   /** 0 low, 1 medium, 2 high. `soft` is for when play itself is too slow: no planting again in the middle of a fight. */
   quality(q: 0 | 1 | 2, soft = false) { look.q = q; this.low = q === 0; if (!soft) keepLook(); const m = this.sky.sun.shadow; if (m.mapSize.x !== SHADOW[q]) { m.mapSize.set(SHADOW[q], SHADOW[q]); m.map?.dispose(); m.map = null; } this.resize(); if (!soft) this.redraw(); else this.flora.grass.traverse((o) => { const g = (o as Mesh).geometry as InstancedBufferGeometry; g.instanceCount = Math.round(g.instanceCount * 0.6); }); }
@@ -364,7 +365,7 @@ export class Game {
 
   /** Wonders and cairns: found by walking up to them, at any time. */
   private discover() {
-    if (this.frozen || this.cam.cut || !this.running) return; const m = this.me, s = this.save; if (REG) { this.birds.at = this.trip?.discover() ?? null; return; } let near1: { x: number; z: number } | null = null, d = 210;
+    if (this.frozen || this.cam.cut || !this.running || this.story.his.on) return; const m = this.me, s = this.save; if (REG) { this.birds.at = this.trip?.discover() ?? null; return; } let near1: { x: number; z: number } | null = null, d = 210;
     for (const [id, w] of Object.entries(WONDERS)) { if (s.wonders.includes(id)) continue; const e = m.dist(w); if (e < 8.5) { s.wonders.push(id); audio.play('found'); this.ui.found(w.name, w.line, w.perk); this.gain('track', 3); this.keep(); return; } if (e < d) { d = e; near1 = w; } }
     this.birds.at = s.chapter >= 3 ? near1 : null;
     if (s.chapter >= 3) CAIRNS.forEach((c, i) => { if (!s.cairns.includes(i) && m.dist(c) < 2.6) { s.cairns.push(i); audio.play('found'); for (const h of [this.denny, this.neander]) { h.maxHp += 3; h.hp = Math.min(h.maxHp, h.hp + 30); } this.count('cairn'); this.ui.found(`Cairn ${s.cairns.length} of ${CAIRNS.length}`, c.t, 'You are both a little stronger for finding it.'); this.keep(); } });
@@ -388,7 +389,7 @@ export class Game {
         const a = this.asking; if (a && this.input.is('use')) { if (this.input.hit('use')) this.askT = 0.001; if (this.askT > 0) { this.askT += a.hold ? dt / a.hold : 1; if (this.askT >= 1) { this.askT = 0; a.run(); } } } else this.askT = 0;
         this.me.pose.reach = this.askT > 0 && !!a?.hold;
       } else this.me.pose.reach = false;
-      this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.story.update(dt);
+      this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.gap.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
     this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1, this.cam3); if (this.soil.userData.cliffs) cullCliffs(this.soil.userData.cliffs, e); this.pickups(e); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();

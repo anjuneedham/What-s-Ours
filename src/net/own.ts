@@ -30,6 +30,8 @@ export class Own {
   inv = none(); tally: Record<string, number> = {}; food = 85; water = 85; warm = 90; fade = 0; asks: Ask[] = [];
   sheet: Sheet = { goal: '', sub: '', say: '', card: ['', '', false] }; at: (() => XZ | null) | null = null; private last: XZ | null = null;
   private time = 0; private waits: { f: () => boolean; res: () => void }[] = []; private ticks: ((dt: number) => boolean | void)[] = []; private sayT = 0; private n = 0; private done = new Set<string>(); private tok = -1; private kin: Hunter[] = []; private fire: Fire | null = null; private mine: Animal[] = []; private called = 0; private cool = 0; private lame = 1;
+  /** Played alone, with no second player: begun and ended by game/his.ts. */
+  solo = false; titled = 'The same day, on the other side of the valley';
   constructor(private g: Game, private out: Out) {}
 
   /* ---------- small tools, like the story's own ---------- */
@@ -53,7 +55,7 @@ export class Own {
   /* ---------- beginning and ending ---------- */
   /** Which part he could be playing just now, if any. */
   private due(): string {
-    const g = this.g, n = g.neander, c = g.save.chapter; if (REG || g.save.day || !g.running || g.frozen || g.cam.cut || g.duel || g.wiping) return '';
+    const g = this.g, n = g.neander, c = g.save.chapter; if (this.solo || REG || g.save.day || !g.running || g.frozen || g.cam.cut || g.duel || g.wiping) return '';
     if (c === 0) return 'family'; if (c === 1 && !g.duo && n.mode === 'none') return 'tooth'; if (c === 6 && !g.duo && n.down && n.crowd) return 'snow';
     if (c === 15 && !g.duo && n.mode === 'none' && n.pose.sit) return 'ribs'; if (c === 22 && g.duo && n.mode === 'none') return 'horn'; return '';
   }
@@ -67,11 +69,15 @@ export class Own {
     this.food = Math.max(18, this.food - dt * 0.09); this.water = Math.max(25, this.water - dt * 0.1); n.lame = this.lame; if (n.down && !this.fallen && n.downT > 2.6) { n.revive(60); this.say(this.on === 'family' ? 'Somebody very big picks him up by the back of his coat, and puts him down again the right way up.' : 'Not here, he tells himself. He gets up.'); }
     for (const t of this.ticks.slice()) if (t(dt) === true) this.ticks = this.ticks.filter((q) => q !== t); const due = this.waits.filter((w) => w.f()); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); due.forEach((w) => w.res()); }
   }
-  private begin(k: string) {
+  begin(k: string): Promise<void> {
     const g = this.g, n = g.neander; this.on = k; this.done.add(k); this.inv = none(); this.tally = {}; this.food = this.water = 85; this.warm = 90; this.ctl = true; this.fallen = false; this.lame = 1; this.last = null; this.called = 0; this.asks = []; this.waits = []; this.ticks = []; this.sheet = { goal: '', sub: '', say: '', card: ['', '', false] };
     n.model.root.visible = true; n.crowd = false; n.down = false; n.pose = {}; n.goal = null; n.face = null; n.mode = 'stay'; n.armed = 'spear'; n.quiver = Math.max(1, g.save.quiver); n.spears = n.quiver; this.out.dirty();
-    void { family: () => this.family(), tooth: () => this.tooth(), snow: () => this.snow(), ribs: () => this.ribs(), horn: () => this.horn() }[k]!();
+    const day = { family: () => this.family(), tooth: () => this.tooth(), snow: () => this.snow(), ribs: () => this.ribs(), horn: () => this.horn() }[k]!(); return k === 'snow' && this.solo ? new Promise<void>((res) => (this.arrive = res)) : day;
   }
+  /** Alone, his snow is over when she gets to him. */
+  arrive: () => void = () => {};
+  /** His people, on their way. */
+  onward() { for (const h of this.kin) h.goal = { x: h.pos.x + 70, z: h.pos.z - 8 }; }
   /** The story wants him back, or his player has gone. */
   end() {
     const g = this.g, n = g.neander, k = this.on; if (!k) return; this.on = ''; this.waits = []; this.ticks = []; this.asks = []; this.fade = 0; this.last = null; n.lame = 1; n.torch = 0; n.crouch = n.aiming = false; n.hp = Math.max(n.hp, n.maxHp * 0.7); if (n.down && !this.fallen) n.down = false;
@@ -95,14 +101,16 @@ export class Own {
   private async family() {
     const g = this.g, n = g.neander, C = CAMP0, seats = [[-3.4, 1.2], [-2.2, -3], [3.4, -1.6], [2.6, 3], [-0.6, 4], [5, 1.8]]; let dark = false; this.every(() => { const h = this.hour(); if (h >= 18.3 || h < 5) dark = true; }); const night = () => dark, dawn = () => dark && this.hour() >= 5.4 && this.hour() < 12;
     n.put(C.x - 9, C.z - 5, 0.9); this.kin = g.story.crowd(KIN, (i) => ({ x: C.x + seats[i][0], z: C.z + seats[i][1] })); this.kin.forEach((h, i) => { h.yaw = h.yawTo(C); h.pose = i === 2 || i === 4 ? { sit: true } : {}; h.drawn = false; }); const [big, aunt, old, small, , tall] = this.kin, F = (this.fire = g.addFire(C.x, C.z)); F.fuel = 25;
-    this.every(() => { if (F.fuel < 12) F.fuel = 12; }); this.sheet.card = ['Neander', 'The same day, on the other side of the valley', true]; this.out.dirty(); await this.wait(3.6); this.sheet.card = ['Neander', 'The same day, on the other side of the valley', false]; this.out.dirty();
+    this.every(() => { if (F.fuel < 12) F.fuel = 12; }); this.sheet.card = ['Neander', this.titled, true]; this.out.dirty(); await this.wait(3.6); this.sheet.card = ['Neander', this.titled, false]; this.out.dirty();
     await this.tell('Seven of them, counting him. That is everybody there is, as far as he knows.');
-    if (!night()) { await this.act('The old man is pointing at you', 'See what he wants', old.pos, 3, 0.6, 'With his stick. It is always you', night); this.say('Wood. It is always wood.'); await this.more('wood', 3, 'Gather wood', 'Dry branches, under the trees', this.node('wood'), night); }
+    if (!night()) { await this.act('The old man is pointing at you', 'See what he wants', old.pos, 3, 0.6, 'With his stick. It is always you', night); this.say('Wood. It is always wood.'); await this.more('wood', this.solo ? 2 : 3, 'Gather wood', 'Dry branches, under the trees', this.node('wood'), night); }
     if (!night()) { await this.more('feed', 1, 'Put some on the fire', 'The old man is watching how you do it', () => C); this.say('He moves one stick, about the width of a finger. That is how you know that he is pleased.'); await this.wait(4.5); }
     if (!night()) { await this.act('Your sister has made something', 'Look at it', small.pos, 3, 0.8, 'She has been waiting for you to ask', night); if (!night()) await this.tell('A tooth, with a line cut into it, all the way round. It is the old man’s line. She did it by herself, and there is a hole in it for the string.', 'She has put it on. She is going to be looking down at it for some days.'); }
     if (!night()) { const D = [0, 1, 2].map((i) => this.spawn('deer', 'prey', C.x - 36 + i * 5, C.z - 34 - i * 4)), near = () => D.filter((a) => !this.gone(a)).sort((a, b) => a.dist(n.pos) - b.dist(n.pos))[0]?.pos ?? null; this.out.tip('Hold the spear button, wait for the mark to close, and let go. Crouch, and go slowly. <b>The head</b> takes far more harm.', 10);
       let more = 0; await this.more('kill:deer', 1, 'Meat for seven', 'Deer, up behind the camp. Go low', () => { if (!near() && ++more < 9) D.push(this.spawn('deer', 'prey', n.pos.x + 30, n.pos.z - 24)); return near(); }, night); }
-    if (!night() && this.tally['kill:deer']) { this.say('It was quick. He puts his hand on its neck, and says the thing that you say.'); await this.more('meat', 1, 'Take the meat', '', () => g.animals.filter((a) => a.dead && a.taken < 1).sort((a, b) => a.dist(n.pos) - b.dist(n.pos))[0]?.pos ?? null, night); await this.more('cook', 1, 'Cook it', 'At the fire', () => C, night); }
+    if (!night() && this.tally['kill:deer']) { this.say('It was quick. He puts his hand on its neck, and says the thing that you say.'); const lying = () => g.animals.filter((a) => a.dead && a.taken < 1).sort((a, b) => a.dist(n.pos) - b.dist(n.pos))[0]?.pos ?? null; await this.more('meat', 1, 'Take the meat', '', lying, () => night() || !lying());
+      while (!night() && !this.tally.meat) { this.say('It has gone. Something else had seven to feed, and was quicker.'); const D = this.spawn('deer', 'prey', n.pos.x + 38, n.pos.z - 30); await this.more('kill:deer', 1, 'Bring down another deer', 'The last one has been eaten', () => (this.gone(D) ? null : D.pos), () => night() || this.gone(D)); if (!night()) await this.more('meat', 1, 'Take the meat', '', lying, () => night() || !lying()); }
+      if (this.tally.meat) await this.more('cook', 1, 'Cook it', 'At the fire', () => C, night); }
     if (!night()) { if (this.inv.cooked) { await this.act('Who gets the best piece?', 'Give it to your sister', small.pos, 3, 0.7, 'There is a rule about it. There is also your sister', night); this.inv.cooked = Math.max(0, this.inv.cooked - 1); this.say('The rule is that the old man gets it. The old man is looking at a cloud.'); await this.wait(4.6); } }
     // He counts them every evening. It is the one thing about him that everybody knows.
     const each: [Hunter, string][] = [[big, 'One. He is the one who goes in front. He does not turn round for anybody, and he always knows who is behind him.'], [aunt, 'Two. She walks on the outside, and picks things up. She has never once come back with nothing in her hands.'], [old, 'Three. He is asleep. He says that he is never asleep.'], [this.kin[4], 'Five. She sings to the bags while she ties them. The bags stay tied.'], [tall, 'Six. He laughs before he has got to the end of it, every time.']];
@@ -121,7 +129,7 @@ export class Own {
 
   /* ---------- chapter 2: why he turned round ---------- */
   private async tooth() {
-    const g = this.g, n = g.neander, w = g.extras.slice(0, 6), sis = w[3]; if (!sis) return; n.put(sis.pos.x - 3, sis.pos.z + 1.5, 1.5); this.goal('Walk with them', 'At the back, where you can count them', () => sis.pos); await this.wait(5);
+    const g = this.g, n = g.neander, w = KIN.map((id) => g.people.get(id)!).filter(Boolean), sis = w[3]; if (!sis) return; n.put(sis.pos.x - 3, sis.pos.z + 1.5, 1.5); this.goal('Walk with them', 'At the back, where you can count them', () => sis.pos); await this.wait(5);
     this.say('His sister has stopped singing. She is walking with her hand on her chest, where the tooth was.'); await this.act('Something is the matter', 'See what it is', () => sis.pos, 3.4, 0.6, 'Your sister has gone quiet'); await this.tell('The string has broken. The tooth is not on it. She is not crying. She is doing the thing that comes just before.', 'He points at the ground, and at himself. He will find it. They will hardly notice that he has gone.');
     const look: [XZ, string][] = [[{ x: 24, z: 42 }, 'Grass. He turns over every bit of it.'], [{ x: 9, z: 37 }, 'It is a beetle. It is very like a tooth, for a beetle.']]; for (const [p, t] of look) { await this.act('Look for the tooth', 'Look in the grass', p, 3, 0.9, 'Back along the way you came'); this.say(t); await this.wait(3); }
     let t0 = this.time; this.goal('Look for the tooth', 'There was a flat place, further back', { x: -4, z: 30 }); await this.until(() => !!chose(g, 'tooth') || (n.dist({ x: -4, z: 30 }) < 5 && this.time - t0 > 24)); const v = chose(g, 'tooth');
@@ -138,8 +146,8 @@ export class Own {
     await this.act('There is a dark patch in the ice', 'Break it open', F, 3, 1.6, 'Things sleep under it'); this.out.sound('chop'); this.say('Again. His hands belong to somebody else.'); await this.act('Once more', 'Reach in', F, 3, 1.4); await this.tell('A fish. It is half frozen already, and it is looking at him. He puts it inside his coat. It is for two.');
     this.goal('Go home', 'West. He thinks that it is west', { x: 58, z: -104 }); await this.until(() => n.dist({ x: 58, z: -104 }) < 5); await this.act('Rest on your spear', 'Lean on it a moment', { x: 57, z: -105 }, 4, 1.2, 'Only a moment'); await this.tell('He has walked past this tree before. He is fairly sure that it was this tree.'); await this.reach(LAIN, 4, 'That way, then', 'Or that way'); down = true; await this.fell();
   }
-  private async fell() { if (this.on !== 'snow') return; this.lie(); this.goal(''); this.asks = []; await this.tell('He lies down. It is only until it stops.', 'It is warm, down here. He had not expected that.'); if (!this.called || this.called < 0) this.goal('Listen', 'If somebody calls, answer. Say the word, or press ' + this.key); }
-  private get key() { return '<span class="key">Q</span>, the call button'; }
+  private async fell() { if (this.on !== 'snow') return; this.lie(); this.goal(''); this.asks = []; await this.tell('He lies down. It is only until it stops.', 'It is warm, down here. He had not expected that.'); if (!this.called || this.called < 0) this.goal('Listen', 'If somebody calls, answer. ' + (this.solo ? 'Press ' : 'Say the word, or press ') + this.key); }
+  private get key() { return this.solo ? this.g.story.k('Q', 'the call button') : '<span class="key">Q</span>, the call button'; }
   /** She called, out in the white. True if it is his to answer; if he does not, the wind carries something back anyway, a little later. */
   callHim(): boolean { if (this.on !== 'snow' || !this.fallen) return false; const g = this.g; if (this.called > 0) return true; this.called = 6; this.out.word(g.word('friend'), 205); this.say(`“${g.word('friend')}!” It is his word. Somebody is out there, saying it.`); this.goal('Answer her', 'Say it back. Press ' + this.key); this.every(() => { if (this.called <= 0) return true; if (this.called < 1.2) { this.voice(); return true; } }); return true; }
   /** His player said the word. She can only see the way for as long as his voice hangs in the air. */
@@ -159,7 +167,8 @@ export class Own {
   /* ---------- chapter 23: what he does not see ---------- */
   private async horn() {
     const g = this.g, n = g.neander, r = g.animals.filter((a) => a.dead).sort((a, b) => a.dist(n.pos) - b.dist(n.pos))[0], at = r ? { x: r.pos.x + 1.5, z: r.pos.z + 1.5 } : { x: n.pos.x, z: n.pos.z }; this.say('He wants the horn.'); await this.wait(2);
-    const say = ['It is not bone. It is hair, all grown together. He has never seen inside one before.', 'It goes better if you sing. So he sings.', 'Half way. He shouts to ask what she is doing over there. She is looking at the ground.', 'It gives, all at once, and he sits down.']; for (let i = 0; i < 4; i++) { await this.act(`Cut the horn loose (${i} of 4)`, 'Cut', at, 4, 2, 'It is as long as he is'); this.out.sound('chop'); this.say(say[i]); await this.wait(4); }
+    const say = ['It is not bone. It is hair, all grown together. He has never seen inside one before.', 'It goes better if you sing. So he sings.', 'Half way. He shouts to ask what she is doing over there. She is looking at the ground.', 'It gives, all at once, and he sits down.']; for (let i = 0; i < 4; i++) { if (i === 2 && this.solo && r) { await this.act('There is something in its side', 'Work it out with your thumbs', { x: r.pos.x - 1.4, z: r.pos.z + 1.2 }, 3.4, 1.6, 'Under the long hair. Hard, and not a bone'); await this.tell('Half a spear point, grown over. It has been in there for a winter, at least.', 'He knows the notch. The old man only ever showed them the one way to do it.', 'He looks across at her, and puts it inside his coat. He will say something about it. Not just now.'); }
+      await this.act(`Cut the horn loose (${i} of 4)`, 'Cut', at, 4, 2, 'It is as long as he is'); this.out.sound('chop'); this.say(say[i]); await this.wait(4); }
     prop(g.story, new Mold().add(loft([[0, 0.1, -0.5, 0.17], [0, 0.16, 0, 0.12], [0, 0.34, 0.5, 0.05], [0, 0.5, 0.72, 0.01]], 10), '#4a4038').add(ball(0, 0.1, -0.52, 0.18, 0.12, 0.05), '#6d5a48'), { x: at.x + 0.8, z: at.z + 0.6 }, 0.6); this.goal('Wait for her', 'She has been over there for a while');
   }
   /** Used by the tests, and to be sure there is dry ground there. */

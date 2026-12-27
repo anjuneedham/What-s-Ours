@@ -60,6 +60,7 @@ svg path { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: ro
 /* Speech */
 .say { position: absolute; left: 50%; bottom: calc(108px + var(--b)); transform: translateX(-50%); width: min(720px, 78vw); text-align: center; font-size: 23px; line-height: 1.32; text-shadow: 0 1px 3px #000, 0 0 14px #000a; }
 .cine .say { bottom: calc(2.2vh + var(--b)); min-height: 7vh; }
+.hud:has(.ask:not(.hide)) ~ .say { bottom: calc(22vh + 60px + var(--b)); } .say .inner { font-size: .92em; letter-spacing: .01em; }
 .say b { font: 400 1.35em/1.1 'Londrina Solid', sans-serif; color: #ff9b57; } .say small { display: block; font-size: 17px; color: #d3c5aa; } .say em { color: #e6d8bd; }
 
 /* Coin a word */

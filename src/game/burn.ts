@@ -6,7 +6,7 @@ import type { Game } from './game';
 /** Grass on fire. It goes where the wind goes, it stops at water, bare ground and snow, and everything with legs gets out of its way. */
 type XZ = { x: number; z: number };
 interface Patch extends XZ { y: number; t: number; life: number; k: string }
-const STEP = 3.2, MOST = 40, MARKS = 160, M = new Matrix4();
+export const STEP = 3.2; const MOST = 40, MARKS = 160, M = new Matrix4();
 export class Burn {
   private live: Patch[] = []; private done = new Set<string>(); private left = 0; private tick = 0; private snap = 0; private black: InstancedMesh; private n = 0; private warned = 0;
   constructor(private g: Game) { const c = new CircleGeometry(2.1, 9); c.rotateX(-Math.PI / 2); this.black = new InstancedMesh(c, new MeshBasicMaterial({ color: '#14100c', transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), MARKS); this.black.count = 0; this.black.frustumCulled = false; g.scene.add(this.black); }

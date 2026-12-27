@@ -11,7 +11,7 @@ export interface Look {
 }
 export type Mood = 'calm' | 'glad' | 'sad' | 'stern' | 'afraid';
 /** Smile, scowl, raised brows, worry. */
-const MOODS: Record<Mood, [number, number, number, number]> = { calm: [0.12, 0, 0, 0], glad: [1, 0, 0.25, 0], sad: [0, 0, 0.1, 1], stern: [0, 0.9, 0, 0], afraid: [0, 0, 0.9, 0.6] };
+export const MOODS: Record<Mood, [number, number, number, number]> = { calm: [0.12, 0, 0, 0], glad: [1, 0, 0.25, 0], sad: [0, 0, 0.1, 1], stern: [0, 0.9, 0, 0], afraid: [0, 0, 0.9, 0.6] };
 /** Hers is light and lopsided, one pale pelt off the left shoulder and paint at the hem; his is dark, heavy and buttoned up to the ears. */
 const DW: Wear = { pelt: 'left', fur: '#a98a62', mark: 0, pale: 0.6, len: 0.034, sleeve: 'half', hide: '#b08c64', legs: '#7a5536', boots: '#6d4a2c', trim: 1, paint: '#7a2f18' };
 const NW: Wear = { pelt: 'ruff', fur: '#5a4632', mark: 1, pale: 0.5, len: 0.052, sleeve: 'long', hide: '#76614c', legs: '#54432f', boots: '#46362a', trim: 0, paint: '#2e2016' };
@@ -61,7 +61,7 @@ export class HumanModel {
       Object.assign(j, { ['arm' + S]: arm, ['fore' + S]: fore, ['leg' + S]: leg, ['shin' + S]: shin });
     }
     const sk = new Skeleton(bones, inv), ball0 = new Sphere(new Vector3(0, 0.85, 0), 1.7), put = (g: BufferGeometry, m: Material, shadow = true) => { const s = new SkinnedMesh(g, m); s.bind(sk, new Matrix4()); s.boundingSphere = ball0; s.castShadow = shadow; s.receiveShadow = true; body.add(s); return s; };
-    const drift = L.base ? 0 : Math.round((0.12 + r() * 0.62) * 8) / 8; this.face = put(bodyGeo(base, drift), skinMat(base, L.skin, !!L.ochre, L.beard && L.height < 1.68, L.hair));
+    const drift = L.base ? 0 : 0.12 + r() * 0.62; this.face = put(bodyGeo(base, drift, L.seed), skinMat(base, L.skin, !!L.ochre, L.beard && L.height < 1.68, L.hair));
     const on = clothe(base, L), W0 = wear(L); put(on.cloth, clothMat(W0.paint)); if (on.fur) thin(put(on.fur, coat(), false));
     const styles = Object.keys(B.hair).filter((h) => !h.startsWith('@')), style = L.style && B.hair[L.style] ? L.style : L.tied ? styles.find((s) => s.startsWith('ponytail')) ?? styles[1] : styles[Math.floor(r() * styles.length)];
     const sx = L.female ? 'f' : 'm'; if (!W0.hood) { put(hairGeo(base, style), hairMat(style, L.hair)); if (L.hairLen) put(maneGeo(base, L.hair, L.tied ? 0.09 : L.hairLen, L.tied ? 0.2 : L.female ? 0.6 : 0.95, L.seed, !L.female), furMat()); }

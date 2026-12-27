@@ -1,6 +1,6 @@
 import type { Animal, Brain } from '../actors/animal';
 import { STATS, type Kind } from '../actors/beast';
-import type { Look } from '../actors/human';
+import { MOODS, type Look, type Mood } from '../actors/human';
 import type { Hunter } from '../actors/hunter';
 import { clamp } from '../core/math';
 import { NOTES, fresh, type Save, type Skill } from '../game/state';
@@ -17,12 +17,13 @@ export const r2 = (v: number) => Math.round(v * 100) / 100, r3 = (v: number) => 
 export const num = (v: unknown, a = -1e5, b = 1e5) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0);
 export const list = (v: unknown, max = 400): unknown[] => (Array.isArray(v) ? v.slice(0, max) : []);
 
-/** People: [x, z, yaw, speed, hp, maxHp, flags, aimPitch, throwT, jabT, dodgeT, staggerT, torch, spears, quiver, point, air, hop (-1 on the ground), landed, lame] */
+export const MOOD: Mood[] = Object.keys(MOODS) as Mood[];
+/** People: [x, z, yaw, speed, hp, maxHp, flags, aimPitch, throwT, jabT, dodgeT, staggerT, torch, spears, quiver, point, air, hop (-1 on the ground), landed, lame, work, mood] */
 export type Body = number[];
 export const F = { crouch: 1, aiming: 2, drawn: 4, down: 8, sit: 16, reach: 32, carry: 64, cloak: 128, shown: 256, talk: 512, stone: 1024, spear: 2048, crowd: 4096, swim: 8192, deck: 16384 };
 export function body(h: Hunter): Body {
   const p = h.pose, m = h.model, f = (h.crouch ? F.crouch : 0) | (h.aiming ? F.aiming : 0) | (h.drawn ? F.drawn : 0) | (h.down ? F.down : 0) | (p.sit ? F.sit : 0) | (p.reach ? F.reach : 0) | (p.carry ? F.carry : 0) | (m.cloak.visible ? F.cloak : 0) | (m.root.visible ? F.shown : 0) | (m.talk > 0 ? F.talk : 0) | (h.armed === 'stone' ? F.stone : 0) | (h.armed === 'spear' ? F.spear : 0) | (h.crowd ? F.crowd : 0) | (h.swim ? F.swim : 0) | (h.deck ? F.deck : 0);
-  return [r3(h.pos.x), r3(h.pos.z), r3(h.yaw), r2(h.speed), r2(h.hp), r2(h.maxHp), f, r2(h.aimPitch), r2(Math.min(9, h.throwT)), r2(Math.min(9, h.jabT)), r2(Math.min(9, h.dodgeT)), r2(Math.max(0, h.staggerT)), r2(h.torch), h.spears, h.quiver, p.point == null ? 9 : r2(p.point), r2(m.root.position.y - h.pos.y), p.hop === undefined ? -1 : r2(p.hop), r2(Math.min(9, p.landed ?? 9)), r2(h.lame)];
+  return [r3(h.pos.x), r3(h.pos.z), r3(h.yaw), r2(h.speed), r2(h.hp), r2(h.maxHp), f, r2(h.aimPitch), r2(Math.min(9, h.throwT)), r2(Math.min(9, h.jabT)), r2(Math.min(9, h.dodgeT)), r2(Math.max(0, h.staggerT)), r2(h.torch), h.spears, h.quiver, p.point == null ? 9 : r2(p.point), r2(m.root.position.y - h.pos.y), p.hop === undefined ? -1 : r2(p.hop), r2(Math.min(9, p.landed ?? 9)), r2(h.lame), r2(p.work ?? 0), m.mood ? MOOD.indexOf(m.mood) + 1 : 0];
 }
 /** Animals: [id, kind, brain, x, z, yaw, speed, hp, mode, flags, hop, size, ...pose] */
 export type Beast = [number, number, number, number, number, number, number, number, string, number, number, number, ...number[]];
@@ -50,6 +51,7 @@ export function cleanSave(v: unknown): Save {
   const inv = rec(o.inv); for (const k of Object.keys(s.inv) as (keyof Save['inv'])[]) s.inv[k] = Math.floor(num(inv[k], 0, 999));
   s.notes = ids(o.notes, (x) => Object.hasOwn(NOTES, x)); s.wonders = ids(o.wonders, (x) => Object.hasOwn(WONDERS, x)); s.places = ids(o.places, (x) => /^\w+$/.test(x)); s.gifts = ids(o.gifts, (x) => /^\w+$/.test(x)); s.cairns = ints(o.cairns);
   s.clues = ids(o.clues, (x) => Object.hasOwn(CLUES, x)); for (const [k, x] of Object.entries(rec(o.chose)).slice(0, 60)) if (/^\w{1,30}$/.test(k) && typeof x === 'string' && /^\w{1,30}$/.test(x)) s.chose[k] = x;
+  { const h = ints(o.his), p = ints(o.gap); if (h.length) s.his = h; if (p.length === 2) s.gap = [p[0], p[1]]; }
   s.land = typeof o.land === 'string' && Object.hasOwn(REGIONS, o.land) ? o.land : '';
   const l = rec(o.lands); for (const id of Object.keys(REGIONS)) if (l[id]) { const q = rec(l[id]); s.lands[id] = { step: Math.floor(num(q.step, 0, 20)), done: q.done === true, seen: q.seen === true, finds: ints(q.finds), stones: ints(q.stones), signs: Math.floor(num(q.signs, 0, 20)), ...(q.old === 'slain' || q.old === 'spared' ? { old: q.old } : {}) }; }
   return s;
@@ -63,7 +65,7 @@ export function cleanLook(v: unknown): Look {
 export interface Ask1 { id: string; x: number; z: number; r: number; label: string; hold: number }
 export interface Snap {
   /** Host's game time, last command carried out. */ t: number; q: number;
-  h: [Body, Body]; a: Beast[]; s: (number | string)[][]; e: (number | Body)[][]; f: number[][]; w: number[]; k: unknown[][]; g: number[] | null; c: number[] | null; u: number[]; i: number[]; z: [string, number][]; p: (number | string)[][]; m: (number | string)[][]; /** The raft: where, which way, and whether they are on it. */ r: number[] | null; /** Answers both can see: x, z, name, who wants it. */ o: [number, number, string, number][];
+  h: [Body, Body]; a: Beast[]; s: (number | string)[][]; e: (number | Body)[][]; f: number[][]; w: number[]; k: unknown[][]; g: number[] | null; c: number[] | null; u: number[]; i: number[]; z: [string, number][]; p: (number | string)[][]; m: (number | string)[][]; /** The raft: where, which way, and whether they are on it. */ r: number[] | null; /** Answers both can see: x, z, name, who wants it. */ o: [number, number, string, number][]; /** Something met on the road, grass on fire, birds. */ d: number[] | null; b: number[]; v: number[] | null;
 }
 export interface Cmds { c: [number, number, number, number][]; y: number; f: number; p: number; o: number }
 /** Words that can be said at any time once they have been invented: this is the whole of the talking. */
