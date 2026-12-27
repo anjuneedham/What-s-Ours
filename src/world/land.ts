@@ -127,4 +127,3 @@ export function cliffs() {
 }
 /** Fine rock near by, a simpler copy of it far off. */
 export function cullCliffs(o: Group, e: Vector3) { const lim = [130, 190, 330][look.q]; for (const c of o.children as Mesh[]) { const g = c.userData.lod[Math.hypot(c.position.x - e.x, c.position.z - e.z) < lim ? 0 : 1] as BufferGeometry; if (c.geometry !== g) c.geometry = g; } }
-void fbm; void Color;

@@ -95,6 +95,8 @@ export class Game {
   jump(ch: number) { this.story.start(ch); }
   /** 0 low, 1 medium, 2 high. `soft` is for when play itself is too slow: no planting again in the middle of a fight. */
   quality(q: 0 | 1 | 2, soft = false) { look.q = q; this.low = q === 0; if (!soft) keepLook(); const m = this.sky.sun.shadow; if (m.mapSize.x !== SHADOW[q]) { m.mapSize.set(SHADOW[q], SHADOW[q]); m.map?.dispose(); m.map = null; } this.resize(); if (!soft) this.redraw(); else this.flora.grass.traverse((o) => { const g = (o as Mesh).geometry as InstancedBufferGeometry; g.instanceCount = Math.round(g.instanceCount * 0.6); }); }
+  /** Each thing to pick up is a picture of its own to draw, so in the new look the far ones, too small to make out, are left out (layer 1 is not looked at). */
+  private pickups(e: Vector3) { const far = isNew() ? [85, 130, 200][look.q] : 1e9; for (const n of this.nodes) { const k = Math.hypot(n.mesh.position.x - e.x, n.mesh.position.z - e.z) < far ? 0 : 1; if (n.mesh.userData.lay !== k) { n.mesh.userData.lay = k; n.mesh.traverse((o) => o.layers.set(k)); } } }
   /** The new look or the old one, for the places that have both. */
   relook(on: boolean) { if (look.on === on) return; look.on = on; keepLook(); this.redraw(); }
   /** Draw the same place again in another way. Everything stands where it stood, and what the story has put in the way stays in the way. */
@@ -136,7 +138,7 @@ export class Game {
   gain(k: Skill, n: number) { const s = this.save.skills, a = level(s[k]); s[k] += n; const b = level(s[k]); if (b > a) { audio.play('learn'); this.ui.pop({ aim: 'Spear arm', head: 'Head strike', tongue: 'First tongue', track: 'Tracking', fire: 'Fire keeping', bond: 'Bond', wind: 'Long wind' }[k] + (b > 1 ? ` ${b}` : ' learned')); } }
   note(id: string) { if (NOTES[id] && !this.save.notes.includes(id)) { this.save.notes.push(id); this.ui.pop('Added to the wall'); this.keep(); } }
   place(id: string) { if (!this.save.places.includes(id)) { this.save.places.push(id); this.keep(); } if (id === 'cave') this.note('cave'); }
-  setSeason(s: Season) { this.season = s; const p = palette(s), t = TONES[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); N.uEarth.value.set(t.earth); N.uFall.value.set(t.fall); N.uLeaves.value = t.leaves; G.uWood.value.set(isNew() ? t.spruce : '#22361f'); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
+  setSeason(s: Season) { this.season = s; const p = palette(s), t = TONES[s]; U.uSnow.value = p.snow; U.uGrassA.value.set(p.a); U.uGrassB.value.set(p.b); N.uEarth.value.set(t.earth); N.uFall.value.set(t.fall); N.uLeaves.value = t.leaves; G.uWood.value.set(isNew() ? t.spruce : '#22361f'); if (isNew()) G.uWood.value.lerp(N.uEarth.value, 0.4).multiplyScalar(0.75); this.flora.season(s); for (const n of this.nodes) n.full = !(s === 'winter' && (n.kind === 'berries' || n.kind === 'willow')); this.nodes.forEach((n) => this.dress(n)); }
   get snowy() { return U.uSnow.value > 0.6; }
   party() { return this.duo || this.duel ? [this.denny, this.neander] : [this.me]; }
   nearest(p: Vector3, up = false, not?: Hunter): Hunter { let b = this.me, d = 1e9; for (const h of this.party()) { if (h === not || (up && h.down)) continue; const e = h.dist(p) - (h === this.me ? 2 : 0); if (e < d) { d = e; b = h; } } return b; }
@@ -389,7 +391,7 @@ export class Game {
       this.live(dt); this.discover(); this.wilds(dt); this.road.update(dt); this.hurt.update(dt); this.burn.update(dt); this.story.update(dt);
     }
     const keep = 1 - level(this.save.skills.fire) * 0.1; for (const f of this.fires) { f.update(dt, this.fx, keep * (f.temp && f.lit ? this.wind.eats(f) : 1)); if (!this.me.inCave) f.light.intensity *= 0.42 + 0.58 * this.sky.night; } this.fx.mood(this.season === 'autumn', this.sky.night, this.season === 'winter' || this.me.inCave ? 0 : 1 - this.sky.storm); this.fx.update(dt); this.birds.update(this.time, dt);
-    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1, this.cam3); if (this.soil.userData.cliffs) cullCliffs(this.soil.userData.cliffs, e); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
+    this.camera(dt); const e = this.cam3.position; U.uEye.value.copy(e); this.flora.cull(e, this.low ? 0.72 : 1, this.cam3); if (this.soil.userData.cliffs) cullCliffs(this.soil.userData.cliffs, e); this.pickups(e); this.thin(e); this.sky.update(dt, e, this.cam.cut ? this.cam.cut.la() : this.running ? this.me.pos : T1.set(0, 11, -148), this.me.inCave ? 1 : 0); this.guide();
     const fd = this.fires.reduce((m, f) => (f.lit ? Math.min(m, Math.hypot(f.x - e.x, f.z - e.z)) : m), 99), foe = this.running ? this.foeNear(this.me.pos, 45) : null;
     if (this.time - this.shoreT > 0.5) { this.shoreT = this.time; this.shoreD = shore(e.x, e.z); } audio.ambient(this.time, this.sky.storm, near(fd, 14), REG?.ice ? 0 : near(this.shoreD, 42), foe ? 1 : 0); audio.watch(this); this.ui.update(dt); this.input.flush();
   }

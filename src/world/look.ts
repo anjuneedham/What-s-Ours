@@ -17,10 +17,10 @@ export const LEVELS = ['low', 'medium', 'high'] as const;
 /** Colours of the new look, by season. `a` and `b` are the two ends of the grass, `earth` the dark patches in it, `fall` what lies under the trees. */
 export interface Tones { a: string; b: string; earth: string; fall: string; birch: string; larch: string; bush: string; bush2: string; heath: string; reed: string; spruce: string; leaves: number }
 export const TONES: Record<Season, Tones> = {
-  summer: { a: '#4d692f', b: '#8f9a42', earth: '#46482a', fall: '#6a5a34', birch: '#6f8f38', larch: '#557538', bush: '#4d6a30', bush2: '#6d8038', heath: '#5d6f38', reed: '#7a8644', spruce: '#33502f', leaves: 0.15 },
-  autumn: { a: '#694c20', b: '#b48632', earth: '#46321a', fall: '#c07a1c', birch: '#e8a51c', larch: '#d8861a', bush: '#92340a', bush2: '#b8661a', heath: '#86331c', reed: '#a9884a', spruce: '#344b2c', leaves: 1 },
-  winter: { a: '#6e6348', b: '#a59772', earth: '#4b4232', fall: '#6a5238', birch: '#c9b98a', larch: '#8b7a55', bush: '#6a5545', bush2: '#7d6a55', heath: '#64463a', reed: '#a08d64', spruce: '#31463a', leaves: 0.2 },
-  spring: { a: '#4f5f2c', b: '#949048', earth: '#453a22', fall: '#7a5c30', birch: '#9ab84c', larch: '#8db455', bush: '#718a42', bush2: '#8a9a4c', heath: '#6e713e', reed: '#938a50', spruce: '#36532f', leaves: 0.3 },
+  summer: { a: '#4d692f', b: '#8f9a42', earth: '#46482a', fall: '#6a5a34', birch: '#6f8f38', larch: '#557538', bush: '#4d6a30', bush2: '#6d8038', heath: '#5d6f38', reed: '#7a8644', spruce: '#46683c', leaves: 0.15 },
+  autumn: { a: '#694c20', b: '#b48632', earth: '#46321a', fall: '#c07a1c', birch: '#e8a51c', larch: '#d8861a', bush: '#7c3a1e', bush2: '#9d6428', heath: '#74392a', reed: '#a9884a', spruce: '#486338', leaves: 1 },
+  winter: { a: '#6e6348', b: '#a59772', earth: '#4b4232', fall: '#6a5238', birch: '#c9b98a', larch: '#8b7a55', bush: '#6a5545', bush2: '#7d6a55', heath: '#64463a', reed: '#a08d64', spruce: '#435c4a', leaves: 0.2 },
+  spring: { a: '#4f5f2c', b: '#949048', earth: '#453a22', fall: '#7a5c30', birch: '#9ab84c', larch: '#8db455', bush: '#718a42', bush2: '#8a9a4c', heath: '#6e713e', reed: '#938a50', spruce: '#496a3c', leaves: 0.3 },
 };
 /** Uniforms only the new look reads. */
 export const N = { uEarth: { value: new Color() }, uFall: { value: new Color() }, uLeaves: { value: 0 } };
