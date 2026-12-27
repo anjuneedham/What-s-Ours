@@ -121,7 +121,7 @@ export class Own {
 
   /* ---------- chapter 2: why he turned round ---------- */
   private async tooth() {
-    const g = this.g, n = g.neander, w = g.extras.slice(0, 6), sis = w[3]; if (!sis) return; n.put(sis.pos.x - 3, sis.pos.z + 1.5, 1.5); this.goal('Walk with them', 'At the back, where you can count them', () => sis.pos); await this.wait(5);
+    const g = this.g, n = g.neander, w = KIN.map((id) => g.people.get(id)!).filter(Boolean), sis = w[3]; if (!sis) return; n.put(sis.pos.x - 3, sis.pos.z + 1.5, 1.5); this.goal('Walk with them', 'At the back, where you can count them', () => sis.pos); await this.wait(5);
     this.say('His sister has stopped singing. She is walking with her hand on her chest, where the tooth was.'); await this.act('Something is the matter', 'See what it is', () => sis.pos, 3.4, 0.6, 'Your sister has gone quiet'); await this.tell('The string has broken. The tooth is not on it. She is not crying. She is doing the thing that comes just before.', 'He points at the ground, and at himself. He will find it. They will hardly notice that he has gone.');
     const look: [XZ, string][] = [[{ x: 24, z: 42 }, 'Grass. He turns over every bit of it.'], [{ x: 9, z: 37 }, 'It is a beetle. It is very like a tooth, for a beetle.']]; for (const [p, t] of look) { await this.act('Look for the tooth', 'Look in the grass', p, 3, 0.9, 'Back along the way you came'); this.say(t); await this.wait(3); }
     let t0 = this.time; this.goal('Look for the tooth', 'There was a flat place, further back', { x: -4, z: 30 }); await this.until(() => !!chose(g, 'tooth') || (n.dist({ x: -4, z: 30 }) < 5 && this.time - t0 > 24)); const v = chose(g, 'tooth');

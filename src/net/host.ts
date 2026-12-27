@@ -80,7 +80,7 @@ export class Host {
     }
   }
   /** What the story is offering that the other player may do too. Denny has to be there: most scenes start from where she stands. */
-  private asks() { const g = this.g, n = g.neander, near = (a: Ask) => (!a.when || a.when()) && n.dist(a.at()) < a.r + 1; if (this.own.on) return [...this.own.asks, ...g.asks.filter((a) => a.id.startsWith('meat'))].filter(near); return g.asks.filter((a) => near(a) && (/^(meat|pick|heave)/.test(a.id) || g.denny.dist(a.at()) < a.r + (a.road ? 25 : 12))); }
+  private asks() { const g = this.g, n = g.neander, near = (a: Ask) => (!a.when || a.when()) && n.dist(a.at()) < a.r + 1; if (this.own.on) return [...this.own.asks, ...g.asks.filter((a) => a.id.startsWith('meat'))].filter(near); return g.asks.filter((a) => near(a) && !/^tw(\d|go$)/.test(a.id) && (/^(meat|pick|heave)/.test(a.id) || g.denny.dist(a.at()) < a.r + (a.road ? 25 : 12))); }
   /** The other player's game has already made this sound for itself. */
   private hush<T>(f: () => T): T { this.mute = true; try { return f(); } finally { this.mute = false; } }
 
@@ -153,9 +153,9 @@ export class Host {
   private world(dt: number) {
     const g = this.g, L = this.link, place = `${g.save.chapter}/${g.save.day}/${g.save.land}/${g.season}/${g.running}`;
     const o = this.council.sign.n ?? this.errand ?? (g.pointing && g.hunts.now && !g.hunts.now.spot ? { t: 'Watch her arm', sub: 'She is choosing where you will wait' } : null), sheet = this.own.on ? this.own.sheet : o ? { ...this.ui, goal: o.t, sub: o.sub } : this.ui, key = JSON.stringify(sheet); if (this.uiNew || key !== this.last.ui) { this.uiNew = false; this.last.ui = key; L.tell('ui', sheet); }
-    if ((this.worldT -= dt) <= 0 || place !== this.last.place) { this.worldT = 1; if (place !== this.last.place) { this.props.reset(); this.known.clear(); } this.last.place = place; const { inv: _i, kept: _k, ...save } = g.save, w = { save, season: g.season }, s = JSON.stringify(w); if (s !== this.last.world) { this.last.world = s; L.tell('world', w); } }
+    if ((this.worldT -= dt) <= 0 || place !== this.last.place) { this.worldT = 1; if (place !== this.last.place) { this.props.reset(); this.road.reset(); this.known.clear(); } this.last.place = place; const { inv: _i, kept: _k, ...save } = g.save, w = { save, season: g.season }, s = JSON.stringify(w); if (s !== this.last.world) { this.last.world = s; L.tell('world', w); } }
     const bits = g.save.land + ':' + g.nodes.map((q) => (q.full ? 1 : 0)).join(''); if (bits !== this.last.nodes) { this.last.nodes = bits; L.tell('nodes', bits); }
-    for (const e of g.extras) { const i = this.id(e); if (!this.known.has(i)) { this.known.add(i); L.tell('who', i, e.look); } }
+    for (const e of g.extras) { const i = this.id(e); if (!this.known.has(i)) { this.known.add(i); L.tell('who', i, e.look, e.pid, g.people.year); } }
   }
   private snap(): Snap {
     const g = this.g, n = g.neander, d = g.denny, o = this.own, I = o.on ? o : null, c = I ? null : g.cam.cut, t = (I ? I.at?.() : this.council.sign.n ? null : this.errand ? this.errand.at : g.target?.()) ?? null, seen = (p: { x: number; z: number }) => Math.min(n.dist(p), d.dist(p)) < NEAR, up = new Vector3();

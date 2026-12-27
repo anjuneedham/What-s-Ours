@@ -1,10 +1,12 @@
 import { Object3D, Vector3 } from 'three';
 import { Animal } from '../actors/animal';
 import { GROW, makeSpear } from '../actors/human';
+import { carry } from '../actors/things';
 import { Hunter } from '../actors/hunter';
 import { Mold, ball } from '../actors/mold';
 import { audio } from '../core/audio';
 import { clamp, lerp, wrapAngle } from '../core/math';
+import { CAST, bodyOf } from '../game/cast';
 import type { Game } from '../game/game';
 import { Trip } from '../game/journeys';
 import { fresh, yearOf, type Save } from '../game/state';
@@ -14,7 +16,7 @@ import { REG, ground } from '../world/terrain';
 import type { Link, Msg } from './link';
 import { PropsIn } from './props';
 import { RoadIn } from './roads';
-import { BRAINS, F, KINDS, POSE, clean, cleanLook, cleanSave, list, num, plain, r2, r3, type Body, type Snap } from './pack';
+import { BRAINS, F, KINDS, MOOD, POSE, clean, cleanLook, cleanSave, list, num, plain, r2, r3, type Body, type Snap } from './pack';
 import type { Panel } from './panel';
 import { lamp } from './two';
 
@@ -68,7 +70,8 @@ export class Guest {
       case 'ui': { const o = m[1] as Record<string, unknown>, c = list(o.card, 3); u.goal(plain(o.goal), clean(o.sub)); { const t = plain(String(o.say).replace(/<[^>]*>/g, ''), 400); if (t && t !== this.told) audio.line(t); this.told = t; } u.say(clean(o.say)); u.card(plain(c[0]), plain(c[1]), c[2] === true); break; }
       case 'pop': u.pop(plain(m[1], 60), m[2] === true); break; case 'tip': u.tip(clean(m[1]), num(m[2], 1, 30)); break; case 'found': u.found(plain(m[1]), plain(m[2], 400), plain(m[3], 300)); break;
       case 'prints': g.story.prints({ x: num(m[1]), z: num(m[2]) }, { x: num(m[3]), z: num(m[4]) }, Math.floor(num(m[5], 0, 60)), num(m[6], 0.2, 6)); break;
-      case 'who': if (!this.folk.has(num(m[1]))) { const h = new Hunter('Walker', cleanLook(m[2]), 150); h.crowd = true; h.model.root.visible = false; h.update = (dt) => this.pose(h, dt); this.folk.set(num(m[1]), h); g.extras.push(h); g.scene.add(h.model.root); } break;
+      case 'who': if (!this.folk.has(num(m[1]))) { const pid = plain(m[3], 24), p = Object.hasOwn(CAST, pid) ? CAST[pid] : null; for (const [i, o] of this.folk) if (p && o.pid === pid) { g.scene.remove(o.model.root); g.extras = g.extras.filter((e) => e !== o); this.folk.delete(i); }
+        const h = new Hunter(p?.name ?? 'Walker', p ? { ...cleanLook(m[2]), ...bodyOf(pid, Math.floor(num(m[4], 0, 9))) } : cleanLook(m[2]), p?.pitch ?? 150); if (p) { h.pid = pid; if (p.thing) carry(h.model, p.thing); } h.crowd = true; h.model.root.visible = false; h.update = (dt) => this.pose(h, dt); this.folk.set(num(m[1]), h); g.extras.push(h); g.scene.add(h.model.root); } break;
       case 'note': this.panel.note(plain(m[1], 120)); break;
       case 'nodes': { const s = plain(m[1], 600), k = s.indexOf(':'); if (s.slice(0, k) !== (REG?.id ?? '')) break; g.nodes.forEach((n, i) => { const f = s[k + 1 + i] === '1'; if (n.full !== f) { n.full = f; g.dress(n); } }); break; }
       case 'world': this.world(m[1] as { save: unknown; season: unknown }); break;
@@ -133,7 +136,7 @@ export class Guest {
     const m = h.model, p = h.pose, now = this.now; if (!now) return; const [A, B, k] = now, g = this.g, i = h === g.denny ? 0 : h === g.neander ? 1 : -1; let id = 0; if (i < 0) for (const [q, w] of this.folk) if (w === h) id = q; const b = i < 0 ? B.e.get(id) : B.s.h[i as 0 | 1], a = (i < 0 ? A.e.get(id) : A.s.h[i as 0 | 1]) ?? b; if (!b || !a) { m.root.visible = false; return; }
     const f = b[6], ago = B.t - this.play, on = (q: number) => !!(f & q); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.yaw = turn(a[2], b[2], k); h.speed = lerp(a[3], b[3], k); h.hp = b[4]; h.maxHp = b[5]; h.crouch = on(F.crouch); h.aiming = on(F.aiming); h.drawn = on(F.drawn); h.down = on(F.down); h.swim = on(F.swim); h.deck = on(F.deck); h.aimPitch = b[7]; h.throwT = Math.max(0, b[8] - ago); h.jabT = Math.max(0, b[9] - ago); h.dodgeT = Math.max(0, b[10] - ago); h.staggerT = b[11]; h.torch = b[12]; h.spears = b[13]; h.quiver = b[14]; h.armed = on(F.spear) ? 'spear' : on(F.stone) ? 'stone' : 'none';
     if (!h.crowd) h.inCave = g.flora.collide(h.pos, 0); h.pos.x = mix(a[0], b[0], k); h.pos.z = mix(a[1], b[1], k); h.pos.y = h.deck ? 0.2 : Math.max(ground(h.pos.x, h.pos.z), -0.55);
-    m.root.visible = on(F.shown); m.cloak.visible = on(F.cloak); if (on(F.talk)) m.talk = Math.max(m.talk, 0.15); Object.assign(p, { aim: h.aiming && h.throwT > 0.4, throwT: h.throwT, jabT: h.jabT, dodgeT: h.dodgeT, down: h.down, stagger: h.staggerT > 0, crouch: h.crouch && !h.down, torch: h.torch > 0, pitch: h.aimPitch, swim: h.swim, hop: b[17] < 0 ? undefined : num(mix(Math.max(0, a[17]), b[17], k), 0, 1), landed: num(b[18], 0, 9), sit: on(F.sit), reach: on(F.reach), carry: on(F.carry), point: b[15] === 9 ? null : b[15] });
+    m.root.visible = on(F.shown); m.cloak.visible = on(F.cloak); if (on(F.talk)) m.talk = Math.max(m.talk, 0.15); Object.assign(p, { aim: h.aiming && h.throwT > 0.4, throwT: h.throwT, jabT: h.jabT, dodgeT: h.dodgeT, down: h.down, stagger: h.staggerT > 0, crouch: h.crouch && !h.down, torch: h.torch > 0, pitch: h.aimPitch, swim: h.swim, hop: b[17] < 0 ? undefined : num(mix(Math.max(0, a[17]), b[17], k), 0, 1), landed: num(b[18], 0, 9), sit: on(F.sit), reach: on(F.reach), carry: on(F.carry), point: b[15] === 9 ? null : b[15], work: num(b[20], 0, 9) }); m.mood = i < 0 ? (MOOD[num(b[21], 0, 20) - 1] ?? null) : m.mood;
     if (h.torch > 0) { const q = m.handL.getWorldPosition(new Vector3()); g.fx.flame(q.x, q.y + 0.22, q.z, 0.36); } const has = h.armed === 'spear' && h.spears > 0; m.spearHand.visible = has && h.drawn && h.throwT > 0.45 && !p.sit && !p.swim; m.spearWrap.visible = has && (!h.drawn || h.spears > 1 || !!p.sit || !!p.swim);
     m.root.position.copy(h.pos); m.root.position.y += mix(a[16], b[16], k); m.root.rotation.y = h.yaw; m.animate(dt, h.busy ? 0 : h.speed, p);
   }
