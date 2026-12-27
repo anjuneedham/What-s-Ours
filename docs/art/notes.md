@@ -26,19 +26,30 @@ Start Vite (`npx vite`, or set `URL`). `PW` is the path of a Playwright whose br
 ## Budgets
 - Any place on Low: under 200 draw calls and 1.1M triangles, camps included. Land alone on Low: under 90 calls and 650k, to leave room for 18 people and a herd.
 - Now, test scene: Low 60 calls / 751k, Medium 61 / 952k, High 61 / 1,096k. The old game draws about 57 / 821k in the same view.
-- App up to about 25 MB. Look test 10.2 MB, single-file game 5.2 MB. Frame rate on a phone has not been measured for the new look.
+- App up to about 25 MB. Look test 10.2 MB, single-file game 7.9 MB. Frame rate on a phone has not been measured for the new look.
 
-## Next: the land
-1. Home valley, then the ten places, starting with `charysh` and `teletskoye`; hand back with pictures after those.
-2. Colour: the test ground is too pale and even. It needs deeper brown-gold with dark patches, tall grass in clumps near the camera, earth, moss and dead leaves under trees, shade under trees, a real blue sky with cloud. Less snow in autumn at valley height; keep it for high ground and winter.
-3. Keep a switch to the old look until the test bot passes on the new one. Each place has its own colours per season.
+## The land in the game
+Done: home valley, `charysh`, `teletskoye`. Pictures `land-*.jpg`, old above new. The other eight places still use the old look, and draw exactly as before with the switch on or off.
 
-What I learned reading the code, to save time:
-- `terrain.ts`: `earth()` is the ground shader and `heightTexture()` feeds the grass. The grid is 256 x 256, 131k triangles, 2.7 m a square at home and 5.3 m elsewhere. Feet use `bed()`, the drawn triangle, so new ground must keep that mesh or change both.
-- `flora.ts`: placement is one long random sequence. Never add or remove a call to `r()`, or every tree and hiding place moves. Swap only the shapes and materials in `def(...)`.
-- Lambert materials (most of the game) ignore `scene.environment`; the game lights with a sun and a sky-and-ground light in `sky.ts`, which also does night and storm. Simplest plan: put the photographed rock into the ground shader under those lights, and improve the sky shader, instead of using the test scene's fixed sky.
-- The rock wall model was made for the north side of the home valley (its foot is at z = -238, people can reach z = -256). In the game it needs moving back or a way to stop people walking into it. It has 46k triangles; make a lighter version for repeats.
-- Grass blades with a single triangle at the tip save a third of the cost with no visible loss.
+Where things are (all in `src/world`):
+- `look.ts`: `DONE` is the list of converted places; `isNew()` asks for the current one; `TONES` holds each season's colours; `crag()` is the photographed rock used by ground, cliffs, cave and boulders. The menu has "Picture: low/medium/high" (phones start on low) and "Look: new/old", kept in `dn-look`.
+- `land.ts`: ground shader, `cover` (a map of shade, fallen leaves and worn earth that trees, bushes and camps paint into) and `cliffs()`, a ring of rock just outside where people can walk. It leaves the west gap alone.
+- `grow.ts`: trees, bushes, leaves painted at load, grass, and `Stand`, which decides for each plant whether it is a full tree, a plain one or a flat picture (`far.webp`). Distances are the three numbers (low, medium, high) in `shapes()` in `flora.ts`.
+- `sky.ts`: `DAY2`, `DUSK2` and the photographed clouds. Storms still use the old painted cloud.
+
+To convert another place:
+1. Add its id to `DONE`. Heights, planting, collisions and pickups do not change.
+2. Look at it with `scripts/look/land.cjs` (see the top of the file; restart Vite first, because after an edit the script and the game can hold two copies of a module and the picture is wrong). Look at its own season, one other, `HOUR=6`, `HOUR=23` and `STORM=1`.
+3. `TONES` is per season, not per place. Dry, sandy, tundra or burnt places (`chara`, `kurai`, `batagay`, `putorana`) will need their own colours; add a per-place override there. In `cliffs()`, `charysh` shows how to thin the ring for open country; flat places should have none.
+4. `SWEEP=land` and `SWEEP=all` give the worst of 200 views. Then the test bot.
+
+Remaking the files: `scripts/look/photos.py` (photo textures), `scripts/blender/cliff_far.py` (cliffs), `scripts/look/far.cjs` then `far.py` (flat trees; run again after any change to tree shapes or leaves).
+
+Measured, land alone, worst of 200 views: Low 55 / 55 / 56 calls and 310k / 314k / 297k triangles (home, Charysh, Teletskoye); High 78 / 62 / 65 and 561k / 626k / 548k. Settlement with ten people, Denny, Neander and eight animals, worst of eight views: Low 158 calls / 679k, High 175 / 922k; the old look there was 233 / 917k and 262 / 1,256k.
+
+Still weak: open water is the old water and its pattern repeats on the lake; the far snow mountains are the old smooth ones; a birch or larch changes shape a little when it turns from tree to picture; frame rate on a real phone has not been measured.
+
+Rules that still hold: `flora.ts` placement is one long random sequence, so never add or remove a call to `r()`. Feet use `bed()`, the drawn triangle, so the ground mesh must stay as it is.
 
 ## Later steps
 - Denny and Neander at each age, every action the game has (throw, jab, roll, jump, swim, raft, sit, carry, crouch, down, reach, point, torch). Build ages from this face. Always modest clothes.
