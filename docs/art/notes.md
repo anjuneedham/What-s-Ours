@@ -24,30 +24,46 @@ Start Vite (`npx vite`, or set `URL`). `PW` is the path of a Playwright whose br
 - Builds: `npm run build:look` and `npm run build:single`.
 
 ## Budgets
-- Any place on Low: under 200 draw calls and 1.1M triangles, camps included. Land alone on Low: under 90 calls and 650k, to leave room for 18 people and a herd.
+- Any place on Low: under 200 draw calls and 1.1M triangles, camps included. Land alone on Low: under 90 calls and 550k, to leave room for 18 people and a herd.
 - Now, test scene: Low 60 calls / 751k, Medium 61 / 952k, High 61 / 1,096k. The old game draws about 57 / 821k in the same view.
-- App up to about 25 MB. Look test 10.2 MB, single-file game 7.9 MB. Frame rate on a phone has not been measured for the new look.
+- App up to about 25 MB. Look test 10.2 MB, single-file game 8.3 MB. Frame rate on a phone has not been measured for the new look.
 
 ## The land in the game
-Done: home valley, `charysh`, `teletskoye`. Pictures `land-*.jpg`, old above new. The other eight places still use the old look, and draw exactly as before with the switch on or off.
+Done: all eleven places. Pictures `land-*.jpg` and `water.jpg`, old above new from the same camera.
 
 Where things are (all in `src/world`):
-- `look.ts`: `DONE` is the list of converted places; `isNew()` asks for the current one; `TONES` holds each season's colours; `crag()` is the photographed rock used by ground, cliffs, cave and boulders. The menu has "Picture: low/medium/high" (phones start on low) and "Look: new/old", kept in `dn-look`.
-- `land.ts`: ground shader, `cover` (a map of shade, fallen leaves and worn earth that trees, bushes and camps paint into) and `cliffs()`, a ring of rock just outside where people can walk. It leaves the west gap alone.
-- `grow.ts`: trees, bushes, leaves painted at load, grass, and `Stand`, which decides for each plant whether it is a full tree, a plain one or a flat picture (`far.webp`). Distances are the three numbers (low, medium, high) in `shapes()` in `flora.ts`.
-- `sky.ts`: `DAY2`, `DUSK2` and the photographed clouds. Storms still use the old painted cloud.
+- `look.ts`: `DONE` is the list of converted places; `isNew()` asks for the current one; `TONES` holds each season's colours and `OWN` what a place changes: colours, stone, snow depth, `bare` (snow blown off), `till` (loose stones), `rise` (light crests, dark hollows), flowers, air (`top hor sun clear`), water (`deep shoal`). Read them through `own()` and `tones()`. The menu has "Picture: low/medium/high" (phones start on low) and "Look: new/old", kept in `dn-look`.
+- `terrain.ts`: `H` is walked on, `V` is drawn. They are the same wherever anyone can get to; past the edge of open places `V` drops the old wall so the land runs on. Use `bed()`/`ground()` for feet, `seen()` for anything drawn or for the camera.
+- `far.ts`: `BACK` says for each place how high, how far, how gentle and on which side the mountains stand, whether it is open, and where a big river or lake is cut (`cut`). `openUp()` finds the reachable ground. The mountains are one eroded tile (`data/mount.*`) used at different places and scales.
+- `water.ts`: new water and ice, and the old water word for word. `fillWater()` picks. Height and depth are not touched.
+- `pillars.ts`: standing rock for Yenisei, Lena and Baikal. Big ones only where nobody can walk; small ones take the place and the collision of a boulder that was there.
+- `land.ts`: ground shader (sand ripples, the Batagay slump, stepped far basalt), `cover` (a map of shade, fallen leaves and worn earth that trees, bushes and camps paint into), `cliffs()`, a ring of rock just outside where people can walk (`RING` thins it or leaves it out; it leaves the west gap alone), and `FALLS`, the pieces of the ring with a waterfall.
+- `grow.ts`: trees, bushes, leaves painted at load, grass, loose stones, and `Stand`, which decides for each plant whether it is a full tree, a plain one or a flat picture (`far.webp`). Distances are the three numbers (low, medium, high) in `shapes()` in `flora.ts`.
+- `sky.ts`: `DAY2`, `DUSK2` and the photographed clouds; the place's own air is mixed into the day only. Storms still use the old painted cloud.
 
-To convert another place:
-1. Add its id to `DONE`. Heights, planting, collisions and pickups do not change.
-2. Look at it with `scripts/look/land.cjs` (see the top of the file; restart Vite first, because after an edit the script and the game can hold two copies of a module and the picture is wrong). Look at its own season, one other, `HOUR=6`, `HOUR=23` and `STORM=1`.
-3. `TONES` is per season, not per place. Dry, sandy, tundra or burnt places (`chara`, `kurai`, `batagay`, `putorana`) will need their own colours; add a per-place override there. In `cliffs()`, `charysh` shows how to thin the ring for open country; flat places should have none.
-4. `SWEEP=land` and `SWEEP=all` give the worst of 200 views. Then the test bot.
+Looking and checking: `scripts/look/land.cjs` (see the top of the file). Restart Vite first and do not edit while it runs: after an edit the page reloads, or the script and the game hold two copies of a module and the picture is wrong. `SWEEP=land` and `SWEEP=all` give the worst of 200 views of the land without people; `scripts/look/full.cjs` measures a journey with its people, Denny, Neander and the animals. Then the test bot.
 
-Remaking the files: `scripts/look/photos.py` (photo textures), `scripts/blender/cliff_far.py` (cliffs), `scripts/look/far.cjs` then `far.py` (flat trees; run again after any change to tree shapes or leaves).
+Remaking the files: `scripts/look/photos.py` (photo textures), `scripts/blender/cliff_far.py` (cliffs), `scripts/look/far.cjs` then `far.py` (flat trees; run again after any change to tree shapes or leaves), `STEPS=150 node scripts/look/mountains.mjs OUT.raw` then `python3 scripts/look/mountains.py OUT.raw` (mountains, under a minute).
 
-Measured, land alone, worst of 200 views: Low 55 / 55 / 56 calls and 310k / 314k / 297k triangles (home, Charysh, Teletskoye); High 78 / 62 / 65 and 561k / 626k / 548k. Settlement with ten people, Denny, Neander and eight animals, worst of eight views: Low 158 calls / 679k, High 175 / 922k; the old look there was 233 / 917k and 262 / 1,256k.
+Measured, land alone, worst of 200 views, calls / thousand triangles:
 
-Still weak: open water is the old water and its pattern repeats on the lake; the far snow mountains are the old smooth ones; a birch or larch changes shape a little when it turns from tree to picture; frame rate on a real phone has not been measured.
+| place | Low | High |
+|---|---|---|
+| home | 63 / 436 | 86 / 759 |
+| charysh | 63 / 430 | 70 / 801 |
+| teletskoye | 64 / 419 | 74 / 731 |
+| kurai | 39 / 377 | 45 / 633 |
+| belukha | 71 / 446 | 79 / 791 |
+| yenisei | 54 / 432 | 62 / 864 |
+| baikal | 42 / 364 | 58 / 616 |
+| chara | 43 / 394 | 50 / 690 |
+| lena | 49 / 458 | 60 / 880 |
+| batagay | 41 / 381 | 46 / 678 |
+| putorana | 67 / 441 | 74 / 745 |
+
+A journey with 3 to 6 people at their fire, Denny, Neander and nine animals, worst of 16 views: Low at most 193 calls (Lena) and 1,031k triangles (Putorana); High 240 and 1,353k.
+
+Still weak: at Lena the pillars stand on a bluff over the plain, with the great river behind it, not at the water's edge; the Batagay slump is painted on gentle ground, so its ice wall is only as high as the real slope there; waterfalls are thin and seen from far off; the mountains share one tile, so a sharp eye may find the same peak in two places; Yenisei has fewer pillars in sight from the river than it should; a birch or larch changes shape a little when it turns from tree to picture; frame rate on a real phone has not been measured.
 
 Rules that still hold: `flora.ts` placement is one long random sequence, so never add or remove a call to `r()`. Feet use `bed()`, the drawn triangle, so the ground mesh must stay as it is.
 
