@@ -28,6 +28,7 @@ export const BACK: Record<string, Back> = {
   chara: { amp: 1.7, wide: 1.3, d0: 130, d1: 760, low: 24, ease: 240, seed: 85, dir: 3.75, side: 0.3, open: true },
   lena: { amp: 0.3, wide: 1, d0: 200, d1: 900, low: 58, ease: 90, seed: 92, open: true, cut: (x, z, h) => { const v = overLena(x, z); if (v < -10) return h; const g = lerp(h, 1.6, smooth(-6, 22, v)); return lerp(lerp(g, -7, bank(v - 1010, 350)), h + 34, smooth(1356, 1385, v)); } },
   batagay: { amp: 0.34, wide: 1.25, d0: 120, d1: 900, low: 58, ease: 260, seed: 101, open: true },
+  edge: { amp: 0.95, wide: 1.2, d0: 160, d1: 1000, low: 7, ease: 300, seed: 127, dir: 0.75, side: 0, open: true },
   putorana: { amp: 1.05, wide: 1.25, d0: 0, d1: 420, low: 46, ease: 90, seed: 113, stair: 36 },
 };
 export const back = () => BACK[here.id];
