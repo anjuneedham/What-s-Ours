@@ -32,7 +32,8 @@ for (const f of readdirSync(D).filter((n) => /^(denny|neander)\d*\.bin$/.test(n)
   const E = h.eye, say = [];
   // Finest round the eyes and mouth, plain at the back of the neck and under the hair; hands in between.
   const face = (x, y, z) => { const v = y - E[1], a = Math.abs(x); if (a > .12) return 2; const eye = Math.exp(-(((a - E[0]) / .02) ** 2) - (v / .014) ** 2), lip = Math.exp(-((a / .028) ** 2) - ((v + .072) / .016) ** 2), nose = Math.exp(-((a / .02) ** 2) - ((v + .034) / .02) ** 2); return z < .02 ? .25 : 1.5 + 60 * eye + 30 * lip + 9 * nose; };
-  for (const pre of ['s_', 'c_', 'h_']) { const P = Float64Array.from(A[pre + 'p'][0], (x) => x / h.s); thin(P, pre === 's_' ? face : null, A[pre + 'i'][0], AIM[pre]).forEach((r, i) => { A[pre + 'i' + (i + 1)] = [r, 'u2']; say.push(r.length / 3); }); }
+  const AIMS = { ...AIM, c_: [AIM.c_[0], AIM.c_[1] - (/17/.test(f) ? 240 : 0), AIM.c_[2]] };   // plaits and long fur can only be thinned so far; at 17 what they cost too much comes off the clothes
+  for (const pre of ['s_', 'h_', 'c_']) { const P = Float64Array.from(A[pre + 'p'][0], (x) => x / h.s); thin(P, pre === 's_' ? face : null, A[pre + 'i'][0], AIMS[pre]).forEach((r, i) => { A[pre + 'i' + (i + 1)] = [r, 'u2']; say.push(r.length / 3); }); }
   for (const k of ['k_i1', 'k_i2']) say.push(A[k][0].length / 3);
   // Index lists are kept as steps from one number to the next, sorted, which packs three times smaller.
   const isI = (k) => /_i\d?$/.test(k), pack = (a) => { const t = []; for (let i = 0; i < a.length; i += 3) { const q = [a[i], a[i + 1], a[i + 2]], m = q.indexOf(Math.min(...q)); t.push([q[m], q[(m + 1) % 3], q[(m + 2) % 3]]); } if (!flat) t.sort((x, y) => x[0] - y[0] || x[1] - y[1]); const f = t.flat(); return Uint16Array.from(f, (v, i) => (i % 3 ? v - f[i - 1] : v - (i ? f[i - 3] : 0)) & 65535); }; let flat = false; for (const k of Object.keys(A)) if (isI(k)) { flat = k.startsWith('k_'); A[k][0] = pack(A[k][0]); } h.d = 1;

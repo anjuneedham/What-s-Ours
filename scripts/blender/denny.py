@@ -147,19 +147,28 @@ def balls():
 if os.environ.get('LOOK'):
     for k, d in parts.items(): show(d['hi'], 'col', .75 if k in CLOTH + FUR else .45); d['lo'].hide_render = True
     show(skinHi, 'col'); skinLo.hide_render = True; balls(); v = (0, EY - .05, .02); previews([f'{T_}/_p{i}.png' for i in range(9)], [((0, .69, 0), .25, 4.2, .05), ((0, .69, 0), 1.7, 4.2, .05), ((0, .69, 0), 3.3, 4.2, .05), (v, .0, 1.05, 0), (v, .75, 1.05, .05), (v, 2.4, 1.05, .1), (J['handL'], .3, .9, 0), (J['handL'], 1.6, .9, 0), ((0, .1, 0), .6, 1.4, .4)], 760, 16); raise SystemExit
-def bakeset(name, los, his, size, ang, samples=24, dist=.05, q=(80, 84)):
+def bakeset(name, los, his, size, ang, samples=24, dist=.05, q=(80, 84), sets=None):
+    sets = sets or [0] * len(los); G = [bpy.data.materials.new(f'g{i}') for i in range(max(sets) + 1)]   # each set of parts looks only at its own fine copies, or a belt takes the colour of the tunic beside it
+    for o, i in zip(los, sets): o.data.materials.clear(); o.data.materials.append(G[i]); o.data.polygons.foreach_set('material_index', np.zeros(len(o.data.polygons), np.int32))
+    for g in G: g.use_nodes = True; g.node_tree.nodes.active = g.node_tree.nodes.new('ShaderNodeTexImage')
     only(los[0], *los[1:]); bpy.ops.object.join() if len(los) > 1 else None; low = los[0]
     for o in bpy.data.objects: o.hide_render = o is not low and o not in his
     unwrap(low, ang); bpy.context.scene.world.light_settings.distance = dist; ext = .006
-    def go(kind, sm, **k):
-        w, h = size; img = image('b', w, h); mt = bpy.data.materials.new('b'); mt.use_nodes = True; n = mt.node_tree.nodes.new('ShaderNodeTexImage'); n.image = img; mt.node_tree.nodes.active = n; low.data.materials.clear(); low.data.materials.append(mt); s.cycles.samples = sm; b = s.render.bake; b.use_selected_to_active = True; b.cage_extrusion = ext; b.max_ray_distance = ext * 2.5; b.margin = 6; only(low, *his); bpy.ops.object.bake(type=kind, **k); return read(img).copy()
+    def go(kind, sm, ext=ext, **k):
+        w, h = size; img = image('b', w, h); none = image('none', w, h); s.cycles.samples = sm; b = s.render.bake; b.use_selected_to_active = True; b.cage_extrusion = ext; b.max_ray_distance = ext * 2.5; b.use_clear = False; b.margin = 0 if len(G) > 1 else 6
+        for i in range(len(G)):
+            for q, g in enumerate(G): g.node_tree.nodes.active.image = img if q == i else none
+            only(low, *[o for o, a in zip(his, sets) if a == i]); bpy.ops.object.bake(type=kind, **k)
+        return read(img).copy()
     nm = go('NORMAL', 4, normal_space='TANGENT'); cl = go('EMIT', 4); ao = go('AO', samples)[..., :1]
+    if len(G) > 1:   # look again, from further out, where nothing was found
+        k = cl.sum(2) < .004; far = go('EMIT', 2, .022); k &= far.sum(2) > .004; cl[k] = far[k]; nm[k] = go('NORMAL', 2, .022, normal_space='TANGENT')[k]; ao[k] = np.maximum(ao[k], .75)
     hole = cl.sum(2) < .004   # what no ray found takes the colour next to it
     for _ in range(40):
         if not hole.any(): break
-        k = (~hole).astype(np.float32); a = np.zeros_like(cl); b = np.zeros(k.shape, np.float32); o = np.zeros(k.shape, np.float32)
-        for sh_ in ((1, 0), (-1, 0), (0, 1), (0, -1)): kk = np.roll(k, sh_, (0, 1)); a += np.roll(cl, sh_, (0, 1)) * kk[..., None]; o += np.roll(ao[..., 0], sh_, (0, 1)) * kk; b += kk
-        m = hole & (b > 0); cl[m] = a[m] / b[m][:, None]; ao[m, 0] = np.maximum(o[m] / b[m], .6); hole[m] = False
+        k = (~hole).astype(np.float32); a = np.zeros_like(cl); e = np.zeros_like(nm); b = np.zeros(k.shape, np.float32); o = np.zeros(k.shape, np.float32)
+        for sh_ in ((1, 0), (-1, 0), (0, 1), (0, -1)): kk = np.roll(k, sh_, (0, 1)); a += np.roll(cl, sh_, (0, 1)) * kk[..., None]; e += np.roll(nm, sh_, (0, 1)) * kk[..., None]; o += np.roll(ao[..., 0], sh_, (0, 1)) * kk; b += kk
+        m = hole & (b > 0); cl[m] = a[m] / b[m][:, None]; nm[m] = e[m] / b[m][:, None]; ao[m, 0] = np.maximum(o[m] / b[m], .6); hole[m] = False
     if HE and name.endswith('_h'): lum = cl.sum(2); mid = np.median(cl[(lum > .12)], 0); bad = lum < .5 * mid.sum(); vv, uu = np.mgrid[0:cl.shape[0], 0:cl.shape[1]] / cl.shape[0]; cl[bad] = (mid * .66 * (1 + .28 * noise(uu * 90, vv * 90, seed=3))[..., None])[bad]; ao[bad] = np.maximum(ao[bad], .7); nm[bad] = (.5, .5, 1)   # where locks touch, the rays miss
     if name.endswith('_h') and not HE: mid = np.median(cl, 0); k = np.clip((mid.sum() * .75 - cl.sum(2)) / (mid.sum() * .75), 0, 1)[..., None]; cl = cl * (1 - k) + mid * .8 * k; ao = np.maximum(ao, .5)
     if name.endswith('_h'): steep = smooth(.90, .72, nm[..., 2])[..., None]; nm = nm * (1 - steep) + np.array([.5, .5, 1]) * steep   # and what they hit sideways lies
@@ -174,7 +183,7 @@ def slim(p):
     if not HE: return p
     p = np.array(p, float); x, y, z = p.T.copy(); k = smooth(1.185, 1.09, y) * (1 - smooth(.045, .07, z) * smooth(1.12, 1.15, y)); w = np.interp(y, [0, .3, .7, .95], [1.10, 1.13, 1.10, 1.14]); d = np.interp(y, [0, .15, .7, .95], [1.06, 1.12, 1.10, 1.18])
     p[:, 0] = x * (1 + (w - 1) * k); p[:, 2] = z * (1 + (d - 1) * k); p[:, 1] = np.interp(y, [0, .69, .80, 1.08, 1.17, 3], [0, .665, .788, 1.08, 1.152, 2.982]); return p.astype(np.float32)
-if HE:
+if HE or OLD:
     for o in [q for d in parts.values() for q in (d['lo'], d['hi'])] + [skinHi, skinLo]: o.data.vertices.foreach_set('co', y_up(fit(game(o))).astype(np.float32).ravel()); o.data.update()
     KC['p'] = fit(KC['p'])
 def tuck():   # skin that would show through the fur goes under it, with room for a shoulder to move
@@ -198,7 +207,7 @@ def put(pre, low, w, extra=None):
 sk = bakeset(TAG + '_s', [skinLo], [skinHi], (Z, Z), 75, dist=.03); vi = put('s_', sk, Wk)
 for k in FACES: arr['m_' + k] = np.round(morph[k][vi] * 160000).clip(-32767, 32767).astype(np.int16)
 grp = lambda ks: ([parts[k]['lo'] for k in ks], [parts[k]['hi'] for k in ks], np.concatenate([parts[k]['w'] for k in ks]))
-l, h, w = grp(CLOTH + FUR); nf = sum(parts[k]['n'] for k in CLOTH); lo = bakeset(TAG + '_c', l, h, (Z, Z), 62, q=(68, 80))
+l, h, w = grp(CLOTH + FUR); nf = sum(parts[k]['n'] for k in CLOTH); lo = bakeset(TAG + '_c', l, h, (Z, Z), 62, q=(68, 80), sets=[0 if k == 'tunic' else 1 if k in FUR else 2 for k in CLOTH + FUR])
 def fur(p, low):
     L = np.zeros(len(p)); a = np.arange(len(p)) >= nf; y = p[:, 1]; n = np.empty(len(p) * 3, np.float32); low.data.vertex_normals.foreach_get('vector', n); n = n.reshape(-1, 3); n = np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1); L[a] = np.where(y[a] < .5, .02, .024 + .012 * smooth(1.05, 1.0, y[a]) - .008 * smooth(1.1, 1.14, y[a])) * ([1.45, 1.4, 1.5, 1.7][Y] if HE else [1.0, 1.0, 1.1, 1.2][Y]) * (1 - .45 * smooth(1.15, 1.22, y[a]) * smooth(-.02, .06, p[a, 2])); f = np.stack([p[:, 0] * 1.5, -1 + 0 * y, p[:, 2] * 1.5], 1); up = smooth(1.105, 1.135, y)[:, None]; f = f * (1 - up) + np.stack([p[:, 0] * 6, .5 + 0 * y, p[:, 2] * 6], 1) * up; return dict(fur=L, fl=unit(f - n * (f * n).sum(1, keepdims=True)))
 put('c_', lo, w, fur); l, h, w = grp(HAIR); lo = bakeset(TAG + '_h', l, h, (512,) * 2, 62, q=(70, 82)); put('h_', lo, w)

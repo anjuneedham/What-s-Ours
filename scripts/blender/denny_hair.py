@@ -20,7 +20,7 @@ def braidw(p):
     h = smooth(1.13, 1.2, p[:, 1])[:, None]; w = D.weights(p, .03, ('chest', 'neck') if TAIL else ('chest', 'neck', 'clavL', 'clavR')); w[:, IX['clavL']] *= .4; w[:, IX['clavR']] *= .4; w /= w.sum(1, keepdims=True); return w * (1 - h) + HEAD(p) * h
 FRONT = np.array([TIE + [0, .002, .012], TIE + [.004, -.016, -.014], [.034, 1.176, -.062], [.071, 1.15, -.018], [.082, 1.135, .045], [.079, 1.09, .098], [.073, 1.03, .115], [.069, .97, .117], [.067, .91, .115], [.066, .875, .113]])
 if Y >= 1: FRONT = np.concatenate([FRONT, [[.066, .835, .113]]])
-def ring_(nm, r, at, d, col, dark, turns=5): c0 = r['path'][at]; t = r['tg'][at]; a_ = unit(np.cross(t, [0, 0, 1])[None])[0]; b_ = np.cross(a_, t); v, f = tube([c0 + a_ * math.cos(w) * d + b_ * math.sin(w) * d + t * (w * .00055 - .0016 * turns) for w in np.linspace(0, 2 * math.pi * turns, 14 * turns)], .0021, 5); finish(nm, v, f, lambda p, k, n: hide(p, k, 90, col, dark), 460, braidw, 0)
+def ring_(nm, r, at, d, col, dark, turns=5): c0 = r['path'][at]; t = r['tg'][at]; a_ = unit(np.cross(t, [0, 0, 1])[None])[0]; b_ = np.cross(a_, t); v, f = tube([c0 + a_ * math.cos(w) * d + b_ * math.sin(w) * d + t * (w * .00055 - .0016 * turns) for w in np.linspace(0, 2 * math.pi * turns, 14 * turns)], .0021, 5); finish(nm, v, f, lambda p, k, n: hide(p, k, 90, col, dark), 200 if Y == 3 else 460, braidw, 0)
 def tuft(nm, r, L, w):
     e = r['path'][-1]; t = r['tg'][-1]; v, f = tube([e + t * q * L + np.array([.002, 0, .003]) * q * q for q in np.linspace(-.05, 1, 10)], np.array([.0062, .0075, .009, .0098, .0098, .009, .0078, .006, .004, .0015]) * w, 14, 1, (.3, 0, 1)); th = np.tile(np.linspace(0, 2 * math.pi, 14, endpoint=False), 10); finish(nm, v, f, lambda p, k, n: (lambda c, h: (c, h * .6))(*hairpaint(p, k, n, np.arctan2(k[:, 1], k[:, 0]) * 1., k[:, 2])), 240, braidw, 2, np.stack([np.cos(th), np.sin(th), np.repeat(np.arange(10) * .02, 14)], 1))
 if TAIL:
@@ -31,7 +31,7 @@ else:
         r = rope(FRONT * [sg, 1, 1] + ([sg * .010, 0, 0] if Y == 3 else [0, 0, 0]), .86 if Y == 3 else 1.); path, sideD, outD, W0, arc = (r[k] for k in ('path', 'sideD', 'outD', 'W0', 'arc')); PH = arc / .052 * 2 * math.pi
         for i in range(3):
             ph = PH + i * 2 * math.pi / 3; c = path + sideD * (np.sin(ph) * W0 * 1.02)[:, None] + outD * (np.sin(2 * ph) * W0 * .55)[:, None]; v, f = tube(c, W0 * .98, 14, 1.15, (.3, 0, 1)); th = np.tile(np.linspace(0, 2 * math.pi, 14, endpoint=False), 150); ln = np.repeat(arc, 14); key = np.stack([np.cos(th), np.sin(th), ln * 5 + i], 1)
-            finish(f'plait{g}{i}', v, f, lambda p, k, n: (lambda c, h: (c, h * .45))(*hairpaint(p, k, n, np.arctan2(k[:, 1], k[:, 0]) + k[:, 2] * 1.2, k[:, 2] * .3)), 620 if Y == 3 else 900, braidw, 2)
+            finish(f'plait{g}{i}', v, f, lambda p, k, n: (lambda c, h: (c, h * .45))(*hairpaint(p, k, n, np.arctan2(k[:, 1], k[:, 0]) + k[:, 2] * 1.2, k[:, 2] * .3)), 560 if Y == 3 else 900, braidw, 2)
         tuft(f'tuft{g}', r, .055, 1.); red = ('#9c3a1c', '#5a1d0d'); pale = ('#a98a5c', '#8a6b43'); ring_(f'bindA{g}', r, 5, .0145, *(red if Y == 1 else pale)); ring_(f'bindB{g}', r, 146, .0085, *(red if Y >= 1 else pale))
         if Y == 3:
             for q, at in enumerate((88, 104, 120)): ring_(f'bone{g}{q}', r, at, .0125, '#e2d6ba', '#b5a27c', 3)
