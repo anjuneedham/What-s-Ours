@@ -31,7 +31,7 @@ async function dust(s: Story, T: Way, H: ReturnType<typeof settle>) {
 
 /** A cut stone: go up, put a hand on it, and work out which end is which. Then it is up to them: nothing on the screen says where, unless they are a long time about it. */
 async function read(s: Story, at: XZ, lines: string[]) {
-  const g = s.g, n = g.neander, d = g.denny; s.cine(); n.put(at.x + 0.5, at.z + 1.5, n.yawTo(at)); d.put(at.x + 2, at.z + 2, d.yawTo(at)); s.face(n, at); s.face(d, at); n.pose = { reach: true }; s.shot({ x: at.x + 0.6, z: at.z + 5.4, up: 1.7 }, { x: at.x + 0.2, z: at.z + 4.2, up: 1.5 }, { ...at, up: 1 }, undefined, 6 + lines.length * 5, 42); for (const l of lines) await s.line(l); s.play();
+  const g = s.g, n = g.neander, d = g.denny; s.cine(); n.put(at.x + 1.35, at.z + 0.9, n.yawTo(at)); d.put(at.x + 2.4, at.z + 1.9, d.yawTo(at)); s.face(n, at); s.face(d, at); n.pose = { reach: true }; s.shot({ x: at.x + 0.6, z: at.z + 5.4, up: 1.7 }, { x: at.x + 0.2, z: at.z + 4.2, up: 1.5 }, { ...at, up: 1 }, undefined, 6 + lines.length * 5, 42); for (const l of lines) await s.line(l); s.play();
 }
 /** Which way? They set off, and find out. `wrong` is said once for every wrong way that is taken far enough. */
 async function choose(s: Story, from: XZ, to: XZ, r: number, sub: string, wrong: string[], late = 55) {
