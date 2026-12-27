@@ -184,7 +184,7 @@ export class HumanModel {
       const Y = l1 + l2 * Math.cos(k), b = Math.asin(clamp(d.x / Y, -0.9, 0.9)), y1 = -Math.cos(b) * Y, z1 = -l2 * Math.sin(k); let a = Math.atan2(d.z, d.y) - Math.atan2(z1, y1); while (a > 1.7) a -= Math.PI * 2; while (a < -4.5) a += Math.PI * 2;
       const w = G.ik; leg.rotation.x = lerp(leg.rotation.x, a, w); leg.rotation.z = lerp(leg.rotation.z, b, w); shin.rotation.x = lerp(shin.rotation.x, k, w); if (this.aloft) leg.rotation.z = (i ? -1 : 1) * 0.5; foot.rotation.x = lerp(foot.rotation.x, -(a + k) - h.rotation.x + pitch[i], w); foot.rotation.z = lerp(foot.rotation.z, -b - h.rotation.z, w);
       // The skirt: a thigh coming up carries the front of it, a leg going back pushes the back, and it never swings through.
-      const L = leg.rotation.x, f = s['skF' + S].rotation, g = s['skB' + S].rotation; f.x = damp(f.x, L < 0 ? L * 0.96 : L * 0.3, 26, dt); g.x = damp(g.x, p.sit ? 0.7 : L > 0 ? L * 0.95 : L * 0.1 + (p.crouch ? 0.25 : 0), 26, dt); f.z = g.z = leg.rotation.z * 0.5; s['skB' + S].scale.y = damp(s['skB' + S].scale.y, p.sit ? 0.72 : 1, 12, dt);
+      const L = leg.rotation.x, f = s['skF' + S].rotation, g = s['skB' + S].rotation; f.x = damp(f.x, L < 0 ? L * 0.96 : L * 0.3, 26, dt); g.x = damp(g.x, p.sit ? 0.3 : L > 0 ? L * 0.95 : L * 0.1 + (p.crouch ? 0.25 : 0), 26, dt); f.z = g.z = leg.rotation.z * 0.5; s['skB' + S].scale.y = damp(s['skB' + S].scale.y, p.sit ? 0.5 : 1, 12, dt);
     }
   }
   private sunk = 0; private way = 0.5;

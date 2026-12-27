@@ -170,7 +170,7 @@ def bakeset(name, los, his, size, ang, samples=24, dist=.05, q=(80, 84), sets=No
         for sh_ in ((1, 0), (-1, 0), (0, 1), (0, -1)): kk = np.roll(k, sh_, (0, 1)); a += np.roll(cl, sh_, (0, 1)) * kk[..., None]; e += np.roll(nm, sh_, (0, 1)) * kk[..., None]; o += np.roll(ao[..., 0], sh_, (0, 1)) * kk; b += kk
         m = hole & (b > 0); cl[m] = a[m] / b[m][:, None]; nm[m] = e[m] / b[m][:, None]; ao[m, 0] = np.maximum(o[m] / b[m], .6); hole[m] = False
     if HE and name.endswith('_h'): lum = cl.sum(2); mid = np.median(cl[(lum > .12)], 0); bad = lum < .5 * mid.sum(); vv, uu = np.mgrid[0:cl.shape[0], 0:cl.shape[1]] / cl.shape[0]; cl[bad] = (mid * .66 * (1 + .28 * noise(uu * 90, vv * 90, seed=3))[..., None])[bad]; ao[bad] = np.maximum(ao[bad], .7); nm[bad] = (.5, .5, 1)   # where locks touch, the rays miss
-    if name.endswith('_h') and not HE: mid = np.median(cl, 0); k = np.clip((mid.sum() * .75 - cl.sum(2)) / (mid.sum() * .75), 0, 1)[..., None]; cl = cl * (1 - k) + mid * .8 * k; ao = np.maximum(ao, .5)
+    if name.endswith('_h') and not HE: mid = np.median(cl.reshape(-1, 3), 0); k = np.clip((mid.sum() * .75 - cl.sum(2)) / (mid.sum() * .75), 0, 1)[..., None]; cl = cl * (1 - k) + mid * .8 * k; ao = np.maximum(ao, .5)
     if name.endswith('_h'): steep = smooth(.90, .72, nm[..., 2])[..., None]; nm = nm * (1 - steep) + np.array([.5, .5, 1]) * steep   # and what they hit sideways lies
     save(name + '_n.webp', nm, q[0]); save(name + '_c.webp', np.clip(cl * ((.78 + .22 * ao) * 1.5 if HE and name.endswith('_h') else (.68 + .32 * ao) * 1.55 if name.endswith('_h') else (.4 + .6 * ao)), 0, 1) ** (1 / 2.2), q[1]); return low
 # He is cut from her pattern and let out: deep chest, wide shoulders, thick short limbs, short neck. The head keeps its own shape.
@@ -218,7 +218,7 @@ def thinned(share, seg):   # fewer ribbons, each in fewer pieces: the lighter co
         if R2.random() > min(1, share * pri): continue
         r = np.unique(np.round(np.linspace(0, m - 1, min(m, seg + 1))).astype(int)) + o; a, b = r[:-1], r[1:]; out.append(np.concatenate([np.stack([a, a + m, b], 1), np.stack([b, a + m, b + m], 1)]))
     out = np.concatenate(out); print('ribbons', len(out)); return out.astype(np.uint16).ravel()
-arr['k_i1'] = thinned(.55, 5); arr['k_i2'] = thinned(.17, 3)
+arr['k_i1'] = thinned(.55, 5); arr['k_i2'] = thinned(.17 if HE or Y == 3 else .29, 3)
 # lashes follow the lid
 t = mu.kdtree.KDTree(len(A1)); [t.insert(a, i) for i, a in enumerate(A1[:, :3])]; t.balance(); ni = np.array([t.find(q)[1] for q in LASH]); LN = LASH + A1[ni, 3:6] * .15; wl = np.eye(len(NAMES))[np.full(len(LASH), IX['head'])]; arr.update(skinmesh(dict(p=fit(LN), n=np.tile([0, .3, 1.], (len(LN), 1)), uv=LASH_UV, bi=np.tile([IX['head'], 0, 0, 0], (len(LN), 1)), bw=np.tile([1., 0, 0, 0], (len(LN), 1)), idx=LASH_F), 'l_'))
 for k in FACES: arr['lm_' + k] = np.round(morph[k][ni] * 160000).astype(np.int16)
