@@ -63,3 +63,11 @@ At home, Denny and Neander have the same rhythm: a root bed that remembers how y
 - **Water and food every day.** A day is about 13 minutes of play. A full drink lasts about one day; food lasts a little longer. Drink at any river or lake, break lake ice, or melt snow at a fire. *Invention:* water skins. No container this old is known.
 - **Swimming.** *Inference from later people:* shells at Grotta dei Moscerini in Italy suggest Neanderthals dived for clams (Villa and others, PLOS ONE, 2020). Nothing shows swimming in Siberia at 400,000 years.
 - **Raft.** *Invention:* the oldest boat found is the Pesse dugout, about 10,000 years old. Tools about a million years old on Flores show that people reached an island, perhaps by accident. So the game has logs tied together, not a built boat, and the notes in the game say it is a guess.
+
+## The far places
+
+Five of the far places have their own round: Charysh (listening for horses, mending, a bowl that is always put out), Teletskoye (fishing, and a long walk to the water), Kurai (bulbs, hides, dung for the fire, watching a herd), Yenisei (climbing, berries, counting everybody) and Baikal (a seal hole, a sledge, lamps, listening to the ice).
+
+Evidence: spears and horses, fish, roots, hides and hearths are all known from somewhere in about this period. Invention: that anybody was at these places, and how they shared the work. Borrowed from much later, and labelled so in the game: lamps that burn fat, sledges, seal holes in lake ice, burning dung, plaited belts and sewing with a thread.
+
+Each place has one thing to find out. It takes three or four steps, at different times of day and never all on one day, and the people behave differently afterwards.

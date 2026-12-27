@@ -336,7 +336,7 @@ export class Game {
   get clockwork() { return this.time; }
   /** What is too far off to see well is drawn simply, or not at all. */
   private thin(e: Vector3) {
-    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; const away = (h: Hunter) => Math.hypot(h.pos.x - e.x, h.pos.z - e.z), all = [this.denny, this.neander, ...this.extras]; /* Round a full fire a phone draws the nearest few finely, and the rest a little sooner in the plain body. */ const cut = this.low && all.length > 7 ? Math.max(5 * zoom, Math.min(near, all.map(away).sort((p, q) => p - q)[5])) : near; for (const h of all) h.model.detail(h !== this.me && away(h) > cut);
+    const zoom = 60 / this.cam3.fov, near = (this.low ? 13 : 30) * zoom, reach = this.low ? 48 : 95; const away = (h: Hunter) => Math.hypot(h.pos.x - e.x, h.pos.z - e.z), all = [this.denny, this.neander, ...this.extras]; /* Round a full fire a phone draws the nearest few finely, and the rest a little sooner in the plain body. */ const cut = this.low && all.length > 7 ? Math.max((this.trip ? 3.6 : 5) * zoom, Math.min(near, all.map(away).sort((p, q) => p - q)[this.trip ? 2 : 5])) : near; for (const h of all) h.model.detail(h !== this.me && away(h) > cut);
     for (const n of this.nodes) n.mesh.visible = n.full && (n.x - e.x) ** 2 + (n.z - e.z) ** 2 < reach * reach;
   }
   screen(p: { x: number; z: number; y?: number }, up: number) { const v = T1.set(p.x, (p.y ?? ground(p.x, p.z)) + up, p.z).project(this.cam3); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 }; }
