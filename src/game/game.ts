@@ -37,6 +37,7 @@ import { Talk } from './talk';
 import { NOTES, fresh, kitFor, level, load, store, yearOf, type Save, type Skill } from './state';
 import { Story } from './story';
 import { WORDS } from './words';
+import { WEST } from './west/book';
 import { Birds, CAIRNS, WONDERS, makeCairns, makeWonders } from '../world/wonders';
 
 export interface Ask { id: string; at: () => { x: number; z: number }; r: number; label: string | (() => string); hold?: number; when?: () => boolean; run: () => void; story?: boolean; /** Belongs to something met on the road. */ road?: string }
@@ -88,10 +89,10 @@ export class Game {
   /** Something worth looking at behind the title. */
   scenery() { this.sky.hour = 17.5; this.hearth.fuel = 1e4; this.denny.put(-2.6, -144.4, 0.35); this.neander.put(-1.1, -144.2, 0.1); this.denny.mode = this.neander.mode = 'none'; this.cam.cut = null; }
 
-  begin(over: boolean) { if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.homeOnly.remove(this.wall.group); this.wall = new Wall(); this.homeOnly.add(this.wall.group); } this.running = true; if (this.save.land && REGIONS[this.save.land]) void this.story.travel(this.save.land); else if (this.save.day) void this.story.day(this.save.day); else this.jump(this.save.done ? 30 : this.save.chapter); }
+  begin(over: boolean) { const w = WEST && !over ? this.save.west?.at : 0; if (w) { this.running = true; void this.story.west(w); return; } if (over) { this.save = fresh(); store(this.save); this.wall.group.clear(); this.homeOnly.remove(this.wall.group); this.wall = new Wall(); this.homeOnly.add(this.wall.group); } this.running = true; if (this.save.land && REGIONS[this.save.land]) void this.story.travel(this.save.land); else if (this.save.day) void this.story.day(this.save.day); else this.jump(this.save.done ? 30 : this.save.chapter); }
   dressWall() { this.wall.hand('father'); if (this.save.painted) { this.wall.hand('denny'); this.wall.hand('neander'); } for (const id of Object.keys(this.save.words)) this.wall.paint(id); }
   /** Back to the valley, to the day or chapter they left. */
-  home() { this.story.his.leave(); const s = this.save; if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
+  home(leave = false) { this.story.his.leave(); const s = this.save; if (WEST && s.west?.at && !leave) { void this.story.west(s.west.at); return; } if (s.day) void this.story.day(s.day); else this.jump(s.done ? 30 : s.chapter); }
   go(id: string) { this.running = true; void this.story.travel(id); }
   /** Walk a finished place again from the start; everything found stays found. */
   again(id: string) { this.story.his.leave(); const l = this.save.lands[id]; if (l) { l.step = 0; l.signs = 0; l.done = false; l.plan = 1; l.met = false; l.spot = undefined; } this.go(id); }

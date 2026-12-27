@@ -23,6 +23,10 @@ import { secrets } from './beats';
 import { remember } from './lands';
 import { allowed, clue, stick } from './threads';
 import { HIS, His, opened } from './his';
+import { GAP, gapAt } from '../world/gap';
+import { way } from './gap';
+import { WEST, next } from './west/book';
+import { west } from './west/run';
 
 export type XZ = { x: number; z: number };
 /** Somebody new: one of the four bodies, with their own face, hides, hair and years. */
@@ -40,6 +44,8 @@ export class Story {
   private waits: { f: () => boolean; res: () => void }[] = []; private ticks: ((dt: number) => boolean | void)[] = []; private skip = false; private barkT = 0; private lineT = 0;
   /** What can be answered right now, for choices and gestures. */
   options: { x: number; z: number }[] | null = null;
+  /** Two hides on the ground and what lies on them, while a swap is going on. */
+  swap: import('./west/swap').Swap | null = null;
   /** Neander's own side of a chapter, when it is being played. */
   readonly his: His;
   constructor(readonly g: Game) { this.his = new His(this); }
@@ -134,7 +140,7 @@ export class Story {
   }
 
   /** A new page: every pending wait is dropped, and what the last one built is taken away. */
-  open() { const my = ++this.tok; this.his.leave(); this.options = null; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) this.g.scene.remove(m); this.marks = []; return my; }
+  open() { const my = ++this.tok; this.his.leave(); way.end = 68; this.swap = null; if (this.g.save.west) this.g.save.west.at = 0; this.options = null; this.waits = []; this.ticks = []; this.barkT = 0; for (const m of this.marks) this.g.scene.remove(m); this.marks = []; return my; }
   /** Once a chapter is behind them, his side of it can be played. Say so, once. */
   private tell(i: number) { const g = this.g; if (!HIS[i] || !opened(g.save, i) || g.save.his?.includes(i) || g.hint.has('his' + i)) return; g.hint.add('his' + i); void this.wait(26).then(() => this.tip(`There is another side to that. <b>${HIS[i].t}</b>: play it as Neander, from <b>the wall</b>, under Menu, whenever you like.`, 10)); }
 
@@ -152,6 +158,8 @@ export class Story {
     if (i + 1 === OPEN && OPEN < ACTS.length) { g.ui.card('More is coming', `Chapter ${OPEN + 1} is next. Your progress is kept.`, true); audio.play('chapter'); await this.wait(5); g.ui.card('', '', false); this.tok++; g.reset(0); g.running = false; g.setSeason('summer'); g.neander.model.root.visible = true; g.scenery(); g.save.chapter = i + 1; g.keep(); g.ui.title(); return; }
     if (DAYS[i]) void this.day(i); else void this.start(i + 1);
   }
+  /** A chapter of the second book, counted from 31. */
+  west(n: number) { return west(this, n); }
   /** A free day between two chapters: small things worth doing, all of them optional. */
   async day(i: number) {
     const my = this.open(), g = this.g, D = DAYS[i]; if (!D) { void this.start(i + 1); return; } if (g.trip || g.save.land) { g.save.land = ''; handBack(g.save); g.land(null); }
@@ -188,7 +196,7 @@ export class Story {
   }
   /** After the last chapter: an open valley with the herd still in it. */
   private free() {
-    const g = this.g; secrets(this, 30); const m = g.spawn('mammoth', 'gentle', P.mammoth.x, P.mammoth.z); g.spawn('calf', 'script', P.mammoth.x + 5, P.mammoth.z + 3);
+    const g = this.g; if (WEST && next(g.save)) { const n = next(g.save); this.every(() => { const q = gapAt(g.me.pos.x, g.me.pos.z); if (g.me.pos.x < GAP[0][0] && q.d < 14 && q.s > 12 && !g.frozen) { void this.west(n); return true; } }); } secrets(this, 30); const m = g.spawn('mammoth', 'gentle', P.mammoth.x, P.mammoth.z); g.spawn('calf', 'script', P.mammoth.x + 5, P.mammoth.z + 3);
     this.every(() => { if (m.unease < 0.5 && g.me.dist(m.pos) < 6 && !g.asks.some((a) => a.id === 'touch')) g.asks.push({ id: 'touch', at: () => m.pos, r: 6.5, label: 'Hold out your hand', hold: 1.4, story: true, run: () => { g.asks = g.asks.filter((a) => a.id !== 'touch'); audio.play('rumble'); g.save.trust++; g.keep(); this.bark(['She breathes on your hand. It is like opening a cave.', 'The trunk finds your hair and stays there a while.', 'She leans. Only a little. You nearly fall over.'][g.save.trust % 3]); } }); });
   }
   cairn(i: number) { return CAIRNS[i]; }

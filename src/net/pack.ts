@@ -54,6 +54,7 @@ export function cleanSave(v: unknown): Save {
   { const h = ints(o.his), p = ints(o.gap); if (h.length) s.his = h; if (p.length === 2) s.gap = [p[0], p[1]]; }
   s.land = typeof o.land === 'string' && Object.hasOwn(REGIONS, o.land) ? o.land : '';
   const l = rec(o.lands); for (const id of Object.keys(REGIONS)) if (l[id]) { const q = rec(l[id]); s.lands[id] = { step: Math.floor(num(q.step, 0, 20)), done: q.done === true, seen: q.seen === true, finds: ints(q.finds), stones: ints(q.stones), signs: Math.floor(num(q.signs, 0, 20)), ...(q.old === 'slain' || q.old === 'spared' ? { old: q.old } : {}) }; }
+  if (o.west) { const q = rec(o.west), b = Math.floor(num(q.best, 0, 60)); s.west = { at: Math.floor(num(q.at, 0, 60)), best: b, have: ids(q.have, (x) => /^\w+$/.test(x)), seen: ids(q.seen, (x) => /^\w+$/.test(x)), snap: {} }; }
   return s;
 }
 const COL = /^#[0-9a-f]{6}$/i;

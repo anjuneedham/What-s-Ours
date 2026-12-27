@@ -97,7 +97,7 @@ export class People {
 
   /** Every frame, after everybody has moved. */
   update(dt: number) {
-    const g = this.g, s = g.save; if (!g.running) return; const key = `${this.place()}|${s.day}|${s.chapter}|${s.done}`; if (key !== this.key && !(REG && !g.trip)) { const first = !this.key; this.key = key; if (first) this.enter(); }
+    const g = this.g, s = g.save; if (!g.running) return; const key = `${this.place()}|${s.west?.at ?? 0}|${s.day}|${s.chapter}|${s.done}`; if (key !== this.key && !(REG && !g.trip)) { const first = !this.key; this.key = key; if (first) this.enter(); }
     for (const [a, b] of this.up) { a.pose.sit = false; a.put(b.pos.x - Math.sin(b.yaw) * 0.34, b.pos.z - Math.cos(b.yaw) * 0.34, b.yaw); a.model.root.position.y = b.pos.y + 0.42; this.ground(a, dt, b.pos.y + 0.42); b.pose.carry = b.speed > 0.1 || !!this.out.size || b.pose.carry; }
     for (const a of [...this.ease.keys()]) if (!this.riding(a)) this.ground(a, dt, a.model.root.position.y);
     const e = g.cam3.position; for (const [id, h] of this.all) {
